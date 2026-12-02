@@ -1,0 +1,28 @@
+ticker,name,cik,window_end,purchase_source_url,method,is_financial,confidence,note,purchase_form
+MA,Mastercard,1141391,2011-03-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-11-050728.txt,xbrl,0,,,13F-HR
+V,Visa,1403161,2011-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0001193125-11-312418.txt,xbrl,0,,,13F-HR-A
+IBM,IBM,51143,2011-06-30,https://www.sec.gov/Archives/edgar/data/1067983/0001193125-11-310942.txt,xbrl,0,,,13F-HR-A
+DVA,DaVita,927066,2012-03-31,https://www.sec.gov/Archives/edgar/data/1067983/0001193125-12-234582.txt,xbrl,0,,,13F-HR
+VRSN,VeriSign,1014473,2012-12-31,https://www.sec.gov/Archives/edgar/data/1067983/0001193125-13-060317.txt,xbrl,0,,,13F-HR
+VZ,Verizon,732712,2014-03-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-14-006252.txt,xbrl,0,,,13F-HR
+CHTR,Charter Communications,1091667,2014-06-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-14-009048.txt,xbrl,0,,,13F-HR
+AAPL,Apple,320193,2016-03-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-16-017295.txt,xbrl,0,,,13F-HR
+DAL,Delta Air Lines,27904,2016-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-16-022377.txt,xbrl,0,,,13F-HR
+SIRI,Sirius XM,908937,2016-12-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-17-002417.txt,xbrl,0,,,13F-HR
+AMZN,Amazon,1018724,2019-03-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-19-005436.txt,xbrl,0,,,13F-HR
+KR,Kroger,56873,2019-12-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-20-002466.txt,xbrl,0,,,13F-HR
+OXY,Occidental Petroleum,797468,2019-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-19-011362.txt,xbrl,0,,,13F-HR
+CVX,Chevron,93410,2020-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-21-002781.txt,xbrl,0,,,13F-HR-A
+TMUS,T-Mobile US,1283699,2020-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-20-012127.txt,xbrl,0,,,13F-HR
+ALLY,Ally Financial,40729,2022-03-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-22-006442.txt,xbrl,1,,,13F-HR
+HPQ,HP Inc,47217,2022-03-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-22-006442.txt,xbrl,0,,,13F-HR
+LEN,Lennar,920760,2023-06-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-23-008074.txt,xbrl,0,,,13F-HR
+NVR,NVR,906163,2023-06-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-23-008074.txt,xbrl,0,,,13F-HR
+DPZ,Domino's Pizza,1286681,2024-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-24-011775.txt,xbrl,0,,,13F-HR
+POOL,Pool Corp,945841,2024-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-24-011775.txt,xbrl,0,,,13F-HR
+CB,Chubb,896159,2023-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950123-24-005653.txt,xbrl,1,,,13F-HR-A
+JNJ,Johnson & Johnson,200406,2006-03-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950134-06-016077.txt,manual,0,,,13F-HR-A
+COP,ConocoPhillips,1163165,2005-12-31,https://www.sec.gov/Archives/edgar/data/1067983/0000950129-06-005538.txt,manual,0,,,13F-HR-A
+CMCSA,Comcast,1166691,2004-06-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950129-04-006457.txt,manual,0,,,13F-HR-A
+USG,USG,,2000-12-31,https://www.sec.gov/Archives/edgar/data/1067983/0001095811-01-001369.txt,manual,0,,,13F-HR
+BNI,Burlington Northern Santa Fe,934612,2006-09-30,https://www.sec.gov/Archives/edgar/data/1067983/0000950134-07-011635.txt,manual,0,,,13F-HR-A
