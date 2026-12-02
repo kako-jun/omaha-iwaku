@@ -29,7 +29,7 @@
 
 `related_criterion_id` は、[基準の台帳](../data/criteria.csv)の id（`;` 区切り、無ければ空）。**対応は本人の言葉の逆・欠如が読み取れるものだけ**にして、`criteria.csv` は変えていない。対応が付いていない失敗は、基準側に対応する条件が無いか、本人が基準と結んでいない。
 
-引用の検証規則（正規化・省略記号・最小長・出典 URL の整合）は [criteria.md の「引用の検証」](criteria.md#引用の検証)と同じで、`mistake_quotes.csv` にも同じ検査をかけている。台帳の整合（id が存在するか、各失敗に引用があるか、`year_first` が引用の最古の年と一致するか、`cause_of` が事例を指すか）は `verify_mistakes.py` が検査する。
+引用の検証規則（正規化・省略記号・最小長・出典 URL の整合）は [criteria.md の「引用の検証」](criteria.md#引用の検証)と同じで、`mistake_quotes.csv` にも同じ検査をかけている。台帳の整合（id が存在するか、各失敗に引用があるか、`year_first` が引用の最古の年と一致するか、`cause_of` が事例を指すか、`name_ja`・`summary_ja` が空でないか、3 つの CSV の必須列があるか）は `verify_mistakes.py` が検査する。
 
 ```
 uv run python3 scripts/verify_mistakes.py   # 失敗の引用と台帳の検証（全件通れば終了コード 0）
