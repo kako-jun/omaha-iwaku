@@ -739,13 +739,15 @@ def test_committed_csv_smoke():
 def test_preregistration_section9_table_matches_csv():
     text = open(DOC_PATH, encoding="utf-8").read()
     sec = text.split("## 9.")[1].split("### 9.1")[0]
-    table = {int(m.group(1)): (int(m.group(2)), int(m.group(3)), m.group(4), m.group(5))
-             for m in re.finditer(r"^\| (20\d\d) \| (\d+) \| (\d+) \| ([\d.]+%)（(\d+/\d+)）", sec, re.M)}
+    table = {int(m.group(1)): (int(m.group(2)), int(m.group(3)), m.group(4), m.group(5), m.group(6))
+             for m in re.finditer(r"^\| (20\d\d) \| (\d+) \| (\d+) \| ([\d.]+%)（(\d+/\d+)） \| ([\d.]+(?: / [\d.]+){4}) \|", sec, re.M)}
     assert sorted(table) == list(range(2011, 2022))
     for r in read_csv():
-        pop, apass, share, frac = table[int(r["cohort_year"])]
+        pop, apass, share, frac, age = table[int(r["cohort_year"])]
         assert pop == int(r["n_population"]) and apass == int(r["n_a_pass"])
         assert frac == "%d/%d" % (int(r["n_debt_missing_fail"]), int(r["n_debt_applicable"]))
+        want_age = " / ".join("%.1f" % float(r["ref_age_months_" + k]) for k in ("min", "p25", "median", "p75", "max"))
+        assert age == want_age
 
 
 def test_recompute_matches_committed_csv(tmp_path):

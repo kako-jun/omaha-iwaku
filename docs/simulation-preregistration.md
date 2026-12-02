@@ -177,6 +177,7 @@ Issue #8「過去の全銘柄での基準シミュレーション」の設計。
 
 - **記入の出典**: [data/prereg_a_stage_counts.csv](../data/prereg_a_stage_counts.csv)（`scripts/prereg_a_stage.py` の出力。列の意味とデータ源の選定理由は [prereg-a-stage-data.md](prereg-a-stage-data.md)）。**価格・成績は使っていない**。**母集団の件数**は §2.1 の定義（米国法人・総資産 20 億ドル以上・純資産が正）。**有利子負債タグ欠損の不合格割合**は、金融業を除く母集団（負債比率の基準を適用するもの）に対する割合（括弧内は件数）。**`reference FY age`** は母集団の月数（最小 / 25% / 中央値 / 75% / 最大）。
 - **実施日**: 2026-12-02。**データ源**: SEC Financial Statement Data Sets（2009 年第 2 四半期〜2021 年第 2 四半期）と full-index の `form.gz`。記入に使ったスクリプト・CSV のコミットは `ab9b10c`。**再現**: `uv run python3 scripts/prereg_a_stage.py fetch`（SEC から取得して `.cache/prereg/` に保存。要ネットワーク）→ `compute`（ネットワーク無しで CSV を再生成）。
+- **実測での読み替え（設計・閾値は不変）**: データ源が FSDS のため、(a) SIC・設立地は「現在値」でなく**提出時点の値**、(b) 通期は **`qtrs=4`**（約 330〜400 日の代わり）、(c) `ddate` は**月末に丸められる**（`reference FY age` と 15 か月判定に最大約 0.5 か月のずれ）、(d) 母集団の列挙は **full-index でなく FSDS の XBRL 提出者**（full-index は参考件数）、(e) 有利子負債は総額→長期+流動に加え、一部タグ（SeniorNotes・NotesPayable・ConvertibleNotesPayable）のみでも取れた扱い（実験 1 のコード `scripts/build_holdings.py` と同じ。[metrics-definition](metrics-definition.md) §4 には明記がない）、(f) 次元なし（segments・coreg が空）の値だけを使う。詳細は [prereg-a-stage-data.md](prereg-a-stage-data.md)。価格段階の SIC・設立地も同じ扱いにするかは、価格取得の段階で別途記録する。金融業フラグ銘柄の SIC 突合せ（§4.4）の結果も同文書にある。
 - 価格のデータ終端（§5 の取得日）は、価格を取得する段階で記入する（上の「（実装時に記入）」はそのまま）。
 
 ### 9.1 境界と欠損の表
