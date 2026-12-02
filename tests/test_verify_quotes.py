@@ -8,7 +8,12 @@ normalize_text
 split_fragments
   正常: "..." と "…" の両方で分割、断片は正規化済み
   境界: 先頭・末尾の省略は捨てる、省略なしは1断片、"..." だけ -> 断片なし（[]）。quote_in_text で偽
-  異常: 省略が連続（"a ... ... b"）-> 空断片が残る
+  異常: 省略が連続（"a ... ... b"）-> 途中の空断片が残る（['a', '', 'b']）、"We never ...." -> 断片 "." が残る
+alnum_len / short_fragment_reason / url_year（最小長 MIN_ALNUM=20・URL の年）
+  正常: 20 文字ちょうどは通る、全断片が十分長ければ None、記号・空白は数えない
+  境界: 19 文字は落ちる（省略なし -> quote_too_short、省略あり -> fragment_too_short）
+  異常: レビューの反例（"We ... it" の短い断片、語の途中の断片、無関係な文の縫い合わせ、
+        "We never ...."、空断片）はすべて最小長で落ちる。URL に年が無い形式は None
 quote_in_text
   正常: そのまま含む、省略をまたぐ（順序どおり）、表記揺れ（引用符・ダッシュ）を吸収
   境界: 先頭・末尾省略 OK、同じ断片が2回必要な場合は本文に2回必要
@@ -31,9 +36,12 @@ main
         ヘッダのみ quotes -> 1（引用不足）
 実データ（スモーク）
   data/*.csv が読め必須列があり、各引用の criterion_id が存在し引用が空でない（件数は固定しない）
-  .cache/letters があるときだけ全件検証（なければ skip）
+  .cache/letters があるときだけ全件検証（なければ skip）。sources.json があれば URL 照合も行う
+  差し替えた引用（C12 の 1983 の基準宣言、C08 の 2005・2017、C03 の 2019、C07 の 1986 の定義など）が
+  引用台帳に残り、最小長・URL 整合・本文照合を通る（キャッシュがあるときだけ）
 """
 import csv
+import json
 from pathlib import Path
 
 import pytest
@@ -101,6 +109,79 @@ def test_split_consecutive_ellipsis_leaves_empty():
     assert "" in vq.split_fragments("a ... ... b")
 
 
+def test_split_never_four_dots_leaves_dot_fragment():
+    assert vq.split_fragments("We never ....") == ["We never", "."]
+
+
+def test_split_docstring_behaviour():
+    assert vq.split_fragments("...") == []
+    assert vq.split_fragments("a ... ... b") == ["a", "", "b"]
+
+
+# ---------- alnum_len / short_fragment_reason / url_year ----------
+A20 = "abcdefghij klmnopqrst"  # 英数字ちょうど 20
+A19 = "abcdefghij klmnopqrs"
+
+
+def test_alnum_len_ignores_symbols_and_spaces():
+    assert vq.alnum_len("a b, c.(3) -") == 4
+    assert vq.alnum_len("") == 0
+
+
+def test_min_alnum_constant():
+    assert vq.MIN_ALNUM == 20
+
+
+def test_short_reason_boundary_whole_quote():
+    assert vq.short_fragment_reason(A20) is None
+    assert vq.short_fragment_reason(A19) == "quote_too_short"
+
+
+def test_short_reason_boundary_per_fragment():
+    assert vq.short_fragment_reason(f"{A20} ... {A20}") is None
+    assert vq.short_fragment_reason(f"{A20} ... {A19}") == "fragment_too_short"
+    assert vq.short_fragment_reason(f"{A19} ... {A20}") == "fragment_too_short"
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        f"{A20} ... it",  # 短い断片 it
+        f"We ... {A20}",  # 短い断片 We
+        f"{A20} ... ent ... {A20}",  # 語の途中の断片
+        "We never ....",  # 4点で断片 "." が残る
+        "...",
+        f"{A20} ... ... {A20}",  # 連続省略（空断片）
+    ],
+)
+def test_short_reason_review_counterexamples(q):
+    assert vq.short_fragment_reason(q) is not None
+
+
+@pytest.mark.parametrize("q", ["We", "it", "", "   "])
+def test_short_reason_tiny_whole_quote(q):
+    assert vq.short_fragment_reason(q) == "quote_too_short" or vq.short_fragment_reason(q) == "fragment_too_short"
+
+
+def test_short_reason_symbols_dont_count():
+    assert vq.short_fragment_reason("(2) (3) ,,, --- ... ... ...") is not None
+
+
+@pytest.mark.parametrize(
+    "u,y",
+    [
+        ("https://www.berkshirehathaway.com/letters/1978.html", 1978),
+        ("https://www.berkshirehathaway.com/letters/1999htm.html", 1999),
+        ("https://www.berkshirehathaway.com/letters/2002pdf.pdf", 2002),
+        ("https://www.berkshirehathaway.com/letters/2007ltr.pdf", 2007),
+        ("http://x/1990", None),
+        ("", None),
+    ],
+)
+def test_url_year(u, y):
+    assert vq.url_year(u) == y
+
+
 # ---------- quote_in_text ----------
 TEXT = vq.normalize_text("We like the “much-sought” moat. Price is what you pay; value is what you get. End.")
 
@@ -153,6 +234,11 @@ def write_csv(path, header, rows):
     return path
 
 
+LT = {  # 最小長（英数字20）を満たす引用を切り出せる本文
+    1990: "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda.",
+    1991: "Delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron.",
+    1992: "Zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau.",
+}
 QH = ["criterion_id", "year", "source_url", "quote", "note"]
 CH = ["id", "name_en", "name_ja", "definition_ja", "kind", "metric_link", "note"]
 
@@ -160,7 +246,7 @@ CH = ["id", "name_en", "name_ja", "definition_ja", "kind", "metric_link", "note"
 def make_env(tmp_path, quotes, criteria=None, letters=None):
     cache = tmp_path / "cache"
     cache.mkdir()
-    for y, t in (letters if letters is not None else {1990: "Alpha beta gamma.", 1991: "Delta epsilon.", 1992: "Zeta eta."}).items():
+    for y, t in (letters if letters is not None else {1990: LT[1990], 1991: LT[1991], 1992: LT[1992]}).items():
         (cache / f"{y}.txt").write_text(t, encoding="utf-8")
     c = write_csv(tmp_path / "c.csv", CH, criteria if criteria is not None else [["C01", "", "", "", "qualitative", "", ""]])
     q = write_csv(tmp_path / "q.csv", QH, quotes)
@@ -168,9 +254,9 @@ def make_env(tmp_path, quotes, criteria=None, letters=None):
 
 
 GOOD = [
-    ["C01", "1990", "http://x/1990", "Alpha beta", ""],
-    ["C01", "1991", "http://x/1991", "Delta", ""],
-    ["C01", "1992", "http://x/1992", "Zeta ... eta", ""],
+    ["C01", "1990", "http://x/1990", "Alpha beta gamma delta epsilon", ""],
+    ["C01", "1991", "http://x/1991", "Delta epsilon zeta eta theta", ""],
+    ["C01", "1992", "http://x/1992", "Zeta eta theta iota kappa ... mu nu xi omicron pi rho sigma", ""],
 ]
 
 
@@ -193,11 +279,12 @@ def test_read_csv_header_only(tmp_path):
 
 
 # ---------- verify ----------
-def row(year="1990", quote="Alpha"):
-    return {"criterion_id": "C01", "year": year, "quote": quote}
+def row(year="1990", quote="Alpha beta gamma delta epsilon", url=None):
+    url = url if url is not None else f"https://www.berkshirehathaway.com/letters/{year}.html"
+    return {"criterion_id": "C01", "year": year, "quote": quote, "source_url": url}
 
 
-L = {1990: vq.normalize_text("Alpha beta gamma.")}
+L = {1990: vq.normalize_text(LT[1990])}
 
 
 def test_verify_ok():
@@ -223,8 +310,40 @@ def test_verify_empty_quote(q):
 
 
 def test_verify_not_found_and_line_numbers():
-    ps = vq.verify([row(), row(quote="nope"), row(year="x")], L)
+    ps = vq.verify([row(), row(quote="nope nope nope nope nope nope"), row(year="x")], L)
     assert [(p[0], p[1]) for p in ps] == [(3, "not_found"), (4, "bad_year")]
+
+
+def test_verify_short_fragment_codes():
+    ps = vq.verify([row(quote="Alpha beta"), row(quote="Alpha beta gamma delta ... it")], L)
+    assert [p[1] for p in ps] == ["quote_too_short", "fragment_too_short"]
+
+
+def test_verify_stitching_unrelated_sentences_blocked():
+    # 本文に両方あっても、短い断片で縫い合わせる引用は落ちる
+    t = {1990: vq.normalize_text("We like it. Totally unrelated words appear here. Later we leave.")}
+    assert [p[1] for p in vq.verify([row(quote="We ... it")], t)] == ["fragment_too_short"]
+    assert [p[1] for p in vq.verify([row(quote="We never ....")], t)] == ["fragment_too_short"]
+
+
+def test_verify_url_year_mismatch():
+    ps = vq.verify([row(year="1990", url="https://www.berkshirehathaway.com/letters/1991.html")], L)
+    assert [p[1] for p in ps] == ["url_year_mismatch"]
+
+
+def test_verify_url_without_year_is_not_checked():
+    assert vq.verify([row(url="http://x/whatever")], L) == []
+
+
+def test_verify_sources_match_and_mismatch():
+    u = "https://www.berkshirehathaway.com/letters/1990.html"
+    assert vq.verify([row()], L, sources={"1990": u}) == []
+    assert [p[1] for p in vq.verify([row()], L, sources={"1990": u + "x"})] == ["url_not_in_sources"]
+    assert [p[1] for p in vq.verify([row()], L, sources={})] == ["url_not_in_sources"]
+
+
+def test_verify_sources_none_skips():
+    assert vq.verify([row(url="http://x/1990")], L, sources=None) == []
 
 
 # ---------- check_ledger ----------
@@ -279,8 +398,23 @@ def test_main_all_pass(tmp_path, capsys):
     assert "failed=0" in capsys.readouterr().out
 
 
+def test_main_sources_json_skipped_with_reason(tmp_path, capsys):
+    assert vq.main(make_env(tmp_path, GOOD)) == 0
+    assert "SKIP" in capsys.readouterr().out
+
+
+def test_main_sources_json_used_when_present(tmp_path, capsys):
+    args = make_env(tmp_path, GOOD)
+    cache = Path(args[args.index("--cache") + 1])
+    (cache / "sources.json").write_text('{"1990": "http://x/1990", "1991": "http://x/1991", "1992": "http://x/1992"}', encoding="utf-8")
+    assert vq.main(args) == 0
+    (cache / "sources.json").write_text('{"1990": "http://other/1990"}', encoding="utf-8")
+    assert vq.main(args) == 1
+    assert "url_not_in_sources" in capsys.readouterr().out
+
+
 def test_main_violation_exit1(tmp_path, capsys):
-    bad = GOOD[:2] + [["C01", "1992", "http://x", "not in letter", ""]]
+    bad = GOOD[:2] + [["C01", "1992", "http://x", "this sentence is not in the letter at all", ""]]
     assert vq.main(make_env(tmp_path, bad)) == 1
     assert "not_found" in capsys.readouterr().out
 
@@ -320,4 +454,54 @@ def test_real_quotes_all_found_in_cached_letters():
         pytest.skip(".cache/letters に手紙本文が無い（fetch_letters.py で取得した環境でのみ実行）")
     letters = vq.load_letters(cache)
     quotes = vq.read_csv(ROOT / "data" / "quotes.csv")
-    assert vq.verify(quotes, letters) == []
+    sp = cache / "sources.json"
+    sources = json.loads(sp.read_text(encoding="utf-8")) if sp.is_file() else None  # 無ければ URL 照合は skip
+    assert vq.verify(quotes, letters, sources) == []
+
+
+# ---------- 差し替えた引用（キャッシュがあるときだけ） ----------
+REPLACED = [  # (criterion_id, year, quote の先頭)
+    ("C12", "1983", "We test the wisdom of retaining earnings"),
+    ("C08", "2005", "Except for token amounts, we shun debt"),
+    ("C08", "2017", "Our aversion to leverage"),
+    ("C03", "2019", "Second, they must be run by able and honest managers"),
+    ("C06", "1986", "(2) demonstrated consistent earning power"),
+    ("C07", "1986", "These represent (a) reported earnings"),
+    ("C02", "2005", "When our long-term competitive position improves"),
+    ("C14", "1992", "We've long felt that the only value of stock forecasters"),
+    ("C14", "2012", "Charlie and I believe it"),
+    ("C05", "1987", "First, most use very little leverage"),
+    ("C11", "2019", "First, they must earn good returns on the net tangible capital"),
+]
+
+
+def test_replaced_quotes_present_and_pass_all_checks():
+    quotes = vq.read_csv(ROOT / "data" / "quotes.csv")
+    picked = []
+    for cid, year, head in REPLACED:
+        hits = [q for q in quotes if q["criterion_id"] == cid and q["year"] == year and q["quote"].startswith(head)]
+        assert len(hits) == 1, (cid, year, head)
+        picked.append(hits[0])
+    for q in picked:  # 最小長・URL の年は本文キャッシュなしでも検査できる
+        assert vq.short_fragment_reason(q["quote"]) is None, q["quote"][:40]
+        assert vq.url_year(q["source_url"]) == int(q["year"])
+    cache = ROOT / ".cache" / "letters"
+    if not any(cache.glob("[0-9][0-9][0-9][0-9].txt")):
+        pytest.skip(".cache/letters に手紙本文が無い（最小長・URL の年の検査のみ実施）")
+    assert vq.verify(picked, vq.load_letters(cache)) == []
+
+
+def test_real_quotes_have_no_cross_criterion_duplicates():
+    quotes = vq.read_csv(ROOT / "data" / "quotes.csv")
+    seen = {}
+    for q in quotes:
+        key = (q["year"], vq.normalize_text(q["quote"]))
+        assert seen.setdefault(key, q["criterion_id"]) == q["criterion_id"], key
+
+
+def test_real_quotes_url_year_and_min_length():
+    quotes = vq.read_csv(ROOT / "data" / "quotes.csv")
+    for n, q in enumerate(quotes, start=2):
+        assert vq.short_fragment_reason(q["quote"]) is None, n
+        uy = vq.url_year(q["source_url"])
+        assert uy is None or uy == int(q["year"]), n
