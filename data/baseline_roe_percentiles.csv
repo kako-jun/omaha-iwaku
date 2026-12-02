@@ -1,0 +1,28 @@
+ticker,name,cik,fy_end,ref_year,period_end,net_income,equity,total_assets,roe_frames,roe_exp1,roe_diff,pct_all,pct_large,n_all,n_large,n_net_income,missing_reason,missing_reason_large,source_url
+MA,Mastercard,1141391,2010-12-31,2010,2010-12-31,1846000000,5205000000,8837000000,0.3547,0.3547,-0.0000,0.9405,0.9568,5330,1343,7421,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2010.json
+V,Visa,1403161,2010-09-30,2010,2010-09-30,2966000000,25011000000,33408000000,0.1186,0.1186,-0.0000,0.7163,0.6284,5330,1343,7421,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2010.json
+IBM,IBM,51143,2010-12-31,2010,2010-12-31,14833000000,23046000000,113452000000,0.6436,0.6436,0.0000,0.9767,0.9873,5330,1343,7421,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2010.json
+DVA,DaVita,927066,2011-12-31,2011,2011-12-31,478001000,2141075000,8903808000,0.2233,0.2233,-0.0000,0.8823,0.8615,5725,1394,8198,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2011.json
+VRSN,VeriSign,1014473,2011-12-31,,,,,,,,,,,,,,exp1_roe_empty,,
+VZ,Verizon,732712,2013-12-31,,,,,,,,,,,,,,exp1_roe_empty,,
+CHTR,Charter Communications,1091667,2013-12-31,2013,2013-12-31,-169000000,151000000,17295000000,-1.1192,-1.1192,-0.0000,0.0474,0.0049,5359,1528,7749,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2013.json
+AAPL,Apple,320193,2015-09-26,2015,2015-09-26,53394000000,119355000000,290345000000,0.4474,0.4474,-0.0000,0.9618,0.9530,5083,1596,7109,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2015.json
+DAL,Delta Air Lines,27904,2015-12-31,2015,2015-12-31,4526000000,10850000000,53134000000,0.4171,0.4171,0.0000,0.9583,0.9486,5083,1596,7109,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2015.json
+SIRI,Sirius XM,908937,2015-12-31,,,,,,,,,,,,,,exp1_roe_empty,,
+AMZN,Amazon,1018724,2018-12-31,2018,2018-12-31,10073000000,43549000000,162648000000,0.2313,0.2313,0.0000,0.8752,0.8329,4807,1616,6445,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2018.json
+KR,Kroger,56873,2019-02-02,2018,2019-02-02,3110000000,7886000000,38118000000,0.3944,0.3944,-0.0000,0.9415,0.9338,4807,1616,6445,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2018.json
+OXY,Occidental Petroleum,797468,2018-12-31,2018,2018-12-31,4131000000,21330000000,42159000000,0.1937,0.1937,-0.0000,0.8463,0.7871,4807,1616,6445,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2018.json
+CVX,Chevron,93410,2019-12-31,2019,2019-12-31,2924000000,144213000000,237428000000,0.0203,0.0203,-0.0000,0.4581,0.2017,4796,1671,6507,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2019.json
+TMUS,T-Mobile US,1283699,2019-12-31,2019,2019-12-31,3468000000,28789000000,86921000000,0.1205,0.1205,-0.0000,0.7446,0.6158,4796,1671,6507,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2019.json
+ALLY,Ally Financial,40729,2021-12-31,2021,2021-12-31,3060000000,17050000000,182114000000,0.1795,0.1795,-0.0000,0.8007,0.7009,5383,1862,7183,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2021.json
+HPQ,HP Inc,47217,2021-10-31,,,,,,,,,,,,,,exp1_roe_empty,,
+LEN,Lennar,920760,2022-11-30,2022,2022-11-30,4614125000,24100500000,37984295000,0.1915,0.1915,-0.0000,0.8149,0.7218,5279,1855,7060,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2022.json
+NVR,NVR,906163,2022-12-31,2022,2022-12-31,1725575000,3506849000,5660973000,0.4921,0.4921,-0.0000,0.9485,0.9342,5279,1855,7060,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2022.json
+DPZ,Domino's Pizza,1286681,2023-12-31,,,,,,,,,,,,,,exp1_roe_empty,,
+POOL,Pool Corp,945841,2023-12-31,2023,2023-12-31,523229000,1273465000,3428068000,0.4109,0.3986,0.0123,0.9475,0.9374,5052,1870,6626,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2023.json
+CB,Chubb,896159,2022-12-31,2022,2022-12-31,5246000000,50519000000,199017000000,0.1038,0.1052,-0.0014,0.6702,0.4668,5279,1855,7060,,,https://data.sec.gov/api/xbrl/frames/us-gaap/NetIncomeLoss/USD/CY2022.json
+JNJ,Johnson & Johnson,,2006-01-01,,,,,,,0.2749,,,,,,,out_of_range_pre2010,,
+COP,ConocoPhillips,,2004-12-31,,,,,,,0.1903,,,,,,,out_of_range_pre2010,,
+CMCSA,Comcast,,2003-12-31,,,,,,,0.0778,,,,,,,out_of_range_pre2010,,
+USG,USG,,1999-12-31,,,,,,,0.4856,,,,,,,out_of_range_pre2010,,
+BNI,Burlington Northern Santa Fe,,2005-12-31,,,,,,,0.1610,,,,,,,out_of_range_pre2010,,
