@@ -57,6 +57,8 @@ def extract(url: str, dest_base: Path) -> tuple[str, str]:
     if url.lower().endswith(".pdf"):
         raw_path = dest_base.with_suffix(".pdf")
         curl(url, raw_path)
+        # -layout は必須。付けないと 2014 年の買収基準の "(2)" "(3)" の番号が本文から分離し、
+        # verify_quotes.py で C05/C06 の引用が一致しなくなる（列・行の並びを保つ必要がある）
         out = subprocess.run(["pdftotext", "-layout", str(raw_path), "-"], check=True, capture_output=True)
         return out.stdout.decode("utf-8", errors="replace"), ""
     raw_path = dest_base.with_suffix(".html")
