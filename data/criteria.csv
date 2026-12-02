@@ -1,0 +1,15 @@
+id,name_en,name_ja,definition_ja,kind,metric_link,note
+C01,Business within one's circle of competence,理解できる事業,自分が理解できる事業だけを対象にし、理解の及ぶ範囲（能力の輪）の境界を知っていること。,qualitative,,「能力の輪」
+C02,Durable competitive advantage (moat),経済的な堀（持続的な競争優位）,競合が攻め込んでも高い収益を守れる、長続きする競争上の優位（低コスト・ブランドなど）があること。,qualitative,,数値では直接測れない。高ROEが長期に続くことは結果として現れうる
+C03,Able and trustworthy management,有能で誠実な経営者,事業を運営する経営者が有能で誠実であること。,qualitative,,数値化できない。脚注が不明瞭なら不誠実の兆候という言及もある
+C04,Sensible price / margin of safety,妥当な価格と安全域,事業の価値に対して妥当な価格で買い、価値を少し上回る程度の価格では買わない（安全域）。,qualitative,per;pbr,PER・PBRは価格の粗い近似にすぎない。手紙の言う価値（内在価値）は将来の現金産出の見積もりで、別途の推定が要る
+C05,High return on equity with little debt,借入に頼らない高い株主資本利益率,株主資本に対する利益率が高く、それが借入に頼った結果でないこと。,quantitative,roe;debt_to_equity,手紙は「高い」の閾値を一律には示さないが、1987年にROE20%超・どの年も15%以上を卓越の基準として紹介している
+C06,Consistent earning power,一貫した収益力,将来の予測でなく、過去の実績として安定した収益力が示されていること。,quantitative,ni_cv;loss_years,変動係数・赤字年数で近似できる。数値の閾値は手紙にない
+C07,Owner earnings and intrinsic value,オーナー利益と内在価値,会計上の利益でなく、事業から取り出せる現金（将来の現金産出の割引現在価値）で価値を測ること。,quantitative,,実験1に対応指標なし（減価償却と設備投資の差が要る）。計算の想定が必要で、手紙自身も推定を含むと述べている
+C08,Conservative use of debt,借入への慎重な姿勢,借入を多用せず、財務の安全を損なう追加収益を追わないこと。,quantitative,debt_to_equity,基準は事業会社の借入比率。手紙は数値の上限を示していない
+C09,Long-term holding,長期保有,売る時期や価格を決めず、事業が良い限り持ち続けること。値上がりや保有期間の長さを売る理由にしない。,qualitative,,投資家の行動に関する姿勢。銘柄の属性としては測れない
+C10,Pricing power,価格決定力,需要や市場シェアを大きく失わずに値上げできること。,qualitative,,数値では直接測れない（粗利益率の推移などで間接的にうかがえる程度）
+C11,Low capital requirements,少ない追加投資で成長できること,事業の運営や成長に必要な有形資産・追加資本が小さく、利益を別の機会に回せること。,quantitative,,実験1に対応指標なし（設備投資・有形資産に対する利益が要る）
+C12,Retained earnings must create market value,留保利益の使い道（1ドルの留保は1ドル以上の価値に）,利益を社内に留保するのは、留保した1ドルが少なくとも1ドルの市場価値を生む見込みがあるときに限ること。,qualitative,,経営者の資本配分に関する基準。長期の株主資本利益率とあわせて見る必要がある
+C13,"Predictable, slow-changing business",変化の少ない予測しやすい事業,急速に変化する業種を避け、長期の姿が予測しやすい事業を選ぶこと。,qualitative,,数値では直接測れない
+C14,Ignore forecasts and market noise,予想と相場の雑音を無視する,政治・経済・相場の予想に基づいて判断せず、市場の値付けは利用するもので従うものではないと捉えること。,qualitative,,銘柄の性質でなく投資姿勢。銘柄の当てはめには使いにくい
