@@ -20,6 +20,10 @@
 | [data/quotes.csv](data/quotes.csv) | 各基準の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/fetch_letters.py](scripts/fetch_letters.py) | 手紙を公式の一覧から取得しテキスト化（`.cache/` に置く・リポには入れない） |
 | [scripts/verify_quotes.py](scripts/verify_quotes.py) | 引用が手紙の本文にそのまま含まれることを検査 |
+| [docs/mistakes.md](docs/mistakes.md) | 手紙から抽出した失敗（事例と原因）・基準との対応（Issue #7） |
+| [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
+| [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
+| [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
 
 ## 使い方
 
@@ -28,6 +32,7 @@ uv run python3 scripts/build_holdings.py   # データを再生成（要ネッ�
 uv run python3 scripts/summarize.py        # 分布を表示
 uv run python3 scripts/fetch_letters.py    # 手紙を .cache/letters/ に取得（要ネットワーク・curl・pdftotext）
 uv run python3 scripts/verify_quotes.py    # 引用の検証（全件通れば終了コード 0）
+uv run python3 scripts/verify_mistakes.py  # 失敗の台帳の引用・整合の検証（全件通れば終了コード 0）
 ```
 
 ## テストの実行方法
