@@ -32,6 +32,9 @@
 | [scripts/verify_quotes.py](scripts/verify_quotes.py) | 引用が手紙の本文にそのまま含まれることを検査 |
 | [docs/mistakes.md](docs/mistakes.md) | 手紙から抽出した失敗（事例と原因）・基準との対応（Issue #7） |
 | [docs/simulation-preregistration.md](docs/simulation-preregistration.md) | 過去の銘柄での基準シミュレーションの事前登録（結果を見る前に固定・変更しない。Issue #8） |
+| [docs/prereg-a-stage-data.md](docs/prereg-a-stage-data.md) | A 段通過数の実測（事前登録 §9）のデータ源の選定理由・companyfacts との差・ROE の一致確認（Issue #8） |
+| [scripts/prereg_a_stage.py](scripts/prereg_a_stage.py) | 形成日ごとの母集団と A 段通過数を、価格を使わず数える（FSDS・full-index を `.cache/prereg/` に絞って保存） |
+| [data/prereg_a_stage_counts.csv](data/prereg_a_stage_counts.csv) | コホートごとの母集団件数・A 段通過数など（`prereg_a_stage.py` の生成物） |
 | [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
 | [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
