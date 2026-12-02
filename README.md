@@ -26,6 +26,7 @@
 | [scripts/fetch_letters.py](scripts/fetch_letters.py) | 手紙を公式の一覧から取得しテキスト化（`.cache/` に置く・リポには入れない） |
 | [scripts/verify_quotes.py](scripts/verify_quotes.py) | 引用が手紙の本文にそのまま含まれることを検査 |
 | [docs/mistakes.md](docs/mistakes.md) | 手紙から抽出した失敗（事例と原因）・基準との対応（Issue #7） |
+| [docs/simulation-preregistration.md](docs/simulation-preregistration.md) | 過去の銘柄での基準シミュレーションの事前登録（結果を見る前に固定・変更しない。Issue #8） |
 | [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
 | [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
