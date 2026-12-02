@@ -182,6 +182,10 @@ def eligible(h):
         return False, "no_cik"
     if not (h.get("fy_end") or "").strip():
         return False, "no_fy_end"
+    try:
+        date.fromisoformat(h["fy_end"])
+    except ValueError:
+        return False, "bad_fy_end"
     return True, ""
 
 
@@ -189,7 +193,8 @@ def fmt(v, nd=6):
     if v is None:
         return ""
     if isinstance(v, float):
-        return ("%." + str(nd) + "f") % v
+        s = ("%." + str(nd) + "f") % v
+        return s[1:] if s.startswith("-") and float(s) == 0 else s  # 丸めて 0 なら -0.0000 を 0.0000 に
     return str(v)
 
 
@@ -296,7 +301,7 @@ def main(argv):
         w.writerows(rows)
     n_pct = sum(1 for r in rows if r["pct_all"] != "")
     print("rows=%d with_percentile_all=%d with_percentile_large=%d -> %s" % (
-        len(rows), n_pct, sum(1 for r in rows if r["pct_large"] != ""), dst))
+        len(rows), n_pct, sum(1 for r in rows if r["pct_large"] != ""), os.path.relpath(dst, ROOT)))
     reasons = {}
     for r in rows:
         for k in ("missing_reason", "missing_reason_large"):

@@ -386,9 +386,13 @@ def test_eligible_reason_precedence():
     assert bb.eligible(holding(financials_source_url="", fy_end=""))[1] == "no_cik"
 
 
-def test_eligible_bad_fy_end_format_is_not_caught():
-    # fy_end が空でなく日付でもない場合、eligible は通すが build_row / main で ValueError になる。
-    assert bb.eligible(holding(fy_end="2015/12/31")) == (True, "")
+@pytest.mark.parametrize("fy", ["2015/12/31", "2015-13-01", "abc"])
+def test_eligible_bad_fy_end_is_rejected(fy):
+    assert bb.eligible(holding(fy_end=fy)) == (False, "bad_fy_end")
+
+
+def test_eligible_valid_fy_end_passes():
+    assert bb.eligible(holding(fy_end="2015-12-31")) == (True, "")
 
 
 # ---------- fmt ----------
@@ -400,6 +404,13 @@ def test_fmt():
     assert bb.fmt(1846000000.0, 0) == "1846000000"
     assert bb.fmt(7) == "7"
     assert bb.fmt("x") == "x"
+
+
+def test_fmt_negative_zero_normalized():
+    assert bb.fmt(-0.00001, 4) == "0.0000"
+    assert bb.fmt(-0.0, 4) == "0.0000"
+    assert bb.fmt(-0.0001, 4) == "-0.0001"
+    assert bb.fmt(0.00001, 4) == "0.0000"
 
 
 # ---------- build_row ----------

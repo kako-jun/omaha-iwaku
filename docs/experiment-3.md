@@ -28,7 +28,7 @@ CY2019: net_income=6507 no_equity_match=311 nonpositive_equity=1400 all=4796 lar
 CY2021: net_income=7183 no_equity_match=268 nonpositive_equity=1532 all=5383 large=1862 (no_assets=102)
 CY2022: net_income=7060 no_equity_match=246 nonpositive_equity=1535 all=5279 large=1855 (no_assets=101)
 CY2023: net_income=6626 no_equity_match=253 nonpositive_equity=1321 all=5052 large=1870 (no_assets=76)
-rows=27 with_percentile_all=17 with_percentile_large=17 -> /home/kako-jun/repos/private/omaha-iwaku-4/data/baseline_roe_percentiles.csv
+rows=27 with_percentile_all=17 with_percentile_large=17 -> data/baseline_roe_percentiles.csv
 missing reasons: exp1_roe_empty=5, out_of_range_pre2010=5
 ```
 
@@ -84,8 +84,8 @@ n_sims=100000 seed=20261202. Small n: p-values are reference values, not a proof
 ## 限界
 
 - **標本が小さい**。対象は実験1の 27 行のうち 2010 年以降かつ ROE が定義できる銘柄だけで、検出力が低い。差があっても無くても、結論は強く言えない。
-- **ROE が空欄の銘柄は対象外**。純資産が 0 以下または取れなかった銘柄（VRSN・VZ・SIRI・HPQ・DPZ）が落ちた。これらは自社株買いなどで純資産が薄い企業で、ROE の高低を測れないまま除かれている。残った標本が全体を代表するかは分からない。比較側の分布も、純資産が 0 以下の提出者は入っていない。
-- **同時期の銘柄は独立でない**。同じ年に買われた銘柄は景気や金利を共有する。参照年は 9 年にまたがるが、銘柄間の相関は検定で扱えていない。
+- **ROE が空欄の銘柄は対象外**。純資産が 0 以下または取れなかった銘柄（VRSN・VZ・SIRI・HPQ・DPZ）が落ちた。これらは自社株買いなどで純資産が薄い企業で、ROE の高低を測れないまま除かれている。残った標本が全体を代表するかは分からない。比較側の分布も、純資産が 0 以下の提出者は入っていない。さらに比較側では、純利益はあるが期末日の純資産が突き合わせできない提出者（`no_equity_match`）も落ちている。参照年ごとに純利益提出者の 3.5〜6.9%（例: CY2010 は 7,421 社のうち 513 社で約 7%）で、対象銘柄側も同じ基準（実験1の ROE が空欄＝純資産が取れない・0 以下は対象外）で絞られているため、分布と対象は同じ「純資産が正で取れる企業」という選択を受けている。この選択が分位にどう効くかは測っていない。
+- **同時期の銘柄は独立でない**。同じ年に買われた銘柄は景気や金利を共有する。参照年は 9 年にまたがるが、銘柄間の相関は検定で扱えていない。同じ年の銘柄は同じ分布を共有する（CY2010 は MA・V・IBM、CY2015 は AAPL と DAL、CY2018 は AMZN・KR・OXY、CY2019 は CVX と TMUS、CY2022 は LEN・NVR・CB）。17 銘柄は 9 つの参照年にまとまるため、実効的な標本数は 17 より小さく、p 値は見かけ上小さく出る。
 - **2010 年以降だけ**。1990〜2000 年代の買付（JNJ・COP・CMCSA・USG・BNI の 5 行）は SEC XBRL の網羅性が足りず対象外。近年の買い方に偏る。
 - **13F の初出は実際の買付ではない**。買い始めはもっと前の可能性がある（`docs/metrics-definition.md` §1）。
 - **ROE は純資産が小さいと大きくなる**。自社株買いやレバレッジで ROE が高く出る企業がある。ウィンザー化（±100%）で極端値の影響は抑えたが、収益性の質は測っていない。
