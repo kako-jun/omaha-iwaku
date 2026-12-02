@@ -71,6 +71,8 @@ def describe(vals):
 
 def share_within(vals, op, threshold):
     """閾値を満たす割合。vals が空なら None。"""
+    if op not in (">=", "<="):
+        raise ValueError("unknown op: %r (use '>=' or '<=')" % (op,))
     if not vals:
         return None
     ok = sum(1 for v in vals if (v >= threshold if op == ">=" else v <= threshold))
@@ -83,7 +85,7 @@ def subset(rows, predicate):
 
 def era_of(row):
     y = (row.get("window_end") or "")[:4]
-    if not y.isdigit():
+    if len(y) != 4 or not y.isdigit():
         return None
     return "1999-2008" if int(y) <= 2008 else "2009-"
 

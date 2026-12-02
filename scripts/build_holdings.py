@@ -22,6 +22,11 @@ from datetime import date, datetime, timedelta, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, ".cache")
 UA = "omaha-iwaku-research (open research project)"
+# 株式分割の履歴を取る期間（固定。1990-01-01〜2026-12-01）。この日より後の分割は取り込まない
+SPLIT_HISTORY_START = date(1990, 1, 1)
+SPLIT_HISTORY_END = date(2026, 12, 1)
+# 参照決算が窓開始より何か月以上古いと note に注記するか
+STALE_FY_MONTHS = 7
 
 OUT_FIELDS = [
     "ticker", "name", "window_start", "window_end", "purchase_form", "purchase_source_url",
@@ -49,31 +54,54 @@ def ts(d):
     return int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp())
 
 
+def unadjust_factor(splits, t):
+    """時刻 t より後に起きた分割の比率の積。Yahoo の分割補正済み終値に掛けて、t 当時の水準に戻す。
+    splits は [(epoch秒, 比率 numerator/denominator)]。2:1 分割なら比率 2。"""
+    f = 1.0
+    for st, ratio in splits:
+        if st > t:
+            f *= ratio
+    return f
+
+
+def window_closes(stamps, closes, splits, start, end):
+    """窓 [start, end] 内の日足終値を、分割補正を外した当時の水準にして返す。"""
+    lo, hi = ts(start), ts(end) + 86400
+    return [c * unadjust_factor(splits, t) for t, c in zip(stamps, closes)
+            if c is not None and lo <= t < hi]
+
+
+def split_ratio_between(splits, fy_end, window_end):
+    """FY 末（含まない）から窓末（含む）までに起きた分割の比率の積。分割が無ければ 1.0。"""
+    ratio = 1.0
+    for st, r in splits:
+        d = datetime.fromtimestamp(st, tz=timezone.utc).date()
+        if fy_end < d <= window_end:
+            ratio *= r
+    return ratio
+
+
+def adjust_for_split(eps, shares, ratio):
+    """分割（比率 ratio）後の基準に EPS と株数を直す。EPS は割り、株数は掛ける。None はそのまま。"""
+    return (eps / ratio if eps is not None else None,
+            shares * ratio if shares is not None else None)
+
+
 def price_window(ticker, start, end):
     """窓内の日足終値（分割のみ補正を外した当時の水準）の平均・最小・最大。"""
     p1, p2 = ts(start) - 86400, ts(end) + 86400
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/%s?period1=%d&period2=%d"
            "&interval=1d&events=split" % (ticker, p1, p2))
-    now = int(time.time())
+    # 分割履歴は固定の終端日まで取る（実行時刻を URL に入れず、.cache のキーを再現可能にする）
     url_split = ("https://query1.finance.yahoo.com/v8/finance/chart/%s?period1=%d&period2=%d"
-                 "&interval=3mo&events=split" % (ticker, 631152000, now))
+                 "&interval=3mo&events=split" % (ticker, ts(SPLIT_HISTORY_START), ts(SPLIT_HISTORY_END)))
     try:
         d = json.loads(fetch(url))["chart"]["result"][0]
         sp = json.loads(fetch(url_split))["chart"]["result"][0].get("events", {}).get("splits", {})
     except (TypeError, KeyError, IndexError, RuntimeError, ValueError):
         return None, None, None, url, []
     splits = sorted((v["date"], v["numerator"] / v["denominator"]) for v in sp.values())
-    closes = d["indicators"]["quote"][0]["close"]
-    stamps = d["timestamp"]
-    vals = []
-    for t, c in zip(stamps, closes):
-        if c is None or t < ts(start) or t >= ts(end) + 86400:
-            continue
-        f = 1.0
-        for st, ratio in splits:
-            if st > t:
-                f *= ratio
-        vals.append(c * f)
+    vals = window_closes(d["timestamp"], d["indicators"]["quote"][0]["close"], splits, start, end)
     if not vals:
         return None, None, None, url, splits
     return statistics.mean(vals), min(vals), max(vals), url, splits
@@ -133,6 +161,24 @@ def first(facts, concepts, getter, at):
     return None, None
 
 
+def pick_fy_ends(fy_ends, start):
+    """窓開始日以前に終わった通期決算の期末日を昇順で返す（開始日ちょうどに終わる決算を含む）。"""
+    return sorted(e for e in fy_ends if e <= start)
+
+
+def stale_fy_note(fy_end, window_start):
+    """参照決算が窓開始より STALE_FY_MONTHS か月を超えて古いとき注記文を返す。それ以外は None。
+    fy_end / window_start は ISO 日付文字列。月数は日数 / 30.4 の四捨五入。"""
+    try:
+        gap = (date.fromisoformat(window_start) - date.fromisoformat(fy_end)).days
+    except (TypeError, ValueError):
+        return None
+    months = round(gap / 30.4)
+    if gap / 30.4 > STALE_FY_MONTHS:
+        return "reference FY ended about %d months before window start" % months
+    return None
+
+
 def xbrl_row(cik, start):
     url = "https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % int(cik)
     facts = json.loads(fetch(url))["facts"]
@@ -141,7 +187,7 @@ def xbrl_row(cik, start):
     for c in ni_c:
         for e, v in annual_facts(facts, c).items():
             ni_all.setdefault(e, (v, c))
-    ends = sorted(e for e in ni_all if e < start)
+    ends = pick_fy_ends(ni_all, start)
     if not ends:
         return None, url
     fy = ends[-1]
@@ -217,7 +263,9 @@ def fmt(v):
     if v is None:
         return ""
     if isinstance(v, float):
-        return "%.4g" % v if abs(v) < 1e-3 or abs(v) >= 1e6 else "%.4f" % v
+        if abs(v) >= 1e6:
+            return "%d" % round(v)  # 大きい値は有効桁で丸めず整数で出す（xbrl 行の int 出力と揃える）
+        return "%.4g" % v if abs(v) < 1e-3 else "%.4f" % v
     return str(v)
 
 
@@ -276,19 +324,16 @@ def main():
             else:
                 notes.append("manual inputs missing")
         # FY末から窓末までに株式分割があれば、EPS と株数を窓の株価と同じ基準に直す
-        if r.get("fy_end") and splits:
-            fy = date.fromisoformat(r["fy_end"]) if len(r["fy_end"]) == 10 else None
-            ratio = 1.0
-            for st, ratio_i in splits:
-                d = datetime.fromtimestamp(st, tz=timezone.utc).date()
-                if fy and fy < d <= end:
-                    ratio *= ratio_i
+        if r.get("fy_end") and splits and len(r["fy_end"]) == 10:
+            ratio = split_ratio_between(splits, date.fromisoformat(r["fy_end"]), end)
             if ratio != 1.0:
-                if r.get("eps_diluted") is not None:
-                    r["eps_diluted"] /= ratio
-                if r.get("shares_diluted") is not None:
-                    r["shares_diluted"] *= ratio
+                r["eps_diluted"], r["shares_diluted"] = adjust_for_split(
+                    r.get("eps_diluted"), r.get("shares_diluted"), ratio)
                 notes.append("EPS/share count adjusted for %gx split between FY end and window" % ratio)
+        if r.get("fy_end"):
+            sn = stale_fy_note(r["fy_end"], start.isoformat())
+            if sn:
+                notes.append(sn)
         if r.get("financial"):
             notes.append("financial firm: debt_to_equity not computed")
         derive(r)
