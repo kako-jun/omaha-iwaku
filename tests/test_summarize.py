@@ -18,10 +18,11 @@ describe
 share_within
   正常: >= と <= の割合
   境界: 閾値ちょうどの値は両方向とも「満たす」、空 -> None、全員/誰も満たさない
+  異常: 未知の op（"<", ">", "==", ""）-> ValueError（黙って <= 扱いにしない。空の vals でも）
 subset / era_of
   正常: 2008 以前 / 2009 以降の分類
   境界: 2008-12-31 は前期、2009-01-01 は後期
-  異常: window_end 欠損・空・非数字 -> None（どちらの時代にも入らない）
+  異常: window_end 欠損・空・非数字・4桁に満たない数字（"20" "200" "99"）-> None（どちらの時代にも入らない）
 summarize / format_report / build_reports
   正常: 全指標のキー、閾値の分母は指標のある行数
   境界: 空の行 -> "(no data)"、"-" 表示
@@ -29,7 +30,7 @@ build_reports: all / high / 2 つの時代
 main
   正常: 終了コード0、標準出力にレポート
   異常: ヘッダのみ CSV -> "no rows" と終了コード1
-スモーク: 本物の data/holdings.csv が読めて指標が計算でき、27 行・必須列がある（値は固定しない）
+スモーク: 本物の data/holdings.csv が読めて指標が計算でき、行数が下限（20 行）以上で必須列がある（値・行数は固定しない）
 """
 import os
 
@@ -125,10 +126,19 @@ def test_share_within_empty_and_extremes():
     assert S.share_within([1, 2], "<=", 0) == 0.0
 
 
+@pytest.mark.parametrize("op", ["<", ">", "==", "", "=>", None])
+def test_share_within_unknown_op_raises(op):
+    with pytest.raises(ValueError):
+        S.share_within([1, 2], op, 1)
+    with pytest.raises(ValueError):
+        S.share_within([], op, 1)
+
+
 # ---- era_of / subset ----
 @pytest.mark.parametrize("we,exp", [
     ("2008-12-31", "1999-2008"), ("2009-01-01", "2009-"), ("1999-03-31", "1999-2008"),
     ("2024-12-31", "2009-"), ("", None), ("abcd-01-01", None),
+    ("20", None), ("200", None), ("99", None), ("2o24-01-01", None),
 ])
 def test_era_of(we, exp):
     assert S.era_of({"window_end": we}) == exp
@@ -206,7 +216,7 @@ def test_main_missing_file_raises(tmp_path):
 # ---- smoke: 本物のデータ ----
 def test_real_holdings_smoke(capsys):
     rows = S.load_rows(S.DEFAULT_CSV)
-    assert len(rows) == 27
+    assert len(rows) >= 20  # 件数は固定しない（銘柄を足しても壊れない）
     for col in ["ticker", "window_end", "confidence", *S.METRICS]:
         assert col in rows[0]
     stats, _ = S.summarize(rows)
