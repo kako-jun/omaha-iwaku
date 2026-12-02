@@ -37,6 +37,8 @@ uv run python3 scripts/fetch_letters.py    # 手紙を .cache/letters/ に取得
 uv run python3 scripts/verify_quotes.py    # 引用の検証（全件通れば終了コード 0）
 ```
 
+`build_forward_returns.py` は `.cache` に日足が無いと Yahoo から取得するため、Yahoo 側の調整値の変化で `data/forward_returns.csv` の値が数 ppm 程度ずれることがある。
+
 ## テストの実行方法
 
 ```
