@@ -22,3 +22,9 @@
 uv run python3 scripts/build_holdings.py   # データを再生成（要ネットワーク）
 uv run python3 scripts/summarize.py        # 分布を表示
 ```
+
+## テストの実行方法
+
+```
+uv run --with pytest python3 -m pytest   # tests/（観点表は各テストの冒頭 docstring）。ネットワーク不使用
+```
