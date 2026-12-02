@@ -125,12 +125,14 @@ def verify(
     letters: dict[int, str],
     sources: dict[str, str] | None = None,
     min_alnum: int = MIN_ALNUM,
+    id_key: str = "criterion_id",
 ) -> list[tuple[int, str, str]]:
     """各引用行を検査し、(行番号(ヘッダ=1)、理由コード、詳細) のリストを返す（純粋関数）。
 
     理由コード: bad_year / letter_missing / empty_quote / fragment_too_short / quote_too_short /
     not_found / url_year_mismatch / url_not_in_sources
     sources は {年(文字列): 取得 URL}。None なら sources.json の照合を行わない（skip）。
+    id_key は詳細表示に使う ID 列名（基準の台帳は criterion_id、失敗の台帳は mistake_id）。
     """
     problems = []
     for n, r in enumerate(rows, start=2):
@@ -149,11 +151,11 @@ def verify(
         if year not in letters:
             problems.append((n, "letter_missing", f"{year} の本文が .cache にない"))
         elif not q:
-            problems.append((n, "empty_quote", f"{r.get('criterion_id')} {year}"))
+            problems.append((n, "empty_quote", f"{r.get(id_key)} {year}"))
         elif (why := short_fragment_reason(q, min_alnum)):
-            problems.append((n, why, f"{r.get('criterion_id')} {year}: {q[:80]}"))
+            problems.append((n, why, f"{r.get(id_key)} {year}: {q[:80]}"))
         elif not quote_in_text(q, letters[year]):
-            problems.append((n, "not_found", f"{r.get('criterion_id')} {year}: {q[:80]}"))
+            problems.append((n, "not_found", f"{r.get(id_key)} {year}: {q[:80]}"))
     return problems
 
 
