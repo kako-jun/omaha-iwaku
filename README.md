@@ -15,12 +15,19 @@
 | [data/manual_inputs.csv](data/manual_inputs.csv) | 10-K から転記した値（入力） |
 | [scripts/build_holdings.py](scripts/build_holdings.py) | 入力から `holdings.csv` を生成（SEC XBRL / Yahoo の日足を取得） |
 | [scripts/summarize.py](scripts/summarize.py) | `holdings.csv` から指標の分布を表示 |
+| [docs/criteria.md](docs/criteria.md) | 手紙から抽出した基準の一覧・根拠の年・引用の検証規則（Issue #3） |
+| [data/criteria.csv](data/criteria.csv) | 基準の台帳（質的/数値・実験1の指標との対応） |
+| [data/quotes.csv](data/quotes.csv) | 各基準の根拠となる手紙の原文引用（英語・年・出典 URL） |
+| [scripts/fetch_letters.py](scripts/fetch_letters.py) | 手紙を公式の一覧から取得しテキスト化（`.cache/` に置く・リポには入れない） |
+| [scripts/verify_quotes.py](scripts/verify_quotes.py) | 引用が手紙の本文にそのまま含まれることを検査 |
 
 ## 使い方
 
 ```
 uv run python3 scripts/build_holdings.py   # データを再生成（要ネットワーク）
 uv run python3 scripts/summarize.py        # 分布を表示
+uv run python3 scripts/fetch_letters.py    # 手紙を .cache/letters/ に取得（要ネットワーク・curl・pdftotext）
+uv run python3 scripts/verify_quotes.py    # 引用の検証（全件通れば終了コード 0）
 ```
 
 ## テストの実行方法
