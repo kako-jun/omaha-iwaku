@@ -10,13 +10,20 @@
      - 大文字小文字は区別する
   2. 省略: 引用中の '...' または '…' は省略を表す。省略で区切った各断片を正規化し、本文中に
      この順に（前の断片より後ろに）出現することを検査する。空の断片は不可
-  3. 通らない行を列挙して終了コード 1
+  3. 最小長: 断片（'...' で区切った各断片。省略がなければ引用全体）は英数字（str.isalnum）を
+     MIN_ALNUM 文字以上含むこと。短い断片は本文のどこかに偶然ヒットし、無関係な文を縫い合わせられる
+     ため。満たさなければ fragment_too_short（省略を含まない引用全体なら quote_too_short）
+  4. source_url の年（URL から取れる形式のみ）が year 列と一致すること（url_year_mismatch）。
+     .cache/letters/sources.json があれば、source_url が実際に取得した URL と一致すること
+     （url_not_in_sources）。sources.json が無い環境では後者を skip（理由を出力）
+  5. 通らない行を列挙して終了コード 1
 
 使い方: uv run python3 scripts/verify_quotes.py [--quotes data/quotes.csv] [--criteria data/criteria.csv]
                                                   [--cache .cache/letters] [--min-quotes 3]
 """
 import argparse
 import csv
+import json
 import re
 import sys
 import unicodedata
@@ -25,6 +32,10 @@ from pathlib import Path
 _QUOTE_MAP = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 _DASHES = "‐‑‒–—―−"
 _ELLIPSIS = re.compile(r"\.\.\.|…")
+_URL_YEAR = re.compile(r"/letters/(\d{4})")
+
+# 断片（省略なしの引用は全体）に必要な英数字の最小数。docs/criteria.md「引用の検証」と合わせる
+MIN_ALNUM = 20
 
 
 def normalize_text(s: str) -> str:
@@ -42,8 +53,9 @@ def normalize_text(s: str) -> str:
 def split_fragments(quote: str) -> list[str]:
     """引用を省略記号で区切り、正規化した断片のリストを返す（純粋関数）。
 
-    空の断片（'...' だけ・先頭/末尾以外の連続省略など）が含まれる場合は空文字を含めて返す。
-    先頭・末尾の省略記号は許し、その外側の空断片は捨てる。
+    先頭・末尾の省略記号の外側にできる空断片は捨てる（先頭と末尾は、それぞれ空のときだけ1つ）。
+    途中の空断片は空文字のまま残す（例: 'a ... ... b' は ['a', '', 'b']）。
+    '...' だけの引用は断片が全部捨てられて [] になる（'...' は先頭かつ末尾の省略のため）。
     """
     parts = _ELLIPSIS.split(quote)
     frags = [normalize_text(p) for p in parts]
@@ -53,6 +65,32 @@ def split_fragments(quote: str) -> list[str]:
         if frags and frags[-1] == "":
             frags = frags[:-1]
     return frags
+
+
+def alnum_len(s: str) -> int:
+    """英数字（str.isalnum が真の文字）の数（純粋関数）。"""
+    return sum(1 for ch in s if ch.isalnum())
+
+
+def short_fragment_reason(quote: str, min_alnum: int = MIN_ALNUM) -> str | None:
+    """断片が短すぎれば理由コードを返し、問題なければ None（純粋関数）。
+
+    省略を含まない引用は引用全体を断片とみなし、quote_too_short。省略を含む引用で
+    いずれかの断片が短ければ fragment_too_short。空の断片も短い断片として扱う。
+    """
+    frags = split_fragments(quote)
+    if not frags:
+        return "fragment_too_short"
+    short = any(alnum_len(f) < min_alnum for f in frags)
+    if not short:
+        return None
+    return "fragment_too_short" if _ELLIPSIS.search(quote) else "quote_too_short"
+
+
+def url_year(url: str) -> int | None:
+    """source_url の '/letters/{4桁}' から年を取る。取れない形式は None（純粋関数）。"""
+    m = _URL_YEAR.search(url or "")
+    return int(m.group(1)) if m else None
 
 
 def quote_in_text(quote: str, normalized_text: str) -> bool:
@@ -82,10 +120,17 @@ def read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def verify(rows: list[dict], letters: dict[int, str]) -> list[tuple[int, str, str]]:
+def verify(
+    rows: list[dict],
+    letters: dict[int, str],
+    sources: dict[str, str] | None = None,
+    min_alnum: int = MIN_ALNUM,
+) -> list[tuple[int, str, str]]:
     """各引用行を検査し、(行番号(ヘッダ=1)、理由コード、詳細) のリストを返す（純粋関数）。
 
-    理由コード: bad_year / letter_missing / empty_quote / not_found
+    理由コード: bad_year / letter_missing / empty_quote / fragment_too_short / quote_too_short /
+    not_found / url_year_mismatch / url_not_in_sources
+    sources は {年(文字列): 取得 URL}。None なら sources.json の照合を行わない（skip）。
     """
     problems = []
     for n, r in enumerate(rows, start=2):
@@ -95,10 +140,18 @@ def verify(rows: list[dict], letters: dict[int, str]) -> list[tuple[int, str, st
         except ValueError:
             problems.append((n, "bad_year", f"year={r.get('year')!r}"))
             continue
+        url = (r.get("source_url") or "").strip()
+        uy = url_year(url)
+        if uy is not None and uy != year:
+            problems.append((n, "url_year_mismatch", f"year={year} url={url}"))
+        if sources is not None and url and url != sources.get(str(year)):
+            problems.append((n, "url_not_in_sources", f"{year}: {url}"))
         if year not in letters:
             problems.append((n, "letter_missing", f"{year} の本文が .cache にない"))
         elif not q:
             problems.append((n, "empty_quote", f"{r.get('criterion_id')} {year}"))
+        elif (why := short_fragment_reason(q, min_alnum)):
+            problems.append((n, why, f"{r.get('criterion_id')} {year}: {q[:80]}"))
         elif not quote_in_text(q, letters[year]):
             problems.append((n, "not_found", f"{r.get('criterion_id')} {year}: {q[:80]}"))
     return problems
@@ -132,7 +185,13 @@ def main(argv=None) -> int:
     letters = load_letters(args.cache)
     quotes = read_csv(args.quotes)
     criteria = read_csv(args.criteria)
-    problems = verify(quotes, letters)
+    sources_path = args.cache / "sources.json"
+    sources = None
+    if sources_path.is_file():
+        sources = json.loads(sources_path.read_text(encoding="utf-8"))
+    else:
+        print(f"SKIP source_url と sources.json の照合: {sources_path} が無い（fetch_letters.py 未実行の環境）")
+    problems = verify(quotes, letters, sources)
     ledger = check_ledger(criteria, quotes, args.min_quotes)
 
     for n, code, detail in problems:
