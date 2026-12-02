@@ -64,6 +64,8 @@ def parse_frame(text):
         data = json.loads(text)["data"]
     except (ValueError, KeyError, TypeError):
         return {}
+    if not isinstance(data, list):
+        return {}
     out = {}
     for e in data:
         try:
