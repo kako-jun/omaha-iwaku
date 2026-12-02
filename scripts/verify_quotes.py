@@ -194,6 +194,8 @@ def main(argv=None) -> int:
     problems = verify(quotes, letters, sources)
     ledger = check_ledger(criteria, quotes, args.min_quotes)
 
+    if problems and not letters:
+        print(f"NG 手紙の本文が {args.cache} に1件も無い。.cache が無い場合は scripts/fetch_letters.py を先に実行してください")
     for n, code, detail in problems:
         print(f"NG quotes.csv {n} 行 [{code}] {detail}")
     for msg in ledger:

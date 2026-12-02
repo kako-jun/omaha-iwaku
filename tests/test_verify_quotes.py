@@ -33,7 +33,7 @@ check_ledger
 main
   正常: 全件通る -> 終了コード 0
   異常: 違反で 1（NG 行を出力）、キャッシュディレクトリが空 -> 1（letter_missing）、
-        ヘッダのみ quotes -> 1（引用不足）
+        ヘッダのみ quotes -> 1（引用不足）、本文が1件も無いときだけ fetch_letters.py を先に実行する案内を出す
 実データ（スモーク）
   data/*.csv が読め必須列があり、各引用の criterion_id が存在し引用が空でない（件数は固定しない）
   .cache/letters があるときだけ全件検証（なければ skip）。sources.json があれば URL 照合も行う
@@ -421,7 +421,15 @@ def test_main_violation_exit1(tmp_path, capsys):
 
 def test_main_empty_cache(tmp_path, capsys):
     assert vq.main(make_env(tmp_path, GOOD, letters={})) == 1
-    assert "letter_missing" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "letter_missing" in out
+    assert "fetch_letters.py を先に実行" in out
+
+
+def test_main_no_fetch_hint_when_letters_exist(tmp_path, capsys):
+    bad = GOOD[:2] + [["C01", "1992", "http://x", "this sentence is not in the letter at all", ""]]
+    vq.main(make_env(tmp_path, bad))
+    assert "を先に実行" not in capsys.readouterr().out
 
 
 def test_main_header_only_quotes(tmp_path, capsys):
