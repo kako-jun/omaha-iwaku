@@ -7,6 +7,8 @@
   - mistakes.csv の id が一意で、kind が「事例」または「原因」
   - mistake_quotes.csv の mistake_id が mistakes.csv に存在し、source_url が空でない
   - すべての失敗に引用が1件以上あり、year_first が引用の最も古い年と一致する
+  - name_ja と summary_ja が空でない
+  - criteria.csv に id 列がある（無ければ NG。main は 3 つの CSV の必須列も検査する）
   - related_criterion_id（';' 区切り）が criteria.csv に存在する
   - cause_of（原因が説明する事例の id、';' 区切り）が、kind が「事例」の既存 id を指す。
     事例の cause_of は空
@@ -15,6 +17,7 @@
           [--quotes data/mistake_quotes.csv] [--criteria data/criteria.csv] [--cache .cache/letters]
 """
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -22,6 +25,21 @@ from pathlib import Path
 import verify_quotes as vq
 
 KINDS = ("事例", "原因")
+REQUIRED_COLS = {
+    "mistakes.csv": ["id", "name_en", "name_ja", "kind", "year_first", "summary_ja", "related_criterion_id", "cause_of", "note"],
+    "mistake_quotes.csv": ["mistake_id", "year", "source_url", "quote", "note"],
+    "criteria.csv": ["id"],
+}
+
+
+def missing_columns(path: Path, required: list[str]) -> list[str]:
+    """CSV のヘッダに無い必須列を返す（ファイルが無い・空ならすべて欠落）。"""
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            header = next(csv.reader(f), [])
+    except OSError:
+        return list(required)
+    return [c for c in required if c not in header]
 
 
 def split_ids(s: str) -> list[str]:
@@ -43,7 +61,12 @@ def check_mistakes_ledger(mistakes: list[dict], quotes: list[dict], criteria: li
         kinds[mid] = m.get("kind") or ""
         if m.get("kind") not in KINDS:
             problems.append(f"mistakes.csv {n} 行: kind {m.get('kind')!r} は {'/'.join(KINDS)} のいずれか")
-    crit_ids = {c["id"] for c in criteria}
+        for col in ("name_ja", "summary_ja"):
+            if not (m.get(col) or "").strip():
+                problems.append(f"mistakes.csv {n} 行: {mid} の {col} が空")
+    if criteria and any("id" not in c for c in criteria):
+        problems.append("criteria.csv: id 列が無い行がある（列欠落）")
+    crit_ids = {c.get("id") for c in criteria} - {None}
     for n, m in enumerate(mistakes, start=2):
         for cid in split_ids(m.get("related_criterion_id")):
             if cid not in crit_ids:
@@ -80,6 +103,11 @@ def main(argv=None) -> int:
     ap.add_argument("--cache", type=Path, default=Path(".cache/letters"))
     args = ap.parse_args(argv)
 
+    col_problems = []
+    for label, path in (("mistakes.csv", args.mistakes), ("mistake_quotes.csv", args.quotes), ("criteria.csv", args.criteria)):
+        for col in missing_columns(path, REQUIRED_COLS[label]):
+            col_problems.append(f"{label}: 必須列 {col!r} が無い")
+
     letters = vq.load_letters(args.cache)
     quotes = vq.read_csv(args.quotes)
     mistakes = vq.read_csv(args.mistakes)
@@ -91,7 +119,7 @@ def main(argv=None) -> int:
     else:
         print(f"SKIP source_url と sources.json の照合: {sources_path} が無い（fetch_letters.py 未実行の環境）")
     problems = vq.verify(quotes, letters, sources, id_key="mistake_id")
-    ledger = check_mistakes_ledger(mistakes, quotes, criteria)
+    ledger = col_problems + check_mistakes_ledger(mistakes, quotes, criteria)
 
     if problems and not letters:
         print(f"NG 手紙の本文が {args.cache} に1件も無い。.cache が無い場合は scripts/fetch_letters.py を先に実行してください")

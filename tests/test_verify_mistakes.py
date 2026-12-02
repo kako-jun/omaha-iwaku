@@ -25,7 +25,9 @@ main
         sources.json が無いと SKIP 理由を表示、有って URL が合わなければ url_not_in_sources
         ヘッダのみの台帳・引用 -> 通る（件数 0、years=-）が引用なしの失敗がなければ違反なし
   列欠落: quotes に mistake_id 列が無い -> 例外でなく終了コード 1。
-        check_mistakes_ledger に id 列の無い criteria を渡すと KeyError（現状の挙動を固定）
+        criteria に id 列が無い -> KeyError でなく NG（check_mistakes_ledger は列欠落の1件、main は終了コード 1）
+        name_ja / summary_ja が空・空白のみ -> 各1件の NG
+        main は mistakes / quotes / criteria の必須列欠落（ヘッダ検査）を NG にして終了コード 1
 実データ（スモーク。件数は固定せず下限）
   data/mistakes.csv / mistake_quotes.csv が読め必須列がある、id 一意、kind は 事例/原因
   全 cause_of が事例を指す、全 related_criterion_id が criteria.csv に存在する
@@ -54,7 +56,8 @@ LT = {
 
 
 def m(id="M01", kind="事例", year="1990", crit="C01", cause_of=""):
-    return {"id": id, "kind": kind, "year_first": year, "related_criterion_id": crit, "cause_of": cause_of}
+    return {"id": id, "name_ja": "名", "summary_ja": "要約", "kind": kind, "year_first": year,
+            "related_criterion_id": crit, "cause_of": cause_of}
 
 
 def q(mid="M01", year="1990", url="http://x/1990", quote="Alpha beta gamma delta epsilon"):
@@ -234,10 +237,19 @@ def test_ledger_does_not_mutate_inputs():
     assert (ms, qs) == (a, b)
 
 
-def test_ledger_criteria_missing_id_column_raises_keyerror():
+def test_ledger_criteria_missing_id_column_is_ng_not_keyerror():
     ms, qs = good()
-    with pytest.raises(KeyError):
-        vm.check_mistakes_ledger(ms, qs, [{"name_en": "x"}])
+    out = vm.check_mistakes_ledger(ms, qs, [{"name_en": "x"}])
+    assert any("id 列が無い" in p for p in out)
+
+
+@pytest.mark.parametrize("col", ["name_ja", "summary_ja"])
+@pytest.mark.parametrize("val", ["", "   ", None])
+def test_ledger_empty_ja_fields(col, val):
+    ms, qs = good()
+    ms[0][col] = val
+    out = vm.check_mistakes_ledger(ms, qs, CRIT)
+    assert len(out) == 1 and f"M01 の {col} が空" in out[0] and "mistakes.csv 2 行" in out[0]
 
 
 # ---------- verify(id_key) ----------
@@ -293,8 +305,8 @@ def make_env(tmp_path, mistakes=None, quotes=None, criteria=None, letters=None, 
     if sources:
         (cache / "sources.json").write_text(json.dumps({"1990": "http://x/1990", "1991": "http://x/1991"}), encoding="utf-8")
     mrows = mistakes if mistakes is not None else [
-        ["M01", "", "", "事例", "1990", "", "C01", "", ""],
-        ["M02", "", "", "原因", "1991", "", "C01;C02", "M01", ""],
+        ["M01", "", "名", "事例", "1990", "要約", "C01", "", ""],
+        ["M02", "", "名", "原因", "1991", "要約", "C01;C02", "M01", ""],
     ]
     qrows = quotes if quotes is not None else [
         ["M01", "1990", "http://x/1990", "Alpha beta gamma delta epsilon", ""],
@@ -327,8 +339,8 @@ def test_main_quote_not_found_exit1(tmp_path, capsys):
 
 def test_main_ledger_violation_only_exit1(tmp_path, capsys):
     args = make_env(tmp_path, mistakes=[
-        ["M01", "", "", "事例", "1990", "", "C99", "", ""],
-        ["M02", "", "", "原因", "1991", "", "", "M01", ""],
+        ["M01", "", "名", "事例", "1990", "要約", "C99", "", ""],
+        ["M02", "", "名", "原因", "1991", "要約", "", "M01", ""],
     ])
     assert vm.main(args) == 1
     out = capsys.readouterr().out
@@ -381,6 +393,30 @@ def test_main_missing_quote_column_raises(tmp_path):
     qpath = Path(args[args.index("--quotes") + 1])
     write_csv(qpath, ["year", "source_url", "quote"], [["1990", "http://x/1990", "Alpha beta gamma delta epsilon"]])
     assert vm.main(args) == 1  # mistake_id 列が無くても例外で落ちず、未定義の mistake_id として NG になる
+
+
+def test_main_criteria_missing_id_column_exit1(tmp_path, capsys):
+    args = make_env(tmp_path)
+    cpath = Path(args[args.index("--criteria") + 1])
+    write_csv(cpath, ["name_en"], [["x"]])
+    assert vm.main(args) == 1
+    assert "criteria.csv: 必須列 'id' が無い" in capsys.readouterr().out
+
+
+def test_main_criteria_header_without_id_and_no_rows_exit1(tmp_path, capsys):
+    args = make_env(tmp_path)
+    cpath = Path(args[args.index("--criteria") + 1])
+    write_csv(cpath, ["name_en"], [])
+    assert vm.main(args) == 1
+    assert "必須列 'id'" in capsys.readouterr().out
+
+
+def test_main_mistakes_missing_column_exit1(tmp_path, capsys):
+    args = make_env(tmp_path)
+    mpath = Path(args[args.index("--mistakes") + 1])
+    write_csv(mpath, ["id", "kind", "year_first"], [["M01", "事例", "1990"], ["M02", "原因", "1991"]])
+    assert vm.main(args) == 1
+    assert "mistakes.csv: 必須列 'summary_ja' が無い" in capsys.readouterr().out
 
 
 # ---------- 実データ（スモーク） ----------
