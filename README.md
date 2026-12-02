@@ -10,11 +10,16 @@
 | --- | --- |
 | [docs/experiment-1.md](docs/experiment-1.md) | 実験 1 の手順・結果・結論・限界（正本） |
 | [docs/metrics-definition.md](docs/metrics-definition.md) | 指標の定義と「取得時点」の置き方（正本） |
+| [docs/experiment-2.md](docs/experiment-2.md) | 実験 2（買付後の勝ち負けと取得時指標）の手順・結果・結論・限界（Issue #6） |
+| [docs/forward-returns-definition.md](docs/forward-returns-definition.md) | 成績・勝ち負け・欠損・統計手法の定義（成績の計算前に固定） |
 | [data/holdings.csv](data/holdings.csv) | 買付銘柄ごとの取得時指標・出典・信頼度（`scripts/build_holdings.py` の生成物） |
 | [data/candidates.csv](data/candidates.csv) | 対象銘柄と買付四半期・出典（入力） |
 | [data/manual_inputs.csv](data/manual_inputs.csv) | 10-K から転記した値（入力） |
 | [scripts/build_holdings.py](scripts/build_holdings.py) | 入力から `holdings.csv` を生成（SEC XBRL / Yahoo の日足を取得） |
 | [scripts/summarize.py](scripts/summarize.py) | `holdings.csv` から指標の分布を表示 |
+| [data/forward_returns.csv](data/forward_returns.csv) | 買付後 1・3・5・10 年の成績と勝ち負け（`build_forward_returns.py` の生成物） |
+| [scripts/build_forward_returns.py](scripts/build_forward_returns.py) | 調整後終値から成績・勝ち負けを生成（Yahoo の日足を取得） |
+| [scripts/compare_winners_losers.py](scripts/compare_winners_losers.py) | 勝ち群と負け群の指標を比較（順位和検定・効果の大きさ） |
 | [docs/criteria.md](docs/criteria.md) | 手紙から抽出した基準の一覧・根拠の年・引用の検証規則（Issue #3） |
 | [data/criteria.csv](data/criteria.csv) | 基準の台帳（質的/数値・実験1の指標との対応） |
 | [data/quotes.csv](data/quotes.csv) | 各基準の根拠となる手紙の原文引用（英語・年・出典 URL） |
@@ -30,10 +35,14 @@
 ```
 uv run python3 scripts/build_holdings.py   # データを再生成（要ネットワーク）
 uv run python3 scripts/summarize.py        # 分布を表示
+uv run python3 scripts/build_forward_returns.py  # 買付後の成績（要ネットワーク）
+uv run python3 scripts/compare_winners_losers.py # 勝ち群・負け群の比較
 uv run python3 scripts/fetch_letters.py    # 手紙を .cache/letters/ に取得（要ネットワーク・curl・pdftotext）
 uv run python3 scripts/verify_quotes.py    # 引用の検証（全件通れば終了コード 0）
 uv run python3 scripts/verify_mistakes.py  # 失敗の台帳の引用・整合の検証（全件通れば終了コード 0）
 ```
+
+`build_forward_returns.py` は `.cache` に日足が無いと Yahoo から取得するため、Yahoo 側の調整値の変化で `data/forward_returns.csv` の値が数 ppm 程度ずれることがある。
 
 ## テストの実行方法
 
