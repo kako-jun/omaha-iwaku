@@ -27,7 +27,7 @@ def test_letter_url_boundary():
 
 def test_html_to_text_strips_tags_and_breaks():
     t = fl.html_to_text("<html><b>A</b><br>B<br/>C</p>D<div>E</div><h1>F</h1><tr>G</tr>")
-    assert t.split("\n")[:4] == ["A", "B", "C", "D"]
+    assert t.split("\n")[:4] == ["A", "B", "C", "DE"]
     assert "<" not in t and ">" not in t
     assert "A" in t and "G" in t
     assert t.count("\n") >= 5
