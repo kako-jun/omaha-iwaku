@@ -7,7 +7,7 @@ normalize_text
   異常: 大文字小文字は区別する（同一視しない）
 split_fragments
   正常: "..." と "…" の両方で分割、断片は正規化済み
-  境界: 先頭・末尾の省略は捨てる、省略なしは1断片、"..." だけ -> 空断片を含む（偽にする材料）
+  境界: 先頭・末尾の省略は捨てる、省略なしは1断片、"..." だけ -> 断片なし（[]）。quote_in_text で偽
   異常: 省略が連続（"a ... ... b"）-> 空断片が残る
 quote_in_text
   正常: そのまま含む、省略をまたぐ（順序どおり）、表記揺れ（引用符・ダッシュ）を吸収
@@ -94,7 +94,7 @@ def test_split_no_ellipsis_single():
 
 
 def test_split_only_ellipsis_has_empty():
-    assert "" in vq.split_fragments("...") or vq.split_fragments("...") == []
+    assert vq.split_fragments("...") in ([], [""])  # 実装は [] を返す。どちらでも quote_in_text は偽
 
 
 def test_split_consecutive_ellipsis_leaves_empty():
