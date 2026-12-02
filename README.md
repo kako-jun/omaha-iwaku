@@ -20,6 +20,11 @@
 | [data/forward_returns.csv](data/forward_returns.csv) | 買付後 1・3・5・10 年の成績と勝ち負け（`build_forward_returns.py` の生成物） |
 | [scripts/build_forward_returns.py](scripts/build_forward_returns.py) | 調整後終値から成績・勝ち負けを生成（Yahoo の日足を取得） |
 | [scripts/compare_winners_losers.py](scripts/compare_winners_losers.py) | 勝ち群と負け群の指標を比較（順位和検定・効果の大きさ） |
+| [docs/experiment-3.md](docs/experiment-3.md) | 実験 3（ROE の高さはバフェット固有か。同年の市場全体の分布との比較）の手順・結果・結論・限界（Issue #4） |
+| [docs/baseline-definition.md](docs/baseline-definition.md) | ベースライン比較の定義（比較対象・サイズ補正・分位・検定。結果の計算前に固定） |
+| [data/baseline_roe_percentiles.csv](data/baseline_roe_percentiles.csv) | 各銘柄の ROE の同年分布での分位（`build_baseline.py` の生成物） |
+| [scripts/build_baseline.py](scripts/build_baseline.py) | SEC XBRL frames から同年の ROE 分布を作り分位を出す（要ネットワーク、`.cache/baseline/` に保存） |
+| [scripts/compare_baseline.py](scripts/compare_baseline.py) | 分位の集計と無作為抽出検定・二項検定 |
 | [docs/criteria.md](docs/criteria.md) | 手紙から抽出した基準の一覧・根拠の年・引用の検証規則（Issue #3） |
 | [data/criteria.csv](data/criteria.csv) | 基準の台帳（質的/数値・実験1の指標との対応） |
 | [data/quotes.csv](data/quotes.csv) | 各基準の根拠となる手紙の原文引用（英語・年・出典 URL） |
@@ -37,6 +42,8 @@ uv run python3 scripts/build_holdings.py   # データを再生成（要ネッ�
 uv run python3 scripts/summarize.py        # 分布を表示
 uv run python3 scripts/build_forward_returns.py  # 買付後の成績（要ネットワーク）
 uv run python3 scripts/compare_winners_losers.py # 勝ち群・負け群の比較
+uv run python3 scripts/build_baseline.py   # 同年の ROE 分布と分位（要ネットワーク）
+uv run python3 scripts/compare_baseline.py # 分位の集計と検定
 uv run python3 scripts/fetch_letters.py    # 手紙を .cache/letters/ に取得（要ネットワーク・curl・pdftotext）
 uv run python3 scripts/verify_quotes.py    # 引用の検証（全件通れば終了コード 0）
 uv run python3 scripts/verify_mistakes.py  # 失敗の台帳の引用・整合の検証（全件通れば終了コード 0）
