@@ -12,7 +12,8 @@ confidence
   境界: price なし or 純利益なし -> low、EPS/純資産/株数/債務欠損・-A・midpoint/implied -> medium、金融業は債務なしでも high
 quarter_bounds: 四半期末 -> 四半期初日と末日
 fmt: None -> ""、float の桁（1e6 未満は小数4桁、極小は有効4桁）、1e6 以上の float は丸めず整数
-        （2e9 -> "2000000000"、-1.5e10、31813000000.0 など）、int/str
+        （2e9 -> "2000000000"、-1.5e10、31813000000.0 など）、int/str、
+        inf・-inf・nan（float）は欠損として空欄
 split 補正（純粋関数）:
   unadjust_factor: 分割より前の時刻は比率が掛かる、後の時刻は掛からない、複数分割は積、境界（分割時刻ちょうど）は掛けない、空は 1.0
   window_closes: 分割で補正された終値を当時の水準に戻す（2:1 分割後に補正された 50 -> 分割前の窓では 100）、
@@ -201,6 +202,9 @@ def test_fmt():
     assert B.fmt(999999.5) == "999999.5000"
     assert B.fmt(0.0) == "0"  # abs<1e-3 は %.4g
     assert B.fmt(0.0004) == "0.0004"
+    assert B.fmt(float("inf")) == ""
+    assert B.fmt(float("-inf")) == ""
+    assert B.fmt(float("nan")) == ""
 
 
 def test_ts_epoch_utc():

@@ -263,6 +263,8 @@ def fmt(v):
     if v is None:
         return ""
     if isinstance(v, float):
+        if not math.isfinite(v):
+            return ""  # inf/NaN は欠損として空欄（round が例外になるのを防ぐ）
         if abs(v) >= 1e6:
             return "%d" % round(v)  # 大きい値は有効桁で丸めず整数で出す（xbrl 行の int 出力と揃える）
         return "%.4g" % v if abs(v) < 1e-3 else "%.4f" % v
