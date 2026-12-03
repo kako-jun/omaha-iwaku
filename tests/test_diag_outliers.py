@@ -122,3 +122,45 @@ def test_csv_refuses_data_dir(tmp_path):
     import os
     with pytest.raises(SystemExit):
         dg.main(["--csv", os.path.join(dg.ps.ROOT, "data", "x.csv"), "--cache", str(tmp_path), "--prices", str(tmp_path)])
+
+
+def test_analyze_series_rule_selects_ticker():
+    results, sets, _tm, ctxs = world()
+    tm = {c: {"name": "N", "tickers": ["A%d" % c, "Z%d" % c], "exchanges": {"A%d" % c: "OTC", "Z%d" % c: "NYSE"}}
+          for c in (1, 2, 3, 4)}
+    d0 = date(2014, 1, 1)
+    dates = [d0 + timedelta(days=i) for i in range(0, 4000) if (d0 + timedelta(days=i)).weekday() < 5]
+    series = {"dates": dates, "close": [100.0] * len(dates), "adj": [100.0] * len(dates)}
+    o = dg.analyze(results, sets, tm, ctxs, [Y], lambda c: series, n_draws=10)
+    e = dg.analyze(results, sets, tm, ctxs, [Y], lambda c: series, n_draws=10, rule="exchange_first")
+    assert o["extremes"][0]["ticker"] == "A4" and e["extremes"][0]["ticker"] == "Z4"
+
+
+def test_main_accepts_series_rule(tmp_path):
+    import os
+    with pytest.raises(SystemExit):        # 引数は受け付け、キャッシュが無いので meta で止まる（argparse の拒否ではない）
+        dg.main(["--series-rule", "exchange_first", "--cache", str(tmp_path), "--prices", str(tmp_path)])
+    with pytest.raises(SystemExit) as ei:
+        dg.main(["--series-rule", "bogus"])
+    assert ei.value.code == 2
+
+
+def test_draw_membership_b_matches_simulate_cohort():
+    """draw_membership の B 判定は simulate_cohort の n_b_pass と一致する（価格なし・PER なしの CIK を含む変形でも）。"""
+    results, sets, tm, ctxs = world()
+    variants = []
+    variants.append((results, sets))
+    r2 = {Y: dict(results[Y])}
+    r2[Y][5] = res(0.2, 0.2, 1, priced=False)
+    s2 = {Y: {"pop": {**sets[Y]["pop"], 5: date(2013, 12, 31)}, "a_pass": {1, 2, 5}}}
+    variants.append((r2, s2))
+    r3 = {Y: dict(results[Y])}
+    r3[Y][2] = dict(res(0.3, 0.3, 6), per=None)
+    variants.append((r3, sets))
+    for rs, st in variants:
+        rows = sim.simulate_cohort(Y, st[Y]["pop"], st[Y]["a_pass"], rs[Y], {1: {}, 2: {}, 3: {}, 4: {}, 5: {}}, CTX, n_draws=20)
+        n_b = rows[0]["n_b_pass"]
+        mem = {c: dg.draw_membership(rs, st, [Y], c, 20)[Y] for c in st[Y]["pop"]}
+        assert sum(1 for m in mem.values() if m["b_pass"]) == n_b
+        if n_b:
+            assert sum(m["count"] or 0 for m in mem.values()) == n_b * 20

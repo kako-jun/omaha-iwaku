@@ -116,7 +116,8 @@ def draw_membership(results, sets, years, cik, n_draws=ps.N_DRAWS):
     return out
 
 
-def analyze(results, sets, tm, ctxs, years, load_series, excl=frozenset(), threshold=THRESHOLD, n_draws=ps.N_DRAWS):
+def analyze(results, sets, tm, ctxs, years, load_series, excl=frozenset(), threshold=THRESHOLD, n_draws=ps.N_DRAWS,
+            rule="orig"):
     """全項目をまとめて返す（副作用なし）。load_series(cik) → 系列 dict | None。"""
     ext = find_extremes(results, sets, ctxs, years, threshold)
     listing = []
@@ -126,7 +127,7 @@ def analyze(results, sets, tm, ctxs, years, load_series, excl=frozenset(), thres
         buy, sell = buy_sell(s, ctxs[y], h) if s else (None, None)
         ch, ch_d = max_daily_change(s) if s else (0.0, None)
         rmax, rmin = close_adj_ratio(s) if s else (None, None)
-        listing.append({"cik": c, "ticker": pc.choose_ticker(tm[c]["tickers"]), "name": tm[c]["name"],
+        listing.append({"cik": c, "ticker": pc.choose_by_rule(tm[c], rule), "name": tm[c]["name"],
                         "year": y, "window": h, "ret": r, "n_windows": len(ext[c]), "buy": buy, "sell": sell,
                         "max_daily_change": ch, "max_daily_change_date": ch_d,
                         "close_adj_ratio_max": rmax, "close_adj_ratio_min": rmin})
@@ -193,11 +194,11 @@ def load_inputs(a):
     idx, why = pc.load_series(a.prices, ps.INDEX_TICKER)
     if idx is None:
         raise SystemExit("%s の系列が無い: %s" % (ps.INDEX_TICKER, why))
-    tm = pc.load_ticker_map(a.cache)
+    tm = pc.load_ticker_map(a.cache, with_exchange=(a.series_rule != "orig"))
     sets = pc.load_cohort_sets(a.prereg_cache)
     years = list(pas.COHORT_YEARS)
     ctxs = {y: ps.trading_calendar_context(idx, y, data_end) for y in years}
-    ls = ps.load_stock_factory(tm, a.cache, a.prices)
+    ls = ps.load_stock_factory(tm, a.cache, a.prices, a.series_rule)
     need = sorted({c for y in years for c in sets[y]["pop"] if c in tm})
     results = {y: {} for y in years}
     for c in need:
@@ -213,6 +214,7 @@ def main(argv=None):
     ap.add_argument("--cache", default=pc.DEFAULT_CACHE)
     ap.add_argument("--prereg-cache", default=pc.DEFAULT_PREREG_CACHE)
     ap.add_argument("--prices", default=pc.DEFAULT_PRICES)
+    ap.add_argument("--series-rule", choices=ps.SERIES_RULES, default="orig", help="系列選びの規則（prereg_simulation.py と同じ。既定 orig）")
     ap.add_argument("--exclude", type=int, nargs="*", default=[], help="(b)(c)(d) で見る CIK（既定は空）")
     ap.add_argument("--threshold", type=float, default=THRESHOLD, help="(a) の成績の下限。+1000%% = 10")
     ap.add_argument("--csv", default=None, help="縦持ちの CSV（任意。本番の data/ の CSV には書かない）")
@@ -220,7 +222,7 @@ def main(argv=None):
     if a.csv and os.path.abspath(a.csv).startswith(os.path.join(ps.ROOT, "data") + os.sep):
         raise SystemExit("--csv は data/ に書かない（本番の CSV を守る）")
     results, sets, tm, ctxs, years, load_series = load_inputs(a)
-    res = analyze(results, sets, tm, ctxs, years, load_series, frozenset(a.exclude), a.threshold)
+    res = analyze(results, sets, tm, ctxs, years, load_series, frozenset(a.exclude), a.threshold, rule=a.series_rule)
     print("\n".join(report_lines(res)))
     if a.csv:
         write_csv_long(a.csv, res)

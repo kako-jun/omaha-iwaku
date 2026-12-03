@@ -9,6 +9,7 @@
 計算（純粋関数）と副作用（取得・読み書き）は分け、副作用は fetch_* / load_* / main に寄せる。
 """
 import argparse
+import contextlib
 import csv
 import math
 import os
@@ -473,6 +474,28 @@ def price_path(prices_dir, ticker):
     return os.path.join(prices_dir, pc.safe_name(ticker) + ".json.gz")
 
 
+@contextlib.contextmanager
+def meta_lock(cache):
+    """meta.json の更新を排他にする（fcntl.flock。読み直して最小の更新だけ書く用）。ロックファイルは cache 直下の meta.json.lock。"""
+    import fcntl
+    os.makedirs(cache, exist_ok=True)
+    with open(os.path.join(cache, "meta.json.lock"), "w") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lf, fcntl.LOCK_UN)
+
+
+def update_meta(cache, fn):
+    """ロックを取り、meta.json を読み直して fn(meta) で最小の更新をし、書く。別プロセスの更新を上書きで失わない。"""
+    with meta_lock(cache):
+        meta = pc.load_json(os.path.join(cache, "meta.json")) or {}
+        fn(meta)
+        pc.save_json(os.path.join(cache, "meta.json"), meta)
+        return meta
+
+
 def rule_suffix(rule):
     """出力・メタのキー名に付ける接尾辞。orig は空（既定の名前は不変）。"""
     return "" if rule == "orig" else "_" + rule
@@ -521,6 +544,18 @@ def inventory_rows(sets, ticker_map, load_series):
     return rows
 
 
+def exchange_summary(ticker_map):
+    """ticker_map（with_exchange=True）に実際にある exchange 値の [(値, ティッカー数, 上場とみなすか)]（値の昇順。空欄は ""）。
+    LISTED_EXCHANGES に無い値・LISTED_EXCHANGES にあるが実データに無い値の確認用。"""
+    cnt = {}
+    for t in ticker_map.values():
+        for tk in t["tickers"]:
+            ex = (t.get("exchanges") or {}).get(tk)
+            key = "" if ex is None else ex
+            cnt[key] = cnt.get(key, 0) + 1
+    return [(k, cnt[k], pc.is_listed(k)) for k in sorted(cnt)]
+
+
 def run_inventory(a):
     ticker_map = pc.load_ticker_map(a.cache, with_exchange=True)
     sets = pc.load_cohort_sets(a.prereg_cache)
@@ -534,6 +569,13 @@ def run_inventory(a):
     rows = inventory_rows(sets, ticker_map, load_series)
     os.makedirs(os.path.dirname(os.path.abspath(a.inventory_out)), exist_ok=True)
     write_csv(a.inventory_out, INVENTORY_FIELDS, rows)
+    # 先頭: exchange 値の一覧と is_listed の可否（未知の exchange 値の確認用。LISTED_EXCHANGES の更新判断に使う）
+    summ = exchange_summary(ticker_map)
+    seen = {v.strip().upper() for v, _n, _l in summ}
+    print("# exchange values in tickers.json (value, n_tickers, is_listed):")
+    for v, n, listed in summ:
+        print("#   %r %d %s" % (v, n, "listed" if listed else "not-listed"))
+    print("# LISTED_EXCHANGES not seen in data:", [x for x in pc.LISTED_EXCHANGES if x not in seen])
     w = csv.DictWriter(sys.stdout, fieldnames=INVENTORY_FIELDS, lineterminator="\n")
     w.writeheader()
     for r in rows:
@@ -558,9 +600,7 @@ def run_fetch_universe(a):
     print("universe CIKs", len(ciks), "tickers", len(tickers), "未取得", todo, flush=True)
     if a.dry_run:
         return 0
-    meta = pc.load_json(os.path.join(a.cache, "meta.json")) or {}
-    meta.setdefault("sim_data_end", date.today().isoformat())      # データの終端 = 取得開始日（§5）。再開しても動かさない
-    pc.save_json(os.path.join(a.cache, "meta.json"), meta)
+    update_meta(a.cache, lambda m: m.setdefault("sim_data_end", date.today().isoformat()))   # データの終端 = 取得開始日（§5）。再開しても動かさない
     pc.fetch_prices([INDEX_TICKER], a.prices)
     pc.fetch_sec_per_cik(ciks, pc.SUBMISSIONS_URL, "submissions", a.cache)
     pc.fetch_sec_per_cik(ciks, pc.EPS_URL, "eps", a.cache)
@@ -568,9 +608,8 @@ def run_fetch_universe(a):
     missing = {"submissions": [c for c in ciks if not os.path.exists(os.path.join(a.cache, "submissions", "CIK%010d.json" % c))],
                "eps": [c for c in ciks if not os.path.exists(os.path.join(a.cache, "eps", "CIK%010d.json" % c))],
                "prices": [t for t in tickers if not os.path.exists(price_path(a.prices, t))]}
-    meta = pc.load_json(os.path.join(a.cache, "meta.json")) or {}
-    meta["sim_fetch_missing" + sfx] = {k: len(v) for k, v in missing.items()}   # 失敗の記録（再実行で再開できる）
-    pc.save_json(os.path.join(a.cache, "meta.json"), meta)
+    counts = {k: len(v) for k, v in missing.items()}
+    meta = update_meta(a.cache, lambda m: m.__setitem__("sim_fetch_missing" + sfx, counts))   # 失敗の記録（再実行で再開できる）
     pc.save_json(os.path.join(a.cache, "sim_fetch_missing%s.json" % sfx), missing)
     print("missing", meta["sim_fetch_missing" + sfx], flush=True)
     return 0
@@ -615,10 +654,16 @@ def run_compute(a):
     # 出力先: 未指定なら既定（orig は主結果の名前、それ以外は接尾辞つき）。改訂版は主結果に書かない
     out = a.out or (DEFAULT_OUT if rule == "orig" else DEFAULT_OUT[:-4] + sfx + ".csv")
     verdict_out = a.verdict_out or (DEFAULT_VERDICT if rule == "orig" else DEFAULT_VERDICT[:-4] + sfx + ".csv")
+    main_paths = {os.path.realpath(DEFAULT_OUT).lower(), os.path.realpath(DEFAULT_VERDICT).lower(),
+                  os.path.realpath(DEFAULT_OUT + ".meta.json").lower()}
     if rule != "orig":
-        if os.path.abspath(out) in (os.path.abspath(DEFAULT_OUT), os.path.abspath(DEFAULT_VERDICT)) or \
-           os.path.abspath(verdict_out) in (os.path.abspath(DEFAULT_OUT), os.path.abspath(DEFAULT_VERDICT)):
+        if os.path.realpath(out).lower() in main_paths or os.path.realpath(verdict_out).lower() in main_paths:
             raise SystemExit("--series-rule %s の出力は主結果（prereg_simulation_cohorts.csv / _verdict.csv）に書かない" % rule)
+    else:
+        # 主結果の系列規則（orig）の出力を、改訂版の名前（*_exchange_first.csv）に書かない（取り違え防止。拒否する）
+        for pth in (out, verdict_out):
+            if os.path.basename(pth).lower().endswith("_exchange_first.csv"):
+                raise SystemExit("--series-rule orig の出力を *_exchange_first.csv に書かない: %s" % pth)
     missing = fetch_missing_total(meta, rule)
     if missing != 0 and not a.allow_missing:
         raise SystemExit("取得失敗が残っている（sim_fetch_missing%s=%s）。fetch-universe を再実行するか、--allow-missing で続行（出力に件数が残る）"

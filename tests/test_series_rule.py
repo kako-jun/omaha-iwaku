@@ -143,6 +143,55 @@ def test_compute_exchange_first_never_overwrites_main_outputs(tmp_path):
     assert p.returncode != 0 and "主結果" in (p.stderr + p.stdout)
 
 
-def test_default_output_names():
-    assert sim.DEFAULT_OUT.endswith("data/prereg_simulation_cohorts.csv") and sim.DEFAULT_VERDICT.endswith("data/prereg_simulation_verdict.csv")
-    assert (sim.DEFAULT_OUT[:-4] + sim.rule_suffix("exchange_first") + ".csv").endswith("prereg_simulation_cohorts_exchange_first.csv")
+def test_default_output_names_actually_written(tmp_path, monkeypatch):
+    """既定名（DEFAULT_OUT 等）で実際に出る: orig は主結果の名前、exchange_first は接尾辞つき。出力先は tmp に差し替える。"""
+    t, pre, cov, prices = _small(tmp_path)
+    od = tmp_path / "o"
+    od.mkdir()
+    monkeypatch.setattr(sim, "DEFAULT_OUT", str(od / "prereg_simulation_cohorts.csv"))
+    monkeypatch.setattr(sim, "DEFAULT_VERDICT", str(od / "prereg_simulation_verdict.csv"))
+    base = ["compute", "--cache", str(cov), "--prereg-cache", str(pre), "--prices", str(prices)]
+    assert sim.main(base) == 0
+    assert sorted(x.name for x in od.iterdir()) == ["prereg_simulation_cohorts.csv", "prereg_simulation_cohorts.csv.meta.json",
+                                                    "prereg_simulation_verdict.csv"]
+    assert sim.main(base + ["--series-rule", "exchange_first"]) == 0
+    names = {x.name for x in od.iterdir()}
+    assert {"prereg_simulation_cohorts_exchange_first.csv", "prereg_simulation_verdict_exchange_first.csv",
+            "prereg_simulation_cohorts_exchange_first.csv.meta.json"} <= names
+
+
+def test_guard_uses_realpath_and_rejects_orig_into_exchange_first_name(tmp_path):
+    import os
+    t, pre, cov, prices = _small(tmp_path)
+    main_out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "prereg_simulation_cohorts.csv")
+    link = tmp_path / "link.csv"
+    os.symlink(main_out, link)                      # symlink 経由でも主結果を指すものは拒否
+    p, _o, _v = t._run_compute(tmp_path, pre, cov, prices, "x", "--series-rule", "exchange_first", "--out", str(link))
+    assert p.returncode != 0 and "主結果" in (p.stderr + p.stdout)
+    p, _o, _v = t._run_compute(tmp_path, pre, cov, prices, "y", "--out", str(tmp_path / "c_exchange_first.csv"))
+    assert p.returncode != 0 and "exchange_first.csv" in (p.stderr + p.stdout)     # orig で改訂版の名前は拒否
+    assert not (tmp_path / "c_exchange_first.csv").exists()
+
+
+def test_exchange_summary_and_inventory_header(tmp_path, monkeypatch, capsys):
+    tm = pc.group_tickers([[1, "A", "AAA", "OTC"], [1, "A", "ABB", "Nasdaq"], [2, "B", "BBB", None], [3, "C", "CCC", "Weird"]],
+                          with_exchange=True)
+    assert sim.exchange_summary(tm) == [("", 1, False), ("Nasdaq", 1, True), ("OTC", 1, False), ("Weird", 1, False)]
+    sets = {2010: {"pop": {1: date(2009, 12, 31)}, "a_pass": set()}}
+    monkeypatch.setattr(pc, "load_ticker_map", lambda cache, with_exchange=False: tm)
+    monkeypatch.setattr(pc, "load_cohort_sets", lambda p: sets)
+    assert sim.main(["inventory-multiclass", "--prices", str(tmp_path), "--inventory-out", str(tmp_path / "i.csv")]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("# exchange values") and "'Weird' 1 not-listed" in out[4] and "'Nasdaq' 1 listed" in out[2]
+    assert any(l.startswith("# LISTED_EXCHANGES not seen") and "'NYSE'" in l for l in out)
+    assert next(l for l in out if not l.startswith("#")).startswith("cik,name")        # CSV は # 行のあと
+
+
+def test_update_meta_keeps_concurrent_updates(tmp_path):
+    from multiprocessing.pool import ThreadPool
+    (tmp_path / "meta.json").write_text(json.dumps({"keep": 1}))
+    ThreadPool(8).map(lambda i: sim.update_meta(str(tmp_path), lambda m: m.__setitem__("k%d" % i, i)), range(8))
+    m = json.loads((tmp_path / "meta.json").read_text())
+    assert m == dict({"keep": 1}, **{"k%d" % i: i for i in range(8)})
+    sim.update_meta(str(tmp_path), lambda m: m.setdefault("keep", 99))
+    assert json.loads((tmp_path / "meta.json").read_text())["keep"] == 1
