@@ -1,0 +1,77 @@
+# 価格シミュレーションの実装メモ（事前登録フェーズ 2、Issue #8）
+
+[simulation-preregistration.md](simulation-preregistration.md)（凍結。本書は変更しない）の §5〜§11 を計算する `scripts/prereg_simulation.py` の入力・出力・再現手順と、**文書にない選び**の一覧。成績の数値は書かない（結果は別ファイル）。コード中のコメントに節番号を付けてある。
+
+> 情報提供・教育目的の分析であり、投資助言ではありません。
+
+## 再現手順
+
+前提: A 段のキャッシュ（`prereg_a_stage.py fetch`）とティッカー表（`prereg_price_coverage.py fetch-tickers`）が `.cache/` にある。numpy が要る。
+
+```
+uv run --with numpy python3 scripts/prereg_simulation.py fetch-universe --dry-run   # 件数だけ見る
+uv run --with numpy python3 scripts/prereg_simulation.py fetch-universe             # 要ネットワーク・再開可能
+uv run --with numpy python3 scripts/prereg_simulation.py compute                    # ネットワーク無し・決定的
+uv run --with numpy --with pytest python3 -m pytest                                 # テスト
+```
+
+- `fetch-universe`: 11 コホートの母集団（§2.1）のうち、ティッカー対応のある CIK の全部について、submissions・EPS（`EarningsPerShareDiluted`）・日足（`period1=0`・`interval=1d`・`events=div,splits`）を、フェーズ 1 の取得関数（`prereg_price_coverage.py`）で `.cache/pricecov/` と `.cache/prices/` に保存する。キャッシュ済みはスキップ。加えて `^SP500TR`。SEC は逐次 + 0.15 秒間隔（10 req/s 以内）、User-Agent は汎用名 `omaha-iwaku research`、Yahoo は逐次 + 0.4 秒間隔。429・通信失敗は最大 4 回、5・15・45 秒の待ちで再試行。尽きた分は `FAILED` を出力し、終了時に `meta.json` の `sim_fetch_missing`（件数）と `.cache/pricecov/sim_fetch_missing.json`（一覧）に記録する。再実行で未取得分だけ取り直す。
+- **データの終端（§5）** = `meta.json` の `sim_data_end`（`fetch-universe` の初回実行日。再開しても動かさない）。`compute` はこれを読む。
+- `compute`: キャッシュだけから `data/prereg_simulation_cohorts.csv` と `data/prereg_simulation_verdict.csv` を作る。乱数は固定種で、浮動小数の和は `math.fsum`（順序に依らない）。同じ入力ならバイト一致。
+
+## 処理の流れ（§節）
+
+1. 母集団と A 段: `prereg_a_stage` の結果をそのまま使う（`prereg_price_coverage.cohort_sets`）。§8 の検査・名前一致・形成日の足の検査・EPS の選択・社名一覧も phase 1 の関数を import して使う。
+2. 形成日・買い日・評価日（§3・§5）: 市場の暦は `^SP500TR` の取引日。形成日 = 4/30 以前で最後の取引日、買い日 = その翌取引日、評価日 = 形成日の 5・10 年後（暦。`add_months`）、売り日 = 評価日以前で最後の取引日。評価日 > データの終端なら `horizon_not_reached`。
+3. 銘柄の評価: §8 の 3 条件と形成日の足を通ったものが「価格が取れた」。調整前終値 = Yahoo の（分割補正済み）終値に、その日より後の分割の比率を掛けて当時の水準に戻した値。EPS は、参照決算期末（含まない）から形成日（含む）までの分割の比率で割って同じ基準にする（metrics-definition §2）。PER = 調整前終値 / EPS（EPS > 0 のみ）。
+4. B 段（§2.5・§4.2）: PER の中央値は「母集団のうち、価格が取れて EPS が正の銘柄」（A 段通過に限らない。偶数個は中央 2 つの平均。有理数で計算）。B 段通過 = A 段通過 かつ価格が取れた かつ PER ≤ 中央値。
+5. 成績（§5）: 買値 = 買い日の調整後終値、売値 = 売り日の調整後終値、成績 = 売値 / 買値 − 1。等金額の単純平均。(a) は `^SP500TR` を同じ買い日・売り日で。
+6. 感度分析（§7）: U = 未判定群（A 段通過 − A）、A = A 段通過かつ価格が取れた数、B = B 段通過数、k = `(2·U·B + A) // (2·A)`。途中終了（最終の足が評価日の 10 日超前）は (i) 最終の調整後終値で現金化（以後 0%）、(ii) −100%、(iii) (a) の成績。(ii)(iii) は n+k 件。
+7. (b)（§6）: 価格が取れた候補（CIK 昇順）から、`numpy.random.default_rng([20261202, 年])` で非復元に n 件を 1,000 回。**抽出は 1 コホートにつき 1 回作り、5・10 年と 3 版で共有**。(i) は n 件、(ii)(iii) はその n 件の各版の成績に k 件を足した n+k 件。分位 T = 2L + E（L = 値より小さい数、E = 丸めない値の厳密な等号）。(c) = 価格が取れた全銘柄の等金額（(i) のみ）。
+8. 判定（§9.2・§10）: (i) のみ。超過成績は有理数で符号・中央値を比べ、`3w ≥ 2m`、T の中央値 ≥ 1500（偶数個は和 ≥ 3000）。窓ごとの 3 値と全体ラベルの表、含める版・含めない版・「版間混在」。
+
+## 出力
+
+`data/prereg_simulation_cohorts.csv`（コホート × 窓 × 版 の 1 行。11 × 2 × 3）。`status` は `ok` / `a_pass_zero` / `p_undefined`（A=0。p が 0/0）/ `b_pass_zero` / `horizon_not_reached` / `no_market_data`。欠損の行は計数列だけ埋め、成績列は空。
+
+| 列 | 意味 |
+| --- | --- |
+| `formation_date` | 形成日（4/30 以前で最後の `^SP500TR` の取引日） |
+| `n_population` / `n_pool` | 母集団（§2.1）の件数 / うち価格が取れた件数（(b) の抽出元・(c)。PER 中央値はこのうち EPS が正のものだけ） |
+| `n_a_pass` / `n_a_priced` / `n_unjudged` / `unjudged_rate` | A 段通過数 / A（価格が取れた）/ 未判定群 U / U ÷ A 段通過数 |
+| `n_a_no_ticker` / `n_a_series_fail` / `n_a_check_fail` | 未判定群の内訳（§7）: ティッカー対応なし / Yahoo に系列なし / §8 の検査・形成日の足で不通過 |
+| `per_median` | §2.5 の PER の中央値 |
+| `n_b_pass` / `k` | B 段通過数 B（途中終了率の分母）/ k |
+| `n_ended_early` / `ended_early_rate` | B 段通過銘柄のうち評価日前に系列が終わった数 / その割合（窓別） |
+| `n_portfolio` | (i) は B、(ii)(iii) は B+k |
+| `a_pass_ge5` | A 段通過 ≥ 5 なら 1（含めない版の条件） |
+| `port_return` / `a_return` / `excess` / `win` | ポートフォリオ・(a) の成績、超過成績、勝ち（超過 > 0）なら 1 |
+| `T` / `L` / `E` / `quantile` | (b) の T = 2L+E・L・E・T/2000（その版の (b) 分布に対するもの） |
+| `c_return` / `diff_vs_c` | (c) の成績と差（(i) のみ） |
+| `diff_vs_i` | (ii)(iii) と (i) の成績の差 |
+
+`data/prereg_simulation_verdict.csv`: `scope`（`included` 含める版 / `excluded` 含めない版 / `final`）× `item`（`window5` / `window10` / `overall`）。`window*` 行は `state`（通る・通らない・判定不能）、有効数 `n_valid`、勝ち数 `n_wins`、超過成績の中央値、3 条件（1/0）、T の中央値。`overall` 行は全体ラベル。`final` 行は版間混在の判定と両ラベル（`detail`）。有意性・p 値は出さない（§11）。
+
+## 文書にない選び（結果を見る前に決めた）
+
+1. **形成日の暦**: 形成日 = `^SP500TR` の 4/30 以前で最後の取引日。評価日はこの形成日から数える（phase 1 は 4/30 から数えた。週末の年は 1〜2 日のずれ）。A 段の財務（`filed` ≤ 形成日）と EPS の `filed` は A 段と同じ 4/30 のまま（§9 の表を変えないため）。
+2. **買い日・売り日は銘柄ごとに自分の系列**: 買値 = その銘柄の、形成日より後の最初の足の調整後終値（調整後終値が無ければ以降で最初に取れる足）。売値 = 評価日以前で最後の足（調整後終値が無ければ遡る）。(a) は `^SP500TR` の同じ規則。
+3. 形成日の後に足が無い（形成日が系列の最終日）銘柄は、買値 = 形成日の足とし、成績 0%（「最終の足で現金化」と同じ扱い）。
+4. 調整後終値が全く取れない銘柄は、§8 を通っても「価格が取れない」（`check_fail:no_buy_price`）に入れる。
+5. **途中終了の判定**: phase 1 と同じ（最終の足が評価日の 10 日超前）。
+6. **複数クラスの銘柄選び**: ティッカーの辞書順で最初（時価総額が最大のクラスは、クラス別の株数が A 段のキャッシュに無いため取れない。phase 1 と同じ）。
+7. **分割履歴**: 日足と同じ Yahoo の応答（`events.splits`）から取る（実験 1 は別 API の `interval=3mo`）。日付は `gmtoffset` を足した現地日。分割当日の終値は分割後の水準なので、その日の分割は掛けない。
+8. **数値の扱い**: 調整前終値・EPS・PER・超過成績は有理数（`Fraction`）、成績の平均は `math.fsum`。出力の小数は 8 桁。
+9. **欠損の優先順**: `a_pass_zero` → `p_undefined` → `b_pass_zero` → `horizon_not_reached` → `no_market_data`。構造的な欠損（前 3 つ）は両窓に付く。
+10. 評価窓で、母集団の価格が取れる銘柄の成績が 1 つでも取れない（調整後終値なし）、または `^SP500TR` の成績が取れないときは `no_market_data`（欠損）。
+11. **PER 中央値の分母**に `no_buy_price` で落ちた銘柄は入らない。
+12. 母集団の価格を取る対象は「ティッカー対応のある母集団 CIK」全部（A 段通過に限らない。PER 中央値・(b)・(c) に要る）。
+13. 実行環境: numpy は `uv run --with numpy`（リポに依存管理ファイルは無い）。
+
+## 取得の見積もり
+
+対象は 11 コホートの母集団の和集合のうち、現在のティッカー対応がある CIK。`fetch-universe --dry-run` が件数と未取得数を出す（実測はこの文書に書かない）。目安: 母集団は 805〜1,447 件 × 11、重複を除くと数千 CIK、現在のティッカーがあるのは半分前後。SEC 2 種で 1 件あたり約 0.2 秒、Yahoo は約 0.7 秒（間隔 0.4 秒 + 通信）。1,500 銘柄なら Yahoo 約 20 分、SEC 約 10 分。日足の gz は 1 件 100〜300 KB 程度で、全体で数百 MB。`.cache/` に置きコミットしない（§14）。
+
+## 限界
+
+事前登録の §13 のとおり。さらに、`sim_data_end` は取得開始日なので、フェーズ 1 などで先に取得した系列が古い場合、その銘柄の最終の足が数日古いことがある（評価日が終端の直近のときだけ途中終了の判定に影響する）。必要なら該当の `.cache/prices/*.json.gz` を消して `fetch-universe` を再実行する。
