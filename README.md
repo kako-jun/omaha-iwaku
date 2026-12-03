@@ -39,6 +39,9 @@
 | [scripts/prereg_price_coverage.py](scripts/prereg_price_coverage.py) | ティッカー対応・Yahoo の日足・§8 の検査から未判定率・途中終了率を数える（取得は `.cache/` に保存） |
 | [data/prereg_price_coverage.csv](data/prereg_price_coverage.csv) | コホートごとのティッカー対応・価格取得・§8 の検査・未判定率・途中終了率（`prereg_price_coverage.py` の生成物） |
 | [data/prereg_price_coverage_reuse.csv](data/prereg_price_coverage_reuse.csv) | 既知のティッカー再利用例での §8 の検知の実測 |
+| [docs/prereg-simulation.md](docs/prereg-simulation.md) | 価格シミュレーション（事前登録 §5〜§10）の実装メモ・出力列・文書にない選び・再現手順（Issue #8 フェーズ2） |
+| [docs/simulation-results.md](docs/simulation-results.md) | 価格シミュレーションの結果（事前登録の判定表どおり。5 年「通らない」・10 年「通る」・全体「混在」。研究として docs のみ・非公開・有意性は主張しない） |
+| [scripts/prereg_simulation.py](scripts/prereg_simulation.py) | `fetch-universe`（母集団の価格・EPS・社名を `.cache/` に取得）と `compute`（コホート別の成績・(a)(b)(c)・感度分析・判定を計算。ネットワーク無し） |
 | [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
 | [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
