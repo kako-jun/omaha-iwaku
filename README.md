@@ -35,6 +35,10 @@
 | [docs/prereg-a-stage-data.md](docs/prereg-a-stage-data.md) | A 段通過数の実測（事前登録 §9）のデータ源の選定理由・companyfacts との差・ROE の一致確認（Issue #8） |
 | [scripts/prereg_a_stage.py](scripts/prereg_a_stage.py) | 形成日ごとの母集団と A 段通過数を、価格を使わず数える（FSDS・full-index を `.cache/prereg/` に絞って保存） |
 | [data/prereg_a_stage_counts.csv](data/prereg_a_stage_counts.csv) | コホートごとの母集団件数・A 段通過数など（`prereg_a_stage.py` の生成物） |
+| [docs/prereg-price-coverage.md](docs/prereg-price-coverage.md) | 価格の取得基盤と、A 段通過銘柄の未判定率・途中終了率の実測（事前登録 §4.3・§8。成績は計算しない。Issue #8 フェーズ1） |
+| [scripts/prereg_price_coverage.py](scripts/prereg_price_coverage.py) | ティッカー対応・Yahoo の日足・§8 の検査から未判定率・途中終了率を数える（取得は `.cache/` に保存） |
+| [data/prereg_price_coverage.csv](data/prereg_price_coverage.csv) | コホートごとのティッカー対応・価格取得・§8 の検査・未判定率・途中終了率（`prereg_price_coverage.py` の生成物） |
+| [data/prereg_price_coverage_reuse.csv](data/prereg_price_coverage_reuse.csv) | 既知のティッカー再利用例での §8 の検知の実測 |
 | [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
 | [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
