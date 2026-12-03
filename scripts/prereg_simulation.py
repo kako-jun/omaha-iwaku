@@ -36,8 +36,9 @@ VERSIONS = ("i", "ii", "iii")      # §7
 OUT_FIELDS = [
     "cohort_year", "window_years", "version", "status", "formation_date",
     "n_population", "n_pool", "n_a_pass", "n_a_priced", "n_unjudged", "unjudged_rate",
-    "n_a_no_ticker", "n_a_series_fail", "n_a_check_fail", "per_median",
-    "n_b_pass", "k", "n_ended_early", "ended_early_rate", "n_portfolio", "a_pass_ge5",
+    "n_a_no_ticker", "n_a_not_fetched", "n_a_series_fail", "n_a_check_fail", "n_pool_no_submissions",
+    "n_pool_no_eps", "n_fetch_missing", "per_median",
+    "n_b_pass", "k", "n_ended_early", "ended_early_rate", "n_portfolio", "three_agree", "n_no_return", "a_pass_ge5",
     "port_return", "a_return", "excess", "win", "T", "L", "E", "quantile",
     "c_return", "diff_vs_c", "diff_vs_i",
 ]
@@ -92,10 +93,11 @@ def eps_on_price_basis(eps, splits, ref_end, F):
 # ---------- 純粋関数: 系列の読み取り（買値・売値・途中終了。§5・§7） ----------
 
 def adj_back(series, idx):
-    """idx 以前で調整後終値が取れる最後の足の値（なければ None）。"""
+    """idx 以前で調整後終値が取れる最後の足の値（なければ None）。値が 0 以下でも返す（売値用。呼び出し側で 0 に切り上げ。
+    None だけを「取れない」として前へ探す）。"""
     adj = series["adj"]
     for j in range(min(idx, len(adj) - 1), -1, -1):
-        if adj[j] is not None and adj[j] > 0:
+        if adj[j] is not None:
             return adj[j]
     return None
 
@@ -125,13 +127,14 @@ def trading_calendar_context(index_series, year, data_end):
     for h in HORIZONS:
         E = pas.add_months(ctx["F_eff"], 12 * h)
         ctx["E"][h] = E
-        ctx["reached"][h] = E <= data_end
+        # 評価日がデータの終端以前、かつ ^SP500TR の最終の足が評価日の猶予（END_GRACE_DAYS）より前でないこと
+        ctx["reached"][h] = E <= data_end and dates[-1] >= E - timedelta(days=pc.END_GRACE_DAYS)
         ret = None
         if ctx["reached"][h] and buy is not None:
             si = pc.last_bar_index(dates, E)
             sell = adj_back(index_series, si)
             if sell is not None and si >= bi:
-                ret = sell / buy - 1.0
+                ret = max(sell, 0.0) / buy - 1.0
         ctx["a_ret"][h] = ret
     return ctx
 
@@ -147,16 +150,18 @@ def stock_window_return(series, buy_idx, E):
     sell = adj_back(series, si)
     if buy is None or sell is None:
         return None, ended
-    return sell / buy - 1.0, ended
+    return max(sell, 0.0) / buy - 1.0, ended          # 売値が 0 以下なら 0（成績 −100%。選び S4）
 
 
-def evaluate_stock(series, splits, sec_names, eps_facts, ref_end, ctx):
+def evaluate_stock(series, splits, sec_names, eps_facts, ref_end, ctx, flags=None):
     """1 銘柄 × 1 コホートの評価。series: pc.parse_series の戻り値（None 可）、splits: parse_splits の戻り値。
     戻り値 dict: priced（§8 の 3 条件と形成日の足を通ったか）/ reason / per（Fraction|None）/ eps_pos / ret{h: (成績, 途中終了)|None}。
     §8 の検査は pc.check_series をそのまま使う（形成日は F_eff）。"""
-    out = {"priced": False, "reason": "", "per": None, "eps_pos": False, "ret": {}}
+    flags = flags or {}
+    out = {"priced": False, "reason": "", "per": None, "eps_pos": False, "ret": {},
+           "sub_missing": bool(flags.get("sub_missing")), "eps_missing": bool(flags.get("eps_missing"))}
     if series is None:
-        out["reason"] = "series_fail"
+        out["reason"] = "not_fetched" if flags.get("series_why") == "not_fetched" else "series_fail"
         return out
     F = ctx["F_eff"]
     chk = pc.check_series(series, sec_names, F)
@@ -174,7 +179,8 @@ def evaluate_stock(series, splits, sec_names, eps_facts, ref_end, ctx):
     if eps is not None and eps > 0:
         out["eps_pos"] = True
         close = unadjusted_close(chk["form_close"], series["dates"][i], splits)
-        out["per"] = close / eps_on_price_basis(eps, splits, ref_end, F)
+        # EPS の分割補正の上限は終値の足の日（nit: 終値を戻した日と揃える）
+        out["per"] = close / eps_on_price_basis(eps, splits, ref_end, series["dates"][i])
     for h in HORIZONS:
         if ctx["reached"][h]:
             r, ended = stock_window_return(series, bidx, ctx["E"][h])
@@ -190,7 +196,7 @@ def k_count(U, B, A):
 
 
 def median_fraction(vals):
-    """整数・有理数の中央値（偶数個なら中央 2 つの平均）。"""
+    """整数・有理数の中央値（Fraction のまま返す。float にするのは出力の fmt だけで、報告用。判定には Fraction を使う）（偶数個なら中央 2 つの平均）。"""
     s = sorted(vals)
     n = len(s)
     if n == 0:
@@ -243,12 +249,14 @@ def classify_unpriced(cik, ticker_map, results):
     if cik not in ticker_map:
         return "no_ticker"
     r = results.get(cik)
+    if r is not None and r["reason"] == "not_fetched":
+        return "not_fetched"
     if r is None or r["reason"] == "series_fail":
         return "series_fail"
     return "check_fail"
 
 
-def simulate_cohort(year, pop, a_pass, results, ticker_map, ctx, n_draws=N_DRAWS):
+def simulate_cohort(year, pop, a_pass, results, ticker_map, ctx, n_draws=N_DRAWS, diag=None):
     """1 コホートの 3 版 × 2 窓の行（list of dict）。
     pop: {cik: 参照決算期末} / a_pass: set(cik) / results: {cik: evaluate_stock の戻り値}（ティッカー対応のある母集団 CIK）。
     §9.1 の欠損（A 段通過 0・p が 0/0・B 段通過 0・horizon_not_reached）は status に理由を入れ、数値は空にする。"""
@@ -265,8 +273,10 @@ def simulate_cohort(year, pop, a_pass, results, ticker_map, ctx, n_draws=N_DRAWS
     base = {"cohort_year": year, "formation_date": F_eff.isoformat(), "n_population": len(pop), "n_pool": len(pool),
             "n_a_pass": len(a_pass), "n_a_priced": A, "n_unjudged": U,
             "unjudged_rate": (Fraction(U, len(a_pass)) if a_pass else ""),
-            "n_a_no_ticker": unpriced.count("no_ticker"), "n_a_series_fail": unpriced.count("series_fail"),
-            "n_a_check_fail": unpriced.count("check_fail"),
+            "n_a_no_ticker": unpriced.count("no_ticker"), "n_a_not_fetched": unpriced.count("not_fetched"),
+            "n_a_series_fail": unpriced.count("series_fail"), "n_a_check_fail": unpriced.count("check_fail"),
+            "n_pool_no_submissions": sum(1 for c in pop if c in results and results[c]["sub_missing"]),
+            "n_pool_no_eps": sum(1 for c in pop if c in results and results[c]["eps_missing"]),
             "per_median": "" if per_med is None else per_med, "n_b_pass": B,
             "a_pass_ge5": int(len(a_pass) >= MIN_A_PASS_EXCL)}
     if not a_pass:
@@ -281,7 +291,6 @@ def simulate_cohort(year, pop, a_pass, results, ticker_map, ctx, n_draws=N_DRAWS
     base["k"] = k
     rows = []
     draws = None
-    pool_pos = {c: j for j, c in enumerate(pool)}
     for h in HORIZONS:
         a_ret = ctx["a_ret"][h]
         if struct:
@@ -289,12 +298,16 @@ def simulate_cohort(year, pop, a_pass, results, ticker_map, ctx, n_draws=N_DRAWS
         elif not ctx["reached"][h]:
             status = "horizon_not_reached"
         elif a_ret is None or any(results[c]["ret"].get(h) is None for c in pool):
-            status = "no_market_data"
+            status = "no_market_data"       # 事前登録にない欠損理由（選び 10）。原因の銘柄は diag に出す
         else:
             status = ""
         if status:
+            bad = [c for c in pool if results[c]["ret"].get(h) is None] if status == "no_market_data" else []
+            if diag is not None and status == "no_market_data":
+                diag.append((year, h, "INDEX" if a_ret is None else "", bad))
             for v in VERSIONS:
-                rows.append(dict(base, window_years=h, version=v, status=status))
+                rows.append(dict(base, window_years=h, version=v, status=status,
+                                 n_no_return=len(bad) if status == "no_market_data" else ""))
             continue
         if draws is None:
             draws = draw_indices(year, len(pool), B, n_draws)
@@ -311,6 +324,7 @@ def simulate_cohort(year, pop, a_pass, results, ticker_map, ctx, n_draws=N_DRAWS
             L, E, T = quantile_counts(means, port[v])
             row = dict(base, window_years=h, version=v, status="ok", n_ended_early=n_end,
                        ended_early_rate=Fraction(n_end, B), n_portfolio=B + (0 if v == "i" else k),
+                       three_agree=int(k == 0 and n_end == 0), n_no_return=0,   # §7: 3 本が一致する条件
                        port_return=port[v], a_return=a_ret, excess=Fraction(port[v]) - Fraction(a_ret),
                        win=int(Fraction(port[v]) - Fraction(a_ret) > 0), T=T, L=L, E=E,
                        quantile=Fraction(T, 2 * n_draws), diff_vs_i=port[v] - port["i"])
@@ -418,7 +432,7 @@ def write_csv(path, fields, rows):
 
 # ---------- compute の本体（ローダ注入で、キャッシュ無しでもテストできる） ----------
 
-def compute_all(sets, ticker_map, index_series, data_end, load_stock, years=None):
+def compute_all(sets, ticker_map, index_series, data_end, load_stock, years=None, diag=None, fetch_missing=0):
     """全コホートの行と判定表。load_stock(cik) → (series|None, splits, sec_names, eps_facts)（副作用はここに集約）。
     銘柄の系列は 1 銘柄 1 回だけ読む（全コホートの評価を済ませてから捨てる。メモリ節約）。"""
     years = list(years or pas.COHORT_YEARS)
@@ -426,13 +440,17 @@ def compute_all(sets, ticker_map, index_series, data_end, load_stock, years=None
     need = sorted({c for y in years for c in sets[y]["pop"] if c in ticker_map})
     results = {y: {} for y in years}
     for cik in need:
-        series, splits, names, facts = load_stock(cik)
+        loaded = load_stock(cik)
+        series, splits, names, facts = loaded[:4]
+        flags = loaded[4] if len(loaded) > 4 else {}
         for y in years:
             if cik in sets[y]["pop"]:
-                results[y][cik] = evaluate_stock(series, splits, names, facts, sets[y]["pop"][cik], ctxs[y])
+                results[y][cik] = evaluate_stock(series, splits, names, facts, sets[y]["pop"][cik], ctxs[y], flags)
     rows = []
     for y in years:
-        rows.extend(simulate_cohort(y, sets[y]["pop"], sets[y]["a_pass"], results[y], ticker_map, ctxs[y]))
+        rows.extend(simulate_cohort(y, sets[y]["pop"], sets[y]["a_pass"], results[y], ticker_map, ctxs[y], diag=diag))
+    for r in rows:
+        r["n_fetch_missing"] = fetch_missing        # S3: 取得失敗の件数（--allow-missing のときだけ 0 以外になりうる）
     return rows, build_verdict(rows)
 
 
@@ -460,8 +478,11 @@ def load_stock_factory(ticker_map, cache, prices_dir):
         splits = parse_splits(body, (series or {}).get("meta", {}).get("gmtoffset") or 0) if series else []
         sub = pc.load_json(os.path.join(cache, "submissions", "CIK%010d.json" % cik))
         e = pc.load_json(os.path.join(cache, "eps", "CIK%010d.json" % cik))
+        # SEC のファイルが無い（未取得）または 404 の銘柄は件数に数える（S3）
+        flags = {"series_why": _why, "sub_missing": sub is None or "_http" in sub,
+                 "eps_missing": e is None or "_http" in e}
         facts = ((e or {}).get("units") or {}).get("USD/shares") or []
-        return series, splits, pc.sec_name_list(sub, t["name"]), facts
+        return series, splits, pc.sec_name_list(sub, t["name"]), facts, flags
     return load_stock
 
 
@@ -497,6 +518,22 @@ def run_fetch_universe(a):
     return 0
 
 
+def fetch_missing_total(meta):
+    """meta の sim_fetch_missing（種類別の件数）の合計。未記録（fetch-universe が最後まで走っていない）は None。"""
+    m = meta.get("sim_fetch_missing")
+    return None if m is None else sum(m.values())
+
+
+def write_meta(path, data_end, missing):
+    """再現情報（nit 6）: numpy のバージョン・データの終端・取得失敗の件数。入力が同じなら同じ内容（時刻は書かない）。"""
+    import json
+    import numpy as np
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"numpy": np.__version__, "seed_base": SEED_BASE, "n_draws": N_DRAWS,
+                   "sim_data_end": data_end.isoformat(), "fetch_missing": missing}, f, sort_keys=True)
+        f.write("\n")
+
+
 def run_compute(a):
     meta = pc.load_json(os.path.join(a.cache, "meta.json")) or {}
     if "sim_data_end" not in meta:
@@ -505,11 +542,25 @@ def run_compute(a):
     index_series, why = pc.load_series(a.prices, INDEX_TICKER)
     if index_series is None:
         raise SystemExit("%s の系列が無い: %s" % (INDEX_TICKER, why))
+    missing = fetch_missing_total(meta)
+    if missing != 0 and not a.allow_missing:
+        raise SystemExit("取得失敗が残っている（sim_fetch_missing=%s）。fetch-universe を再実行するか、--allow-missing で続行（出力に件数が残る）"
+                         % (meta.get("sim_fetch_missing", "未記録")))
     ticker_map = pc.load_ticker_map(a.cache)
     sets = pc.load_cohort_sets(a.prereg_cache)
-    rows, verdict = compute_all(sets, ticker_map, index_series, data_end, load_stock_factory(ticker_map, a.cache, a.prices))
+    diag = []
+    rows, verdict = compute_all(sets, ticker_map, index_series, data_end,
+                                load_stock_factory(ticker_map, a.cache, a.prices), diag=diag,
+                                fetch_missing="" if missing is None else missing)
     write_csv(a.out, OUT_FIELDS, rows)
     write_csv(a.verdict_out, VERDICT_FIELDS, verdict)
+    write_meta(a.out + ".meta.json", data_end, missing)
+    if diag:    # S5: no_market_data の原因（CIK 一覧）は .cache 側の詳細に出す
+        with open(os.path.join(a.cache, "sim_no_market_data.csv"), "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["cohort_year", "window_years", "index_missing", "ciks_without_return"])
+            for y, h, idx, bad in diag:
+                w.writerow([y, h, idx, " ".join(str(c) for c in bad)])
     print("wrote", a.out, a.verdict_out)
     return 0
 
@@ -523,6 +574,7 @@ def main(argv=None):
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--verdict-out", default=DEFAULT_VERDICT)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--allow-missing", action="store_true", help="取得失敗が残っていても compute を続行（件数は出力に残る）")
     a = ap.parse_args(argv)
     return run_fetch_universe(a) if a.cmd == "fetch-universe" else run_compute(a)
 

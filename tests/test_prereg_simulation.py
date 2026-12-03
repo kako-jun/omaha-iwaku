@@ -12,6 +12,10 @@
   compute のバイト一致
 """
 import itertools
+import json
+import os
+import subprocess
+import sys
 from datetime import date, timedelta
 from fractions import Fraction
 
@@ -295,15 +299,9 @@ def test_quantile_when_draw_equals_pool_is_all_ties():
     assert r["k"] == 0 and row_of(rows, 5, "ii")["T"] == 1000   # U=0 なので k=0、(ii) は (i) と同じ
 
 
-def test_quantile_bounds_and_independent_recompute():
-    rows, _, g = run_scenario()
+def test_quantile_bounds():
+    rows, _, _ = run_scenario()
     r = row_of(rows, 5, "i")
-    sell, buy = date(2017, 4, 28), date(2012, 5, 1)
-    pool = [lin(g[c], sell) / lin(g[c], buy) - 1 for c in (1, 2, 3, 4, 5)]
-    means = [sim.mean_exact([pool[j] for j in d]) for d in sim.draw_indices(2012, 5, 2)]
-    L = sum(m < r["port_return"] for m in means)
-    E = sum(m == r["port_return"] for m in means)
-    assert (r["L"], r["E"], r["T"]) == (L, E, 2 * L + E)
     assert 0 <= r["T"] <= 2000 and r["quantile"] == Fraction(r["T"], 2000)
 
 
@@ -434,3 +432,245 @@ def test_universe_ciks_is_population_with_ticker():
     sets = {2011: {"pop": {1: 0, 2: 0, 3: 0}, "a_pass": {1}}, 2012: {"pop": {2: 0, 4: 0}, "a_pass": set()}}
     tmap = {2: {}, 3: {}, 4: {}, 9: {}}
     assert sim.universe_ciks(sets, tmap) == [2, 3, 4]
+
+
+# ---------- 追加（レビュー反映）: 経路の穴埋め ----------
+
+def ctx2012():
+    return sim.trading_calendar_context(mk_series(1.0), 2012, DATA_END)
+
+
+def test_check_fail_paths_and_no_buy_price():
+    ctx = ctx2012()
+    etf = mk_series(1.0, itype="ETF")
+    assert sim.evaluate_stock(etf, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)["reason"] == "check_fail:not_equity"
+    other = mk_series(1.0, name="ZZZ QQQ")
+    assert sim.evaluate_stock(other, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)["reason"] == "check_fail:name_mismatch"
+    late = mk_series(1.0, start=date(2013, 1, 7))
+    assert sim.evaluate_stock(late, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)["reason"] == "check_fail:start_after_formation"
+    none_adj = mk_series(1.0)
+    none_adj["adj"] = [None] * len(none_adj["dates"])
+    r = sim.evaluate_stock(none_adj, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)
+    assert (r["priced"], r["reason"]) == (False, "check_fail:no_buy_price")
+    assert sim.evaluate_stock(None, [], [], [], date(2011, 12, 31), ctx, {"series_why": "not_fetched"})["reason"] == "not_fetched"
+    assert sim.evaluate_stock(None, [], [], [], date(2011, 12, 31), ctx)["reason"] == "series_fail"
+
+
+def test_unpriced_breakdown_columns():
+    sets, tmap, load, _ = scenario()
+    sets[2012]["pop"][7] = date(2011, 12, 31)
+    sets[2012]["pop"][8] = date(2011, 12, 31)
+    sets[2012]["a_pass"] |= {7, 8}
+    tmap[7] = {"name": "Acme Corp", "tickers": ["T7"]}
+    tmap[8] = {"name": "Acme Corp", "tickers": ["T8"]}
+
+    def load2(cik):
+        if cik == 7:                                            # 価格ファイル無し
+            return None, [], ["Acme Corp"], [], {"series_why": "not_fetched", "sub_missing": True, "eps_missing": True}
+        if cik == 8:                                            # ETF → §8 不通過
+            return mk_series(1.0, itype="ETF"), [], ["Acme Corp"], [], {}
+        return load(cik)
+    rows, _ = sim.compute_all(sets, tmap, mk_series(1.0), DATA_END, load2, years=[2012], fetch_missing=3)
+    r = row_of(rows, 5, "i")
+    assert (r["n_a_no_ticker"], r["n_a_not_fetched"], r["n_a_series_fail"], r["n_a_check_fail"]) == (1, 1, 0, 1)
+    assert r["n_pool_no_submissions"] == 1 and r["n_pool_no_eps"] == 1 and r["n_fetch_missing"] == 3
+
+
+def test_no_bar_after_formation_is_zero_percent_cash():
+    ctx = ctx2012()
+    s = mk_series(1.0, end=date(2012, 4, 30))                   # 形成日が最終の足
+    r = sim.evaluate_stock(s, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)
+    assert r["priced"] and r["ret"][5] == (0.0, True) and r["ret"][10] == (0.0, True)
+
+
+def test_sell_price_zero_or_negative_is_minus_100_and_none_is_skipped():
+    ctx = ctx2012()
+    s = mk_series(1.0, overrides={date(2017, 4, 28): 0.0})
+    assert sim.evaluate_stock(s, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)["ret"][5] == (-1.0, False)
+    s = mk_series(1.0, overrides={date(2017, 4, 28): -5.0})
+    assert sim.evaluate_stock(s, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)["ret"][5] == (-1.0, False)
+    s = mk_series(1.0)
+    k = s["dates"].index(date(2017, 4, 28))
+    s["adj"][k] = None                                          # None は前の足を探す
+    r = sim.evaluate_stock(s, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)
+    assert r["ret"][5][0] == pytest.approx(lin(1, s["dates"][k - 1]) / lin(1, date(2012, 5, 1)) - 1)
+    # 買値が 0 以下の足は使わない（以降で最初に正の値の足）
+    s = mk_series(1.0, overrides={date(2012, 5, 1): 0.0})
+    r = sim.evaluate_stock(s, [], ["Acme Corp"], [], date(2011, 12, 31), ctx)
+    assert r["ret"][5][0] == pytest.approx(lin(1, date(2017, 4, 28)) / lin(1, date(2012, 5, 2)) - 1)
+
+
+def test_eps_filed_after_formation_is_excluded():
+    ctx = ctx2012()
+    late = eps_facts(2.0, filed="2012-05-01")                   # 形成日（4/30）の翌日提出
+    r = sim.evaluate_stock(mk_series(1.0), [], ["Acme Corp"], late, date(2011, 12, 31), ctx)
+    assert r["priced"] and r["per"] is None and not r["eps_pos"]
+    same = eps_facts(2.0, filed="2012-04-30")                   # 同日は使用可（§3）
+    assert sim.evaluate_stock(mk_series(1.0), [], ["Acme Corp"], same, date(2011, 12, 31), ctx)["eps_pos"]
+
+
+def test_no_market_data_status_and_diag():
+    sets, tmap, load, _ = scenario()
+    idx = mk_series(1.0)
+    idx["adj"] = [None] * len(idx["dates"])                     # 指数の成績が取れない
+    diag = []
+    rows, _ = sim.compute_all(sets, tmap, idx, DATA_END, load, years=[2012], diag=diag)
+    assert {r["status"] for r in rows} == {"no_market_data"}
+    assert (2012, 5, "INDEX", []) in diag
+    # 銘柄側で成績が取れないときは、原因の CIK が diag に入り、n_no_return に件数
+    ctx = ctx2012()
+    res = {c: {"priced": True, "per": Fraction(10), "eps_pos": True, "ret": {5: (0.1, False), 10: (0.1, False)},
+               "sub_missing": False, "eps_missing": False, "reason": ""} for c in (1, 2)}
+    res[2]["ret"][5] = None
+    diag = []
+    rows = sim.simulate_cohort(2012, {1: 0, 2: 0}, {1, 2}, res, {1: {}, 2: {}}, ctx, diag=diag)
+    r5 = [r for r in rows if r["window_years"] == 5]
+    assert {r["status"] for r in r5} == {"no_market_data"} and r5[0]["n_no_return"] == 1
+    assert (2012, 5, "", [2]) in diag
+
+
+def test_horizon_requires_index_last_bar_near_evaluation_date():
+    idx = mk_series(1.0, end=date(2026, 4, 1))                  # 2021 コホートの 5 年評価日 2026-04-30 の猶予より前で終わる
+    c = sim.trading_calendar_context(idx, 2021, DATA_END)
+    assert c["reached"][5] is False
+    idx = mk_series(1.0, end=date(2026, 4, 30))
+    assert sim.trading_calendar_context(idx, 2021, DATA_END)["reached"][5] is True
+
+
+def test_three_agree_column():
+    rows, _, _ = run_scenario()                                 # k=1 → 一致しない
+    assert row_of(rows, 5, "i")["three_agree"] == 0
+    sets, tmap, load, g = scenario(pers={1: 10, 2: 10, 3: 10, 4: 10})
+    sets[2012]["pop"] = {1: date(2011, 12, 31), 2: date(2011, 12, 31)}
+    sets[2012]["a_pass"] = {1, 2}                               # U=0 → k=0、途中終了なし
+    rows, _ = sim.compute_all(sets, tmap, mk_series(1.0), DATA_END, load, years=[2012])
+    assert row_of(rows, 5, "i")["three_agree"] == 1
+    sets[2012]["a_pass"] = {1, 2}
+    def load_end(cik):
+        return (mk_series(g[2], end=date(2015, 1, 2)),) + load(cik)[1:] if cik == 2 else load(cik)
+    rows, _ = sim.compute_all(sets, tmap, mk_series(1.0), DATA_END, load_end, years=[2012])
+    assert row_of(rows, 5, "i")["three_agree"] == 0             # k=0 でも途中終了があれば不一致
+
+
+def test_quantile_all_versions_with_ended_stock_handcomputed(monkeypatch):
+    """手で書いた抽出列と手計算の平均で T を検算（draw_indices・mean_exact に依存しない）。"""
+    draws = [[0, 1], [2, 3], [0, 4], [1, 3]]                    # プール添字（CIK 昇順の 1〜5）
+    monkeypatch.setattr(sim, "draw_indices", lambda y, m, n, nd=1000: draws)
+    ctx = ctx2012()
+    a = ctx["a_ret"][5]
+    # 手置きの成績: 銘柄 1〜5 = 0.5, 0.2(途中終了・現金化), 0.1, -0.3, 0.0。(a) は指数の実成績
+    res = {c: {"priced": True, "per": p, "eps_pos": True, "ret": {5: r, 10: r}, "sub_missing": False,
+               "eps_missing": False, "reason": ""}
+           for c, p, r in [(1, Fraction(10), (0.5, False)), (2, Fraction(20), (0.2, True)), (3, Fraction(30), (0.1, False)),
+                           (4, Fraction(40), (-0.3, False)), (5, Fraction(50), (0.0, False))]}
+    rows = sim.simulate_cohort(2012, {c: 0 for c in res}, {1, 2, 5, 6}, res, {c: {} for c in range(1, 6)}, ctx, n_draws=4)
+    # 中央値 PER=30、B 段通過 = {1, 2, (5 は 50>30 で不通過)}。U=1（cik6 はティッカー無し）、A=3、B=2 → k=1
+    r = [x for x in rows if x["window_years"] == 5]
+    assert {x["version"]: x["n_portfolio"] for x in r} == {"i": 2, "ii": 3, "iii": 3}
+    # (i): ポートフォリオ (0.5+0.2)/2 = 0.35。抽出の平均: [0,1]→0.35, [2,3]→-0.1, [0,4]→0.25, [1,3]→-0.05 → L=3, E=1
+    ri = next(x for x in r if x["version"] == "i")
+    assert ri["port_return"] == pytest.approx(0.35) and (ri["L"], ri["E"], ri["T"]) == (3, 1, 7)
+    # (ii): ポートフォリオ (0.5-1-1)/3 = -0.5。抽出（途中終了の 2 は -1、k 件の -1 を足す）:
+    #   [0,1]→(0.5-1-1)/3=-0.5, [2,3]→(0.1-0.3-1)/3=-0.4, [0,4]→(0.5+0-1)/3=-0.1667, [1,3]→(-1-0.3-1)/3=-0.7667
+    #   等値 1 件（-0.5 と一致するのは [0,1] だけ。同じ式の同じ値）、より小さい 1 件 → L=1, E=1
+    rii = next(x for x in r if x["version"] == "ii")
+    assert rii["port_return"] == pytest.approx(-0.5) and (rii["L"], rii["E"], rii["T"]) == (1, 1, 3)
+    # (iii): ポートフォリオ (0.5 + a + a)/3。途中終了の 2 と k 件は (a)
+    riii = next(x for x in r if x["version"] == "iii")
+    port = (0.5 + 2 * a) / 3
+    exp = [(0.5 + a + a) / 3, (0.1 - 0.3 + a) / 3, (0.5 + 0.0 + a) / 3, (a - 0.3 + a) / 3]
+    L = sum(m < port for m in exp)
+    E = sum(m == port for m in exp)
+    assert riii["port_return"] == pytest.approx(port) and (riii["L"], riii["E"]) == (L, E)
+    assert E == 1 and riii["T"] == 2 * L + E
+
+
+# ---------- compute のプロセス間バイト一致・取得失敗での停止 ----------
+
+def _yahoo_body(g, name="ACME CORP"):
+    base = date(2009, 1, 1)
+    days = [d for d in weekdays(base, date(2026, 12, 2))]
+    ts = [int(__import__("datetime").datetime(d.year, d.month, d.day, 12, tzinfo=__import__("datetime").timezone.utc).timestamp())
+          for d in days]
+    adj = [1000.0 + g * (d - base).days for d in days]
+    return {"chart": {"result": [{"meta": {"longName": name, "instrumentType": "EQUITY", "gmtoffset": 0},
+                                  "timestamp": ts, "indicators": {"quote": [{"close": adj}],
+                                                                  "adjclose": [{"adjclose": adj}]}}]}}, days
+
+
+def _write_small_cache(root):
+    import gzip
+    pre, cov, prices = root / "prereg", root / "pricecov", root / "prices"
+    for d in (pre, cov, prices, cov / "eps"):
+        d.mkdir(parents=True)
+    firms = {1: (300, 100), 2: (100, 500), 3: (50, 800), 4: (20, 900)}       # (純利益の基準, 負債)
+    subs, nums = [], []
+    for cik, (ni, debt) in firms.items():
+        adsh = "0000000000-11-00000%d" % cik
+        subs.append("\t".join((adsh, str(cik), "3000", "US", "DE", "10-K", "20101231", "20110301")))
+        for yr, mult in ((2010, 1.0), (2009, 0.9), (2008, 0.8)):
+            nums.append("\t".join((adsh, "NetIncomeLoss", "%d1231" % yr, "4", str(ni * mult * (1 + 0.1 * cik) * 1e6))))
+        for tag, v in (("StockholdersEquity", 1000e6), ("Assets", 3000e6), ("LongTermDebt", debt * 1e6)):
+            nums.append("\t".join((adsh, tag, "20101231", "0", str(v))))
+    (pre / "sub_2011q1.tsv").write_text("\n".join(subs) + "\n")
+    (pre / "num_2011q1.tsv").write_text("\n".join(nums) + "\n")
+    rows = [[c, "Acme Corp", "T%d" % c, "NYSE"] for c in firms]
+    (cov / "tickers.json").write_text(json.dumps({"data": rows}))
+    growth = {1: 1.0, 2: 0.5, 3: 2.0, 4: 1.5}
+    for cik in firms:
+        body, days = _yahoo_body(growth[cik])
+        with gzip.open(prices / ("T%d.json.gz" % cik), "wt") as f:
+            json.dump({"_http": 200, "body": body}, f)
+        base = date(2009, 1, 1)
+        close = 1000.0 + growth[cik] * (date(2011, 4, 29) - base).days
+        per = {1: 5, 2: 10, 3: 20, 4: 40}[cik]
+        facts = [{"form": "10-K", "start": "2010-01-01", "end": "2010-12-31", "filed": "2011-03-01", "val": close / per}]
+        (cov / "eps" / ("CIK%010d.json" % cik)).write_text(json.dumps({"units": {"USD/shares": facts}}))
+    body, _ = _yahoo_body(1.0, name="S&P 500 TR")
+    with gzip.open(prices / "_SP500TR.json.gz", "wt") as f:
+        json.dump({"_http": 200, "body": body}, f)
+    (cov / "meta.json").write_text(json.dumps({"sim_data_end": "2026-12-02",
+                                               "sim_fetch_missing": {"submissions": 0, "eps": 0, "prices": 0}}))
+    return pre, cov, prices
+
+
+def _run_compute(root, pre, cov, prices, tag, *extra):
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "prereg_simulation.py")
+    out, ver = root / ("c_%s.csv" % tag), root / ("v_%s.csv" % tag)
+    env = dict(os.environ, PYTHONHASHSEED=str(abs(hash(tag)) % 1000 + 1))
+    p = subprocess.run([sys.executable, script, "compute", "--cache", str(cov), "--prereg-cache", str(pre),
+                        "--prices", str(prices), "--out", str(out), "--verdict-out", str(ver), *extra],
+                       capture_output=True, text=True, env=env)
+    return p, out, ver
+
+
+def test_compute_byte_identical_across_processes(tmp_path):
+    pre, cov, prices = _write_small_cache(tmp_path)
+    p1, o1, v1 = _run_compute(tmp_path, pre, cov, prices, "a")
+    p2, o2, v2 = _run_compute(tmp_path, pre, cov, prices, "b")
+    assert p1.returncode == 0 and p2.returncode == 0, p1.stderr + p2.stderr
+    assert o1.read_bytes() == o2.read_bytes() and v1.read_bytes() == v2.read_bytes()
+    assert (tmp_path / "c_a.csv.meta.json").read_bytes() == (tmp_path / "c_b.csv.meta.json").read_bytes()
+    text = o1.read_text()
+    assert "2011,5,i,ok" in text.replace(" ", "")           # 小キャッシュでも 2011 コホートが計算されている
+    assert json.loads((tmp_path / "c_a.csv.meta.json").read_text())["numpy"] == np.__version__
+
+
+def test_compute_stops_on_missing_fetches_unless_allowed(tmp_path):
+    pre, cov, prices = _write_small_cache(tmp_path)
+    meta = json.loads((cov / "meta.json").read_text())
+    meta["sim_fetch_missing"] = {"submissions": 2, "eps": 0, "prices": 1}
+    (cov / "meta.json").write_text(json.dumps(meta))
+    p, out, _ = _run_compute(tmp_path, pre, cov, prices, "x")
+    assert p.returncode != 0 and not out.exists()
+    p, out, _ = _run_compute(tmp_path, pre, cov, prices, "y", "--allow-missing")
+    assert p.returncode == 0
+    lines = out.read_text().splitlines()
+    col = lines[0].split(",").index("n_fetch_missing")
+    assert {ln.split(",")[col] for ln in lines[1:]} == {"3"}
+    assert json.loads((tmp_path / "c_y.csv.meta.json").read_text())["fetch_missing"] == 3
+    # 記録そのものが無い（fetch-universe が最後まで走っていない）ときも停止
+    del meta["sim_fetch_missing"]
+    (cov / "meta.json").write_text(json.dumps(meta))
+    p, _, _ = _run_compute(tmp_path, pre, cov, prices, "z")
+    assert p.returncode != 0
