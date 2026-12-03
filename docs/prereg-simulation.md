@@ -15,6 +15,15 @@ uv run --with numpy python3 scripts/prereg_simulation.py compute                
 uv run --with numpy --with pytest python3 -m pytest                                 # テスト
 ```
 
+探索的・改訂版（Issue #16・#17。主結果と凍結文書は変えない。末尾の「探索的・改訂版」節）:
+
+```
+uv run --with numpy python3 scripts/prereg_simulation.py inventory-multiclass        # 複数ティッカーの CIK の一覧（計算なし）
+uv run --with numpy python3 scripts/prereg_simulation.py fetch-universe --series-rule listed_equity   # 要ネットワーク。足りない価格だけ取る
+uv run --with numpy python3 scripts/prereg_simulation.py compute --series-rule listed_equity
+uv run --with numpy python3 scripts/diag_outliers.py [--series-rule R] [--exclude CIK ...] [--csv PATH]   # 外れ値診断
+```
+
 - `fetch-universe`: 11 コホートの母集団（§2.1）のうち、ティッカー対応のある CIK の全部について、submissions・EPS（`EarningsPerShareDiluted`）・日足（`period1=0`・`interval=1d`・`events=div,splits`）を、フェーズ 1 の取得関数（`prereg_price_coverage.py`）で `.cache/pricecov/` と `.cache/prices/` に保存する。キャッシュ済みはスキップ。加えて `^SP500TR`。SEC は逐次 + 0.15 秒間隔（10 req/s 以内）、User-Agent は汎用名 `omaha-iwaku research`、Yahoo は逐次 + 0.4 秒間隔。429・通信失敗は最大 4 回、5・15・45 秒の待ちで再試行。尽きた分は `FAILED` を出力し、終了時に `meta.json` の `sim_fetch_missing`（件数）と `.cache/pricecov/sim_fetch_missing.json`（一覧）に記録する。再実行で未取得分だけ取り直す。
 - **データの終端（§5）** = `meta.json` の `sim_data_end`（`fetch-universe` の初回実行日。再開しても動かさない）。`compute` はこれを読む。
 - `compute`: キャッシュだけから `data/prereg_simulation_cohorts.csv` と `data/prereg_simulation_verdict.csv` を作る。乱数は固定種で、浮動小数の和は `math.fsum`（順序に依らない）。同じ入力ならバイト一致。
@@ -87,3 +96,21 @@ uv run --with numpy --with pytest python3 -m pytest                             
 
 - PER は、遡及修正済みの EPS を分割補正すると過大に出うる（選び 16）。PER 中央値・B 段の通過がその分ずれうる。
 - 参照決算期末（`ref_end`）は FSDS の `ddate` が月末に丸められるため、最大約 0.5 か月ずれる。分割が決算期末の近くにあるとき、EPS の補正有無に影響しうる。
+
+## 探索的・改訂版（Issue #16・#17。事前登録後に見つかった不具合への対応）
+
+結果を見たあと、複数クラス銘柄で優先株（例: FISI → FIISO、OTC）の系列を辞書順で選んだ不具合が見つかった。**凍結文書（`simulation-preregistration.md`）と主結果の CSV（`data/prereg_simulation_cohorts.csv`・`_verdict.csv`）は変えない**。改訂は探索的なものとして、別の出力に併記する。
+
+- **`--series-rule {orig,listed_equity}`**（`fetch-universe`・`compute`。既定 `orig`）。`orig` は事前登録どおり（ティッカーの辞書順で最初）で、出力・meta・診断ファイルとも 1 バイトも変わらない。
+- **`listed_equity` の定義**: 1 CIK の複数ティッカーのうち、(1) SEC `company_tickers_exchange.json` の取引所が `LISTED_EXCHANGES` で、かつ (2) Yahoo の価格キャッシュの `meta.instrumentType` が `EQUITY` のものを、辞書順で最初に選ぶ。**該当が 1 つも無ければ従来（`orig`。全体の辞書順）**。**価格キャッシュが無い候補は「EQUITY と確認できない」として扱い、EQUITY 候補に数えない**。単一ティッカーの CIK は常に `orig` と同じ。
+- **規則の理由と決め方**: 事前登録 §8 の (1)（EQUITY）と、結果を見たあとに見つかった優先株（OTC）・ETN（例: JPM が §8 で落ちて価格なし扱いのまま、辞書順で先の NYSE 上場の ETN `AMJB` が選ばれていた）・投信の取り違えを避けるため。**規則は成績を見る前に、`inventory-multiclass` の棚卸し（複数ティッカーの CIK 200 件・653 ティッカー。取得日 2026-12-03）だけから決めた**（Issue #16 に決定を残してある）。クラス別の時価総額（§2.2 の本来の規則）はクラス別の株式数が取れないので使わない。取引所上場だけを優先する案は、NYSE 上場の ETN を直せないため採らなかった。CHRD（再編のつなぎ目）・WBHC（不明）は規則に入れない。
+- **`LISTED_EXCHANGES`**: `prereg_price_coverage.py` の定数。SEC `company_tickers_exchange.json` の実値（取得日 2026-12-03。Nasdaq 4341・NYSE 3252・OTC 2544・None 153・CBOE 44・TXSE 14）で確定した `NYSE`・`NASDAQ`・`CBOE`・`TXSE` の 4 つ（比較は大文字化）。TXSE は 2025 年以降に上場が始まった取引所で、取引所上場に数える。OTC・空欄は数えない。**この決定は成績を見る前に行った**。`inventory-multiclass` は先頭に、tickers.json に実際にある exchange 値の一覧（ティッカー数・上場とみなすか）と、`LISTED_EXCHANGES` にあって実データに無い値を `#` 行で出す。`is_listed` 列は未知の exchange 値の確認用。
+- **EQUITY 判定の関数と、系列が取れない候補（結果を見る前の決定）**: `compute`・`diag_outliers.py`・`inventory-multiclass` は同じ関数 `equity_checker` を使う。見るのは価格キャッシュの `chart.result[0].meta.instrumentType` だけ。**系列が空（timestamp が無い等）でも meta が EQUITY なら EQUITY 候補として扱い、飛ばさない**（その候補が選ばれて価格なし扱いになりうるが、成績で選びを変えないため、この扱いに固定した）。キャッシュが無い・読めない・meta が無いものは EQUITY と確認できないとして数えない。
+- **実行順の注意**: `inventory-multiclass` の `chosen_listed_equity` は、`fetch-universe --series-rule listed_equity` で候補の価格を取り、**その後に作り直すまで `orig` と同じ**（候補のキャッシュが無く EQUITY と確認できないため）。取得後に `inventory-multiclass` を再実行する。
+- **`tickers.json` の exchange**: `group_tickers` は同じティッカーに取引所の違う行があれば最初の行を採る。実データ（取得日 2026-12-03）は 10,348 行がすべて別ティッカーで、同一ティッカー・複数 exchange は 0 件（この選びが結果に影響しない）。
+- **出力先**: `listed_equity` の `compute` は `data/prereg_simulation_cohorts_listed_equity.csv`・`data/prereg_simulation_verdict_listed_equity.csv`・`<out>.meta.json`（`series_rule` を含む）に出す。`--out`・`--verdict-out` で変えられる。`listed_equity` で主結果のファイル（`realpath` を小文字化して比較。symlink 経由も含む）を指すと停止し、逆に `orig` で名前が `*_listed_equity.csv` のファイルを指すのも拒否する（取り違え防止。警告ではなく拒否）。診断は `.cache/pricecov/sim_no_market_data_listed_equity.csv`。
+- **取得**: `fetch-universe --series-rule listed_equity` は、現行の選び（fallback 用）に加えて、**複数ティッカーの CIK の取引所上場ティッカー全部**（候補）の価格を（キャッシュ済みはスキップして）取り、失敗の記録は `meta.json` の `sim_fetch_missing_listed_equity`・`sim_fetch_missing_listed_equity.json` に分ける（`compute` も同じキーで止まる）。主結果用の記録は動かさない。`meta.json` の更新はロック（`fcntl.flock`、`meta.json.lock`）を取って読み直し、必要なキーだけ書く。それでも **`fetch-universe` を同時に別プロセスで走らせない**（同じ価格ファイルを二重に取りに行く。meta は守られるが取得は重複する。`fetch-tickers` など `prereg_price_coverage.py` 側の meta 書き込みはロック対象外）。
+- **`inventory-multiclass`**（計算なし・成績は使わない）: 11 コホートの母集団の和集合で、1 CIK に複数ティッカーがある CIK の、ティッカー・取引所・上場か・どちらの規則（`chosen_orig`・`chosen_listed_equity`）で選ばれるか・（価格キャッシュがあれば）`instrumentType`・系列の開始日・日数・終値の最初と最後を出す。キャッシュに無い列は空欄。出力先は `--inventory-out`（既定 `.cache/multiclass_inventory.csv`。リポには出さない）と標準出力。
+- **`scripts/diag_outliers.py`**（#17。外れ値診断。キャッシュのみ・ネットワーク無し）: (a) 全窓で成績が +1000% 超（`--threshold`、既定 10 = +1000%）の銘柄の CIK・ティッカー・社名・買値・売値（最大の窓の調整後終値）・最大日次変化率、(b) `--exclude` の CIK 群を母集団・A 段通過・プールから除いたときの 5・10 年の分位の中央値と (c) との差の中央値（除外なしの値も併記）、(c) その CIK が (b) の 1,000 回の抽出に含まれる回数（コホートごと。抽出は 5・10 年共通）、(d) 調整前終値 / 調整後終値の比の最大・最小。`--series-rule`（既定 `orig`）で系列選びを `prereg_simulation.py` と揃えられる。除外 CIK の既定は空（結果に合わせた既定は持たない）。標準出力と、任意で `--csv`（縦持ち。`data/` 配下には書かない）。計算は `prereg_simulation.py` の関数をそのまま使う。
+
+文書にない選び（改訂版）: 取引所の判定は `LISTED_EXCHANGES` の定数で固定（上の 4 つは実値で確定。将来 SEC に新しい取引所値が現れたら `inventory-multiclass` の先頭の一覧と `is_listed` で見つかる）。`orig` 以外の規則で価格キャッシュが足りないときの取得失敗の記録は規則ごとに分ける。`compute` は 1 回に 1 つの規則だけを計算する（orig と listed_equity の差分は、別々に実行した出力を比べる）。`diag_outliers.py` の買値・売値は、最大成績の窓について `evaluate_stock`・`stock_window_return` と同じ手順で引き直す。

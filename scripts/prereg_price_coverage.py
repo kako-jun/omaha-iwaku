@@ -186,13 +186,50 @@ def choose_ticker(tickers):
     return sorted(tickers)[0] if tickers else None
 
 
-def group_tickers(rows):
-    """company_tickers_exchange の data 行 [[cik, name, ticker, exchange], ...] から {cik: {"name", "tickers"}}。"""
+# 取引所上場とみなす SEC の exchange 値（比較は大文字化）。company_tickers_exchange.json の実値（取得日 2026-12-03:
+# Nasdaq・NYSE・OTC・None・CBOE・TXSE）から、成績を見る前に確定。OTC・空欄は含めない。
+# 複数クラス銘柄の系列選び listed_equity（Issue #16・docs/prereg-simulation.md）で使う。
+LISTED_EXCHANGES = ("NYSE", "NASDAQ", "CBOE", "TXSE")
+
+
+def is_listed(exchange):
+    return isinstance(exchange, str) and exchange.strip().upper() in LISTED_EXCHANGES
+
+
+def candidate_tickers(entry):
+    """listed_equity の候補: 取引所上場のティッカー（辞書順）。無ければ []。"""
+    return sorted(t for t in entry["tickers"] if is_listed((entry.get("exchanges") or {}).get(t)))
+
+
+def choose_listed_equity(tickers, exchanges, is_equity):
+    """取引所上場（LISTED_EXCHANGES）で、かつ is_equity(ticker) が真のものを辞書順で最初。該当が無ければ従来（全体で辞書順の最初）。
+    is_equity: ティッカー → bool（Yahoo の価格キャッシュの instrumentType == EQUITY）。キャッシュが無いものは False
+    （EQUITY と確認できない）。None なら全部 False。"""
+    if not tickers:
+        return None
+    ok = [t for t in sorted(tickers) if is_listed((exchanges or {}).get(t)) and is_equity and is_equity(t)]
+    return ok[0] if ok else choose_ticker(tickers)
+
+
+def choose_by_rule(entry, rule="orig", is_equity=None):
+    """ticker_map の 1 要素から、系列選びの規則 rule（orig / listed_equity）でティッカーを選ぶ。"""
+    if rule == "listed_equity":
+        return choose_listed_equity(entry["tickers"], entry.get("exchanges"), is_equity)
+    if rule == "orig":
+        return choose_ticker(entry["tickers"])
+    raise ValueError("unknown series rule: %r" % (rule,))
+
+
+def group_tickers(rows, with_exchange=False):
+    """company_tickers_exchange の data 行 [[cik, name, ticker, exchange], ...] から {cik: {"name", "tickers"}}。
+    with_exchange=True のときだけ "exchanges": {ticker: exchange} も持つ（既定の戻り値は不変）。"""
     out = {}
-    for cik, name, ticker, _ex in rows:
+    for cik, name, ticker, ex in rows:
         d = out.setdefault(int(cik), {"name": name, "tickers": []})
         if ticker not in d["tickers"]:
             d["tickers"].append(ticker)
+        if with_exchange:
+            d.setdefault("exchanges", {}).setdefault(ticker, ex)
     return out
 
 
@@ -357,9 +394,9 @@ def safe_name(ticker):
     return re.sub(r"[^A-Za-z0-9._-]", "_", ticker)
 
 
-def load_ticker_map(cache):
+def load_ticker_map(cache, with_exchange=False):
     d = load_json(os.path.join(cache, "tickers.json"))
-    return group_tickers(d["data"]) if d else {}
+    return group_tickers(d["data"], with_exchange) if d else {}
 
 
 def load_cohort_sets(prereg_cache):

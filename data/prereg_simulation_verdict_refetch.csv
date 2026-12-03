@@ -1,0 +1,8 @@
+scope,item,state,n_valid,n_wins,median_excess,cond_median_positive,cond_win_rate,cond_quantile,median_T,label,detail
+included,window5,通らない,11,7,0.02869562,1,0,0,1300,,
+included,window10,通る,6,4,0.15382585,1,1,1,1557.00000000,,
+included,overall,,,,,,,,,混在,
+excluded,window5,通らない,11,7,0.02869562,1,0,0,1300,,
+excluded,window10,通る,6,4,0.15382585,1,1,1,1557.00000000,,
+excluded,overall,,,,,,,,,混在,
+final,overall,,,,,,,,,混在,included=混在;excluded=混在
