@@ -36,8 +36,8 @@ VERSIONS = ("i", "ii", "iii")      # §7
 OUT_FIELDS = [
     "cohort_year", "window_years", "version", "status", "formation_date",
     "n_population", "n_pool", "n_a_pass", "n_a_priced", "n_unjudged", "unjudged_rate",
-    "n_a_no_ticker", "n_a_not_fetched", "n_a_series_fail", "n_a_check_fail", "n_pool_no_submissions",
-    "n_pool_no_eps", "n_fetch_missing", "per_median",
+    "n_a_no_ticker", "n_a_not_fetched", "n_a_series_fail", "n_a_check_fail", "n_tickered_no_submissions",
+    "n_tickered_no_eps", "n_fetch_missing", "per_median",
     "n_b_pass", "k", "n_ended_early", "ended_early_rate", "n_portfolio", "three_agree", "n_no_return", "a_pass_ge5",
     "port_return", "a_return", "excess", "win", "T", "L", "E", "quantile",
     "c_return", "diff_vs_c", "diff_vs_i",
@@ -93,8 +93,8 @@ def eps_on_price_basis(eps, splits, ref_end, F):
 # ---------- 純粋関数: 系列の読み取り（買値・売値・途中終了。§5・§7） ----------
 
 def adj_back(series, idx):
-    """idx 以前で調整後終値が取れる最後の足の値（なければ None）。値が 0 以下でも返す（売値用。呼び出し側で 0 に切り上げ。
-    None だけを「取れない」として前へ探す）。"""
+    """idx 以前で調整後終値が取れる最後の足の値（なければ None）。
+    None だけを「取れない」として前の足を探す。値が 0 以下でも返す（売値用。呼び出し側で 0 に切り上げる）。"""
     adj = series["adj"]
     for j in range(min(idx, len(adj) - 1), -1, -1):
         if adj[j] is not None:
@@ -196,7 +196,8 @@ def k_count(U, B, A):
 
 
 def median_fraction(vals):
-    """整数・有理数の中央値（Fraction のまま返す。float にするのは出力の fmt だけで、報告用。判定には Fraction を使う）（偶数個なら中央 2 つの平均）。"""
+    """整数・有理数の中央値。偶数個なら中央 2 つの平均。
+    Fraction のまま返す。float にするのは出力の fmt だけ（報告用）で、判定には Fraction を使う。"""
     s = sorted(vals)
     n = len(s)
     if n == 0:
@@ -275,8 +276,8 @@ def simulate_cohort(year, pop, a_pass, results, ticker_map, ctx, n_draws=N_DRAWS
             "unjudged_rate": (Fraction(U, len(a_pass)) if a_pass else ""),
             "n_a_no_ticker": unpriced.count("no_ticker"), "n_a_not_fetched": unpriced.count("not_fetched"),
             "n_a_series_fail": unpriced.count("series_fail"), "n_a_check_fail": unpriced.count("check_fail"),
-            "n_pool_no_submissions": sum(1 for c in pop if c in results and results[c]["sub_missing"]),
-            "n_pool_no_eps": sum(1 for c in pop if c in results and results[c]["eps_missing"]),
+            "n_tickered_no_submissions": sum(1 for c in pop if c in results and results[c]["sub_missing"]),
+            "n_tickered_no_eps": sum(1 for c in pop if c in results and results[c]["eps_missing"]),
             "per_median": "" if per_med is None else per_med, "n_b_pass": B,
             "a_pass_ge5": int(len(a_pass) >= MIN_A_PASS_EXCL)}
     if not a_pass:
@@ -518,6 +519,15 @@ def run_fetch_universe(a):
     return 0
 
 
+def write_diag(path, diag):
+    """no_market_data の原因（CIK 一覧）を .cache 側の詳細に出す。診断が空でも見出しだけ書く（古い診断が残らない）。"""
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["cohort_year", "window_years", "index_missing", "ciks_without_return"])
+        for y, h, idx, bad in diag:
+            w.writerow([y, h, idx, " ".join(str(c) for c in bad)])
+
+
 def fetch_missing_total(meta):
     """meta の sim_fetch_missing（種類別の件数）の合計。未記録（fetch-universe が最後まで走っていない）は None。"""
     m = meta.get("sim_fetch_missing")
@@ -555,12 +565,7 @@ def run_compute(a):
     write_csv(a.out, OUT_FIELDS, rows)
     write_csv(a.verdict_out, VERDICT_FIELDS, verdict)
     write_meta(a.out + ".meta.json", data_end, missing)
-    if diag:    # S5: no_market_data の原因（CIK 一覧）は .cache 側の詳細に出す
-        with open(os.path.join(a.cache, "sim_no_market_data.csv"), "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f, lineterminator="\n")
-            w.writerow(["cohort_year", "window_years", "index_missing", "ciks_without_return"])
-            for y, h, idx, bad in diag:
-                w.writerow([y, h, idx, " ".join(str(c) for c in bad)])
+    write_diag(os.path.join(a.cache, "sim_no_market_data.csv"), diag)    # 毎回書く（古い診断を残さない）
     print("wrote", a.out, a.verdict_out)
     return 0
 

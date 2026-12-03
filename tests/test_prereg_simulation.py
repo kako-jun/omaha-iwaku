@@ -473,7 +473,7 @@ def test_unpriced_breakdown_columns():
     rows, _ = sim.compute_all(sets, tmap, mk_series(1.0), DATA_END, load2, years=[2012], fetch_missing=3)
     r = row_of(rows, 5, "i")
     assert (r["n_a_no_ticker"], r["n_a_not_fetched"], r["n_a_series_fail"], r["n_a_check_fail"]) == (1, 1, 0, 1)
-    assert r["n_pool_no_submissions"] == 1 and r["n_pool_no_eps"] == 1 and r["n_fetch_missing"] == 3
+    assert r["n_tickered_no_submissions"] == 1 and r["n_tickered_no_eps"] == 1 and r["n_fetch_missing"] == 3
 
 
 def test_no_bar_after_formation_is_zero_percent_cash():
@@ -529,6 +529,15 @@ def test_no_market_data_status_and_diag():
     assert (2012, 5, "", [2]) in diag
 
 
+def test_write_diag_always_writes_and_overwrites_stale(tmp_path):
+    path = tmp_path / "d.csv"
+    path.write_text("stale\n")
+    sim.write_diag(str(path), [(2012, 5, "", [2, 7])])
+    assert path.read_text().splitlines() == ["cohort_year,window_years,index_missing,ciks_without_return", "2012,5,,2 7"]
+    sim.write_diag(str(path), [])                               # 診断が空: 見出しのみ（古い行は残らない）
+    assert path.read_text().splitlines() == ["cohort_year,window_years,index_missing,ciks_without_return"]
+
+
 def test_horizon_requires_index_last_bar_near_evaluation_date():
     idx = mk_series(1.0, end=date(2026, 4, 1))                  # 2021 コホートの 5 年評価日 2026-04-30 の猶予より前で終わる
     c = sim.trading_calendar_context(idx, 2021, DATA_END)
@@ -553,7 +562,9 @@ def test_three_agree_column():
 
 
 def test_quantile_all_versions_with_ended_stock_handcomputed(monkeypatch):
-    """手で書いた抽出列と手計算の平均で T を検算（draw_indices・mean_exact に依存しない）。"""
+    """手で書いた抽出列と手計算の平均で T を検算（draw_indices・mean_exact に依存しない）。
+    mean_exact は math.fsum（丸め 1 回）なので、同じ値の集合は厳密に等しい浮動小数になり、L/E の完全一致比較が成り立つ
+    （(ii)(iii) の等値判定はこの性質に依存する。Fraction ではない）。"""
     draws = [[0, 1], [2, 3], [0, 4], [1, 3]]                    # プール添字（CIK 昇順の 1〜5）
     monkeypatch.setattr(sim, "draw_indices", lambda y, m, n, nd=1000: draws)
     ctx = ctx2012()
@@ -649,6 +660,7 @@ def test_compute_byte_identical_across_processes(tmp_path):
     p1, o1, v1 = _run_compute(tmp_path, pre, cov, prices, "a")
     p2, o2, v2 = _run_compute(tmp_path, pre, cov, prices, "b")
     assert p1.returncode == 0 and p2.returncode == 0, p1.stderr + p2.stderr
+    assert (cov / "sim_no_market_data.csv").read_text().splitlines()[0].startswith("cohort_year")   # 毎回書かれる
     assert o1.read_bytes() == o2.read_bytes() and v1.read_bytes() == v2.read_bytes()
     assert (tmp_path / "c_a.csv.meta.json").read_bytes() == (tmp_path / "c_b.csv.meta.json").read_bytes()
     text = o1.read_text()

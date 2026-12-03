@@ -40,8 +40,8 @@ uv run --with numpy --with pytest python3 -m pytest                             
 | `n_population` / `n_pool` | 母集団（§2.1）の件数 / うち価格が取れた件数（(b) の抽出元・(c)。PER 中央値はこのうち EPS が正のものだけ） |
 | `n_a_pass` / `n_a_priced` / `n_unjudged` / `unjudged_rate` | A 段通過数 / A（価格が取れた）/ 未判定群 U / U ÷ A 段通過数 |
 | `n_a_no_ticker` / `n_a_not_fetched` / `n_a_series_fail` / `n_a_check_fail` | 未判定群の内訳（§7）: ティッカー対応なし / 価格ファイル未取得 / Yahoo に系列なし / §8 の検査・形成日の足で不通過 |
-| `n_pool_no_submissions` / `n_pool_no_eps` / `n_fetch_missing` | SEC のファイルが無い母集団銘柄数 / 取得失敗の件数（meta） |
-| `three_agree` / `n_no_return` | 3 本が一致する条件（k=0 かつ途中終了なし）なら 1 / `no_market_data` で成績が取れなかった銘柄数 |
+| `n_tickered_no_submissions` / `n_tickered_no_eps` / `n_fetch_missing` | SEC の submissions / EPS が無い（ティッカー対応のある母集団銘柄のうち）の数 / 取得失敗の件数（meta） |
+| `three_agree` / `n_no_return` | 3 本が一致する条件（k=0 かつ途中終了なし）なら 1 / `no_market_data` で成績が取れなかった銘柄数（指数だけ取れないときは 0。その場合は diag の `INDEX` を見る） |
 | `per_median` | §2.5 の PER の中央値 |
 | `n_b_pass` / `k` | B 段通過数 B（途中終了率の分母）/ k |
 | `n_ended_early` / `ended_early_rate` | B 段通過銘柄のうち評価日前に系列が終わった数 / その割合（窓別） |
@@ -65,10 +65,15 @@ uv run --with numpy --with pytest python3 -m pytest                             
 7. **分割履歴**: 日足と同じ Yahoo の応答（`events.splits`）から取る（実験 1 は別 API の `interval=3mo`）。日付は `gmtoffset` を足した現地日。分割当日の終値は分割後の水準なので、その日の分割は掛けない。
 8. **数値の扱い**: 調整前終値・EPS・PER・超過成績は有理数（`Fraction`）、成績の平均は `math.fsum`。出力の小数は 8 桁。
 9. **欠損の優先順**: `a_pass_zero` → `p_undefined` → `b_pass_zero` → `horizon_not_reached` → `no_market_data`。構造的な欠損（前 3 つ）は両窓に付く。
-10. 評価窓で、母集団の価格が取れる銘柄の成績が 1 つでも取れない、または `^SP500TR` の成績が取れないときは `no_market_data`（コホート欠損）。**事前登録にない欠損理由**。出力列 `n_no_return` に銘柄数、`.cache/pricecov/sim_no_market_data.csv` に CIK（指数は `INDEX`）を出す。
+10. 評価窓で、母集団の価格が取れる銘柄の成績が 1 つでも取れない、または `^SP500TR` の成績が取れないときは `no_market_data`（コホート欠損）。**事前登録にない欠損理由**。出力列 `n_no_return` に銘柄数、`.cache/pricecov/sim_no_market_data.csv` に CIK（指数は `INDEX`）を出す（compute のたび書き直す。診断が空なら見出しのみ）。指数だけ取れないときは `n_no_return` は 0。
 11. **PER 中央値の分母**に `no_buy_price` で落ちた銘柄は入らない。
 12. 母集団の価格を取る対象は「ティッカー対応のある母集団 CIK」全部（A 段通過に限らない。PER 中央値・(b)・(c) に要る）。
 13. 実行環境: numpy は `uv run --with numpy`（リポに依存管理ファイルは無い）。
+14. **取得失敗での停止**: `compute` は `.cache/pricecov/meta.json` の `sim_fetch_missing` の合計が 0 でない（または未記録）なら停止する。明示フラグ `--allow-missing` のときだけ続行し、件数を `n_fetch_missing` 列と `<cohorts.csv>.meta.json` に書く。`<out>.meta.json`（出力 CSV の隣。numpy のバージョン・乱数の種・データの終端・取得失敗の件数）にも書く。`sim_fetch_missing` 自体は取得側の `.cache/pricecov/meta.json` にある。未取得の価格ファイルは `n_a_not_fetched`（Yahoo に系列なし `n_a_series_fail` とは別）、SEC の submissions / EPS が無い（未取得・404）銘柄は `n_tickered_no_submissions` / `n_tickered_no_eps`（分母は「ティッカー対応のある母集団銘柄」全部。A 段通過に限らない）に数える。
+15. **売値が 0 以下**: 最終の調整後終値が 0 以下なら売値 0（成績 −100%）。None は前の足を探す。買値は正の値が要る（0 以下・None の足は飛ばして以降で最初の正の値）。**既知の限界**: 評価日の足の adjclose=0 が Yahoo の欠損不具合でも −100% になる。
+16. **EPS の分割補正の範囲**: 参照決算期末（含まない）から、終値を当時の水準に戻した足の日（含む）まで。遡及修正済みの EPS を使うと二重に補正しうるが、metrics-definition §2 と同じ流儀のため変えない（既知の偏り。下の限界）。
+17. **クラス別 EPS（次元つき）**: companyconcept は次元なしの値だけを返すので、クラス別 EPS しかない銘柄は EPS が取れず B 段不合格になる。
+18. **3 本の一致**: `three_agree` = k=0 かつ B 段通過銘柄に途中終了なしのとき 1（§7）。
 
 ## 取得の見積もり
 
@@ -77,12 +82,6 @@ uv run --with numpy --with pytest python3 -m pytest                             
 ## 限界
 
 事前登録の §13 のとおり。さらに、`sim_data_end` は取得開始日なので、フェーズ 1 などで先に取得した系列が古い場合、その銘柄の最終の足が数日古いことがある（評価日が終端の直近のときだけ途中終了の判定に影響する）。必要なら該当の `.cache/prices/*.json.gz` を消して `fetch-universe` を再実行する。
-14. **取得失敗での停止（S3）**: `compute` は `meta.json` の `sim_fetch_missing` の合計が 0 でない（または未記録）なら停止する。明示フラグ `--allow-missing` のときだけ続行し、件数を `n_fetch_missing` 列と `<cohorts.csv>.meta.json` に書く。`meta.json`（numpy のバージョン・乱数の種・データの終端）も同じ場所に出す。未取得の価格ファイルは `n_a_not_fetched`（Yahoo に系列なし `n_a_series_fail` とは別）、SEC の submissions / EPS が無い（未取得・404）銘柄は `n_pool_no_submissions` / `n_pool_no_eps` に数える。
-15. **売値が 0 以下（S4）**: 最終の調整後終値が 0 以下なら売値 0（成績 −100%）。None は前の足を探す。買値は正の値が要る（0 以下・None の足は飛ばして以降で最初の正の値）。
-16. **EPS の分割補正の範囲（S1・nit）**: 参照決算期末（含まない）から、終値を当時の水準に戻した足の日（含む）まで。遡及修正済みの EPS を使うと二重に補正しうるが、metrics-definition §2 と同じ流儀のため変えない（既知の偏り。下の限界）。
-17. **クラス別 EPS（次元つき）**: companyconcept は次元なしの値だけを返すので、クラス別 EPS しかない銘柄は EPS が取れず B 段不合格になる。
-18. **3 本の一致（nit）**: `three_agree` = k=0 かつ B 段通過銘柄に途中終了なしのとき 1（§7）。
-19. `median_fraction` は Fraction のまま返す。float にするのは出力（報告用）だけで、判定には使わない。
 
 ## 追加の限界
 
