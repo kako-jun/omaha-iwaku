@@ -22,6 +22,10 @@ import prereg_price_coverage as pc
 ROOT = pas.ROOT
 DEFAULT_OUT = os.path.join(ROOT, "data", "prereg_simulation_cohorts.csv")
 DEFAULT_VERDICT = os.path.join(ROOT, "data", "prereg_simulation_verdict.csv")
+DEFAULT_INVENTORY = os.path.join(ROOT, ".cache", "multiclass_inventory.csv")
+SERIES_RULES = ("orig", "exchange_first")   # 複数クラス銘柄の系列選び（Issue #16）
+INVENTORY_FIELDS = ["cik", "name", "n_tickers", "ticker", "exchange", "is_listed", "chosen_orig", "chosen_exchange_first",
+                    "instrument_type", "first_date", "n_days", "first_close", "last_close"]
 INDEX_TICKER = "^SP500TR"          # §6 (a)
 HORIZONS = (5, 10)                 # §5
 N_DRAWS = 1000                     # §6 (b)
@@ -469,10 +473,15 @@ def price_path(prices_dir, ticker):
     return os.path.join(prices_dir, pc.safe_name(ticker) + ".json.gz")
 
 
-def load_stock_factory(ticker_map, cache, prices_dir):
+def rule_suffix(rule):
+    """出力・メタのキー名に付ける接尾辞。orig は空（既定の名前は不変）。"""
+    return "" if rule == "orig" else "_" + rule
+
+
+def load_stock_factory(ticker_map, cache, prices_dir, rule="orig"):
     def load_stock(cik):
         t = ticker_map[cik]
-        ticker = pc.choose_ticker(t["tickers"])
+        ticker = pc.choose_by_rule(t, rule)
         d = pc.load_json(price_path(prices_dir, ticker))
         body = None if d is None else d.get("body")
         series, _why = pc.parse_series(body) if d is not None else (None, "not_fetched")
@@ -487,14 +496,62 @@ def load_stock_factory(ticker_map, cache, prices_dir):
     return load_stock
 
 
+def inventory_rows(sets, ticker_map, load_series):
+    """母集団（11 コホートの和集合）で 1 CIK に複数ティッカーがある CIK の、ティッカーごとの一覧（計算なし・成績は使わない）。
+    load_series(ticker) → 系列 dict|None。無ければ系列の列は空欄。"""
+    pop = set()
+    for s in sets.values():
+        pop |= set(s["pop"])
+    rows = []
+    for cik in sorted(c for c in pop if c in ticker_map and len(ticker_map[c]["tickers"]) > 1):
+        t = ticker_map[cik]
+        o, e = pc.choose_by_rule(t, "orig"), pc.choose_by_rule(t, "exchange_first")
+        for tk in sorted(t["tickers"]):
+            ex = (t.get("exchanges") or {}).get(tk)
+            s = load_series(tk)
+            ok = bool(s and s.get("dates"))
+            closes = [x for x in (s["close"] if ok else []) if x is not None]
+            rows.append({"cik": cik, "name": t["name"], "n_tickers": len(t["tickers"]), "ticker": tk,
+                         "exchange": "" if ex is None else ex, "is_listed": int(pc.is_listed(ex)),
+                         "chosen_orig": int(tk == o), "chosen_exchange_first": int(tk == e),
+                         "instrument_type": (s["meta"].get("instrumentType") or "") if ok else "",
+                         "first_date": s["dates"][0].isoformat() if ok else "",
+                         "n_days": len(s["dates"]) if ok else "",
+                         "first_close": closes[0] if closes else "", "last_close": closes[-1] if closes else ""})
+    return rows
+
+
+def run_inventory(a):
+    ticker_map = pc.load_ticker_map(a.cache, with_exchange=True)
+    sets = pc.load_cohort_sets(a.prereg_cache)
+
+    def load_series(tk):
+        d = pc.load_json(price_path(a.prices, tk))
+        if d is None:
+            return None
+        s, _why = pc.parse_series(d.get("body"))
+        return s
+    rows = inventory_rows(sets, ticker_map, load_series)
+    os.makedirs(os.path.dirname(os.path.abspath(a.inventory_out)), exist_ok=True)
+    write_csv(a.inventory_out, INVENTORY_FIELDS, rows)
+    w = csv.DictWriter(sys.stdout, fieldnames=INVENTORY_FIELDS, lineterminator="\n")
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: fmt(r.get(k, "")) for k in INVENTORY_FIELDS})
+    print("wrote", a.inventory_out, len(rows), "rows", file=sys.stderr)
+    return 0
+
+
 def run_fetch_universe(a):
     ticker_path = os.path.join(a.cache, "tickers.json")
     if not os.path.exists(ticker_path):
         pc.fetch_tickers(a.cache)        # 取得日は meta.json に記録される（§2.2）
-    ticker_map = pc.load_ticker_map(a.cache)
+    rule = a.series_rule
+    sfx = rule_suffix(rule)
+    ticker_map = pc.load_ticker_map(a.cache, with_exchange=True)
     sets = pc.load_cohort_sets(a.prereg_cache)
     ciks = universe_ciks(sets, ticker_map)
-    tickers = sorted({pc.choose_ticker(ticker_map[c]["tickers"]) for c in ciks} | {INDEX_TICKER})
+    tickers = sorted({pc.choose_by_rule(ticker_map[c], rule) for c in ciks} | {INDEX_TICKER})
     todo = {"submissions": sum(1 for c in ciks if not os.path.exists(os.path.join(a.cache, "submissions", "CIK%010d.json" % c))),
             "eps": sum(1 for c in ciks if not os.path.exists(os.path.join(a.cache, "eps", "CIK%010d.json" % c))),
             "prices": sum(1 for t in tickers if not os.path.exists(price_path(a.prices, t)))}
@@ -512,10 +569,10 @@ def run_fetch_universe(a):
                "eps": [c for c in ciks if not os.path.exists(os.path.join(a.cache, "eps", "CIK%010d.json" % c))],
                "prices": [t for t in tickers if not os.path.exists(price_path(a.prices, t))]}
     meta = pc.load_json(os.path.join(a.cache, "meta.json")) or {}
-    meta["sim_fetch_missing"] = {k: len(v) for k, v in missing.items()}   # 失敗の記録（再実行で再開できる）
+    meta["sim_fetch_missing" + sfx] = {k: len(v) for k, v in missing.items()}   # 失敗の記録（再実行で再開できる）
     pc.save_json(os.path.join(a.cache, "meta.json"), meta)
-    pc.save_json(os.path.join(a.cache, "sim_fetch_missing.json"), missing)
-    print("missing", meta["sim_fetch_missing"], flush=True)
+    pc.save_json(os.path.join(a.cache, "sim_fetch_missing%s.json" % sfx), missing)
+    print("missing", meta["sim_fetch_missing" + sfx], flush=True)
     return 0
 
 
@@ -528,19 +585,20 @@ def write_diag(path, diag):
             w.writerow([y, h, idx, " ".join(str(c) for c in bad)])
 
 
-def fetch_missing_total(meta):
-    """meta の sim_fetch_missing（種類別の件数）の合計。未記録（fetch-universe が最後まで走っていない）は None。"""
-    m = meta.get("sim_fetch_missing")
+def fetch_missing_total(meta, rule="orig"):
+    """meta の sim_fetch_missing（種類別の件数。orig 以外は接尾辞つき）の合計。未記録（fetch-universe が最後まで走っていない）は None。"""
+    m = meta.get("sim_fetch_missing" + rule_suffix(rule))
     return None if m is None else sum(m.values())
 
 
-def write_meta(path, data_end, missing):
+def write_meta(path, data_end, missing, rule="orig"):
     """再現情報（nit 6）: numpy のバージョン・データの終端・取得失敗の件数。入力が同じなら同じ内容（時刻は書かない）。"""
     import json
     import numpy as np
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"numpy": np.__version__, "seed_base": SEED_BASE, "n_draws": N_DRAWS,
-                   "sim_data_end": data_end.isoformat(), "fetch_missing": missing}, f, sort_keys=True)
+                   "sim_data_end": data_end.isoformat(), "fetch_missing": missing,
+                   **({} if rule == "orig" else {"series_rule": rule})}, f, sort_keys=True)
         f.write("\n")
 
 
@@ -552,35 +610,49 @@ def run_compute(a):
     index_series, why = pc.load_series(a.prices, INDEX_TICKER)
     if index_series is None:
         raise SystemExit("%s の系列が無い: %s" % (INDEX_TICKER, why))
-    missing = fetch_missing_total(meta)
+    rule = a.series_rule
+    sfx = rule_suffix(rule)
+    # 出力先: 未指定なら既定（orig は主結果の名前、それ以外は接尾辞つき）。改訂版は主結果に書かない
+    out = a.out or (DEFAULT_OUT if rule == "orig" else DEFAULT_OUT[:-4] + sfx + ".csv")
+    verdict_out = a.verdict_out or (DEFAULT_VERDICT if rule == "orig" else DEFAULT_VERDICT[:-4] + sfx + ".csv")
+    if rule != "orig":
+        if os.path.abspath(out) in (os.path.abspath(DEFAULT_OUT), os.path.abspath(DEFAULT_VERDICT)) or \
+           os.path.abspath(verdict_out) in (os.path.abspath(DEFAULT_OUT), os.path.abspath(DEFAULT_VERDICT)):
+            raise SystemExit("--series-rule %s の出力は主結果（prereg_simulation_cohorts.csv / _verdict.csv）に書かない" % rule)
+    missing = fetch_missing_total(meta, rule)
     if missing != 0 and not a.allow_missing:
-        raise SystemExit("取得失敗が残っている（sim_fetch_missing=%s）。fetch-universe を再実行するか、--allow-missing で続行（出力に件数が残る）"
-                         % (meta.get("sim_fetch_missing", "未記録")))
-    ticker_map = pc.load_ticker_map(a.cache)
+        raise SystemExit("取得失敗が残っている（sim_fetch_missing%s=%s）。fetch-universe を再実行するか、--allow-missing で続行（出力に件数が残る）"
+                         % (sfx, meta.get("sim_fetch_missing" + sfx, "未記録")))
+    ticker_map = pc.load_ticker_map(a.cache, with_exchange=(rule != "orig"))
     sets = pc.load_cohort_sets(a.prereg_cache)
     diag = []
     rows, verdict = compute_all(sets, ticker_map, index_series, data_end,
-                                load_stock_factory(ticker_map, a.cache, a.prices), diag=diag,
+                                load_stock_factory(ticker_map, a.cache, a.prices, rule), diag=diag,
                                 fetch_missing="" if missing is None else missing)
-    write_csv(a.out, OUT_FIELDS, rows)
-    write_csv(a.verdict_out, VERDICT_FIELDS, verdict)
-    write_meta(a.out + ".meta.json", data_end, missing)
-    write_diag(os.path.join(a.cache, "sim_no_market_data.csv"), diag)    # 毎回書く（古い診断を残さない）
-    print("wrote", a.out, a.verdict_out)
+    write_csv(out, OUT_FIELDS, rows)
+    write_csv(verdict_out, VERDICT_FIELDS, verdict)
+    write_meta(out + ".meta.json", data_end, missing, rule)
+    write_diag(os.path.join(a.cache, "sim_no_market_data%s.csv" % sfx), diag)    # 毎回書く（古い診断を残さない）
+    print("wrote", out, verdict_out)
     return 0
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["fetch-universe", "compute"])
+    ap.add_argument("cmd", choices=["fetch-universe", "compute", "inventory-multiclass"])
     ap.add_argument("--cache", default=pc.DEFAULT_CACHE)
     ap.add_argument("--prereg-cache", default=pc.DEFAULT_PREREG_CACHE)
     ap.add_argument("--prices", default=pc.DEFAULT_PRICES)
-    ap.add_argument("--out", default=DEFAULT_OUT)
-    ap.add_argument("--verdict-out", default=DEFAULT_VERDICT)
+    ap.add_argument("--out", default=None, help="既定: data/prereg_simulation_cohorts.csv（--series-rule exchange_first は _exchange_first 付き）")
+    ap.add_argument("--verdict-out", default=None, help="既定: data/prereg_simulation_verdict.csv（同上）")
+    ap.add_argument("--series-rule", choices=SERIES_RULES, default="orig",
+                    help="複数クラス銘柄の系列選び。orig=辞書順（主結果）/ exchange_first=取引所上場を優先（探索的・改訂版。Issue #16）")
+    ap.add_argument("--inventory-out", default=DEFAULT_INVENTORY, help="inventory-multiclass の CSV（既定は .cache/ 配下）")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--allow-missing", action="store_true", help="取得失敗が残っていても compute を続行（件数は出力に残る）")
     a = ap.parse_args(argv)
+    if a.cmd == "inventory-multiclass":
+        return run_inventory(a)
     return run_fetch_universe(a) if a.cmd == "fetch-universe" else run_compute(a)
 
 

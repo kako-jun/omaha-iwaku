@@ -186,13 +186,43 @@ def choose_ticker(tickers):
     return sorted(tickers)[0] if tickers else None
 
 
-def group_tickers(rows):
-    """company_tickers_exchange の data 行 [[cik, name, ticker, exchange], ...] から {cik: {"name", "tickers"}}。"""
+# 取引所上場とみなす SEC の exchange 値（大文字小文字は区別しない）。OTC・空欄・その他は含めない。
+# 複数クラス銘柄の系列選び exchange_first（Issue #16・docs/prereg-simulation.md）で使う。
+LISTED_EXCHANGES = ("NYSE", "NASDAQ", "CBOE", "NYSE AMERICAN", "NYSE ARCA", "BATS", "IEX")
+
+
+def is_listed(exchange):
+    return isinstance(exchange, str) and exchange.strip().upper() in LISTED_EXCHANGES
+
+
+def choose_ticker_exchange_first(tickers, exchanges):
+    """取引所上場のティッカーがあれば、その中で辞書順の最初。無ければ従来（全体で辞書順の最初）。
+    exchanges: {ticker: SEC の exchange（None 可）}。"""
+    if not tickers:
+        return None
+    listed = [t for t in tickers if is_listed((exchanges or {}).get(t))]
+    return sorted(listed)[0] if listed else choose_ticker(tickers)
+
+
+def choose_by_rule(entry, rule="orig"):
+    """ticker_map の 1 要素から、系列選びの規則 rule（orig / exchange_first）でティッカーを選ぶ。"""
+    if rule == "exchange_first":
+        return choose_ticker_exchange_first(entry["tickers"], entry.get("exchanges"))
+    if rule == "orig":
+        return choose_ticker(entry["tickers"])
+    raise ValueError("unknown series rule: %r" % (rule,))
+
+
+def group_tickers(rows, with_exchange=False):
+    """company_tickers_exchange の data 行 [[cik, name, ticker, exchange], ...] から {cik: {"name", "tickers"}}。
+    with_exchange=True のときだけ "exchanges": {ticker: exchange} も持つ（既定の戻り値は不変）。"""
     out = {}
-    for cik, name, ticker, _ex in rows:
+    for cik, name, ticker, ex in rows:
         d = out.setdefault(int(cik), {"name": name, "tickers": []})
         if ticker not in d["tickers"]:
             d["tickers"].append(ticker)
+        if with_exchange:
+            d.setdefault("exchanges", {}).setdefault(ticker, ex)
     return out
 
 
@@ -357,9 +387,9 @@ def safe_name(ticker):
     return re.sub(r"[^A-Za-z0-9._-]", "_", ticker)
 
 
-def load_ticker_map(cache):
+def load_ticker_map(cache, with_exchange=False):
     d = load_json(os.path.join(cache, "tickers.json"))
-    return group_tickers(d["data"]) if d else {}
+    return group_tickers(d["data"], with_exchange) if d else {}
 
 
 def load_cohort_sets(prereg_cache):
