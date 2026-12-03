@@ -188,7 +188,7 @@ def choose_ticker(tickers):
 
 # 取引所上場とみなす SEC の exchange 値（比較は大文字化）。company_tickers_exchange.json の実値（取得日 2026-12-03:
 # Nasdaq・NYSE・OTC・None・CBOE・TXSE）から、成績を見る前に確定。OTC・空欄は含めない。
-# 複数クラス銘柄の系列選び exchange_first（Issue #16・docs/prereg-simulation.md）で使う。
+# 複数クラス銘柄の系列選び listed_equity（Issue #16・docs/prereg-simulation.md）で使う。
 LISTED_EXCHANGES = ("NYSE", "NASDAQ", "CBOE", "TXSE")
 
 
@@ -196,19 +196,25 @@ def is_listed(exchange):
     return isinstance(exchange, str) and exchange.strip().upper() in LISTED_EXCHANGES
 
 
-def choose_ticker_exchange_first(tickers, exchanges):
-    """取引所上場のティッカーがあれば、その中で辞書順の最初。無ければ従来（全体で辞書順の最初）。
-    exchanges: {ticker: SEC の exchange（None 可）}。"""
+def candidate_tickers(entry):
+    """listed_equity の候補: 取引所上場のティッカー（辞書順）。無ければ []。"""
+    return sorted(t for t in entry["tickers"] if is_listed((entry.get("exchanges") or {}).get(t)))
+
+
+def choose_listed_equity(tickers, exchanges, is_equity):
+    """取引所上場（LISTED_EXCHANGES）で、かつ is_equity(ticker) が真のものを辞書順で最初。該当が無ければ従来（全体で辞書順の最初）。
+    is_equity: ティッカー → bool（Yahoo の価格キャッシュの instrumentType == EQUITY）。キャッシュが無いものは False
+    （EQUITY と確認できない）。None なら全部 False。"""
     if not tickers:
         return None
-    listed = [t for t in tickers if is_listed((exchanges or {}).get(t))]
-    return sorted(listed)[0] if listed else choose_ticker(tickers)
+    ok = [t for t in sorted(tickers) if is_listed((exchanges or {}).get(t)) and is_equity and is_equity(t)]
+    return ok[0] if ok else choose_ticker(tickers)
 
 
-def choose_by_rule(entry, rule="orig"):
-    """ticker_map の 1 要素から、系列選びの規則 rule（orig / exchange_first）でティッカーを選ぶ。"""
-    if rule == "exchange_first":
-        return choose_ticker_exchange_first(entry["tickers"], entry.get("exchanges"))
+def choose_by_rule(entry, rule="orig", is_equity=None):
+    """ticker_map の 1 要素から、系列選びの規則 rule（orig / listed_equity）でティッカーを選ぶ。"""
+    if rule == "listed_equity":
+        return choose_listed_equity(entry["tickers"], entry.get("exchanges"), is_equity)
     if rule == "orig":
         return choose_ticker(entry["tickers"])
     raise ValueError("unknown series rule: %r" % (rule,))

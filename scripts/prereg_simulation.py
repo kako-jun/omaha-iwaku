@@ -24,8 +24,8 @@ ROOT = pas.ROOT
 DEFAULT_OUT = os.path.join(ROOT, "data", "prereg_simulation_cohorts.csv")
 DEFAULT_VERDICT = os.path.join(ROOT, "data", "prereg_simulation_verdict.csv")
 DEFAULT_INVENTORY = os.path.join(ROOT, ".cache", "multiclass_inventory.csv")
-SERIES_RULES = ("orig", "exchange_first")   # 複数クラス銘柄の系列選び（Issue #16）
-INVENTORY_FIELDS = ["cik", "name", "n_tickers", "ticker", "exchange", "is_listed", "chosen_orig", "chosen_exchange_first",
+SERIES_RULES = ("orig", "listed_equity")   # 複数クラス銘柄の系列選び（Issue #16）
+INVENTORY_FIELDS = ["cik", "name", "n_tickers", "ticker", "exchange", "is_listed", "chosen_orig", "chosen_listed_equity",
                     "instrument_type", "first_date", "n_days", "first_close", "last_close"]
 INDEX_TICKER = "^SP500TR"          # §6 (a)
 HORIZONS = (5, 10)                 # §5
@@ -501,10 +501,32 @@ def rule_suffix(rule):
     return "" if rule == "orig" else "_" + rule
 
 
+def cached_instrument_type(prices_dir, ticker):
+    """価格キャッシュの Yahoo meta.instrumentType。キャッシュが無い・読めないときは None。"""
+    d = pc.load_json(price_path(prices_dir, ticker))
+    try:
+        return ((d or {}).get("body") or {})["chart"]["result"][0]["meta"].get("instrumentType")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return None
+
+
+def equity_checker(prices_dir):
+    """ティッカー → 価格キャッシュの instrumentType が EQUITY か（キャッシュ無しは False）。結果は覚える。"""
+    memo = {}
+
+    def is_equity(ticker):
+        if ticker not in memo:
+            memo[ticker] = cached_instrument_type(prices_dir, ticker) == "EQUITY"
+        return memo[ticker]
+    return is_equity
+
+
 def load_stock_factory(ticker_map, cache, prices_dir, rule="orig"):
+    is_equity = equity_checker(prices_dir)
+
     def load_stock(cik):
         t = ticker_map[cik]
-        ticker = pc.choose_by_rule(t, rule)
+        ticker = pc.choose_by_rule(t, rule, is_equity)
         d = pc.load_json(price_path(prices_dir, ticker))
         body = None if d is None else d.get("body")
         series, _why = pc.parse_series(body) if d is not None else (None, "not_fetched")
@@ -526,9 +548,13 @@ def inventory_rows(sets, ticker_map, load_series):
     for s in sets.values():
         pop |= set(s["pop"])
     rows = []
+
+    def is_eq(tk):
+        s = load_series(tk)
+        return bool(s and s.get("dates") and s["meta"].get("instrumentType") == "EQUITY")
     for cik in sorted(c for c in pop if c in ticker_map and len(ticker_map[c]["tickers"]) > 1):
         t = ticker_map[cik]
-        o, e = pc.choose_by_rule(t, "orig"), pc.choose_by_rule(t, "exchange_first")
+        o, e = pc.choose_by_rule(t, "orig"), pc.choose_by_rule(t, "listed_equity", is_eq)
         for tk in sorted(t["tickers"]):
             ex = (t.get("exchanges") or {}).get(tk)
             s = load_series(tk)
@@ -536,7 +562,7 @@ def inventory_rows(sets, ticker_map, load_series):
             closes = [x for x in (s["close"] if ok else []) if x is not None]
             rows.append({"cik": cik, "name": t["name"], "n_tickers": len(t["tickers"]), "ticker": tk,
                          "exchange": "" if ex is None else ex, "is_listed": int(pc.is_listed(ex)),
-                         "chosen_orig": int(tk == o), "chosen_exchange_first": int(tk == e),
+                         "chosen_orig": int(tk == o), "chosen_listed_equity": int(tk == e),
                          "instrument_type": (s["meta"].get("instrumentType") or "") if ok else "",
                          "first_date": s["dates"][0].isoformat() if ok else "",
                          "n_days": len(s["dates"]) if ok else "",
@@ -584,6 +610,19 @@ def run_inventory(a):
     return 0
 
 
+def fetch_ticker_set(ticker_map, ciks, rule):
+    """価格を取るティッカー。orig は現行の選び。listed_equity は、現行の選び（fallback 用。取得済みならスキップ）に加え、
+    複数ティッカーの CIK の取引所上場ティッカー全部（候補。EQUITY かどうかは取った価格で決まる）。"""
+    out = {pc.choose_by_rule(ticker_map[c], "orig") for c in ciks}
+    if rule == "listed_equity":
+        for c in ciks:
+            if len(ticker_map[c]["tickers"]) > 1:
+                out |= set(pc.candidate_tickers(ticker_map[c]))
+    elif rule != "orig":
+        raise ValueError("unknown series rule: %r" % (rule,))
+    return out
+
+
 def run_fetch_universe(a):
     ticker_path = os.path.join(a.cache, "tickers.json")
     if not os.path.exists(ticker_path):
@@ -593,7 +632,7 @@ def run_fetch_universe(a):
     ticker_map = pc.load_ticker_map(a.cache, with_exchange=True)
     sets = pc.load_cohort_sets(a.prereg_cache)
     ciks = universe_ciks(sets, ticker_map)
-    tickers = sorted({pc.choose_by_rule(ticker_map[c], rule) for c in ciks} | {INDEX_TICKER})
+    tickers = sorted(fetch_ticker_set(ticker_map, ciks, rule) | {INDEX_TICKER})
     todo = {"submissions": sum(1 for c in ciks if not os.path.exists(os.path.join(a.cache, "submissions", "CIK%010d.json" % c))),
             "eps": sum(1 for c in ciks if not os.path.exists(os.path.join(a.cache, "eps", "CIK%010d.json" % c))),
             "prices": sum(1 for t in tickers if not os.path.exists(price_path(a.prices, t)))}
@@ -660,10 +699,10 @@ def run_compute(a):
         if os.path.realpath(out).lower() in main_paths or os.path.realpath(verdict_out).lower() in main_paths:
             raise SystemExit("--series-rule %s の出力は主結果（prereg_simulation_cohorts.csv / _verdict.csv）に書かない" % rule)
     else:
-        # 主結果の系列規則（orig）の出力を、改訂版の名前（*_exchange_first.csv）に書かない（取り違え防止。拒否する）
+        # 主結果の系列規則（orig）の出力を、改訂版の名前（*_listed_equity.csv）に書かない（取り違え防止。拒否する）
         for pth in (out, verdict_out):
-            if os.path.basename(pth).lower().endswith("_exchange_first.csv"):
-                raise SystemExit("--series-rule orig の出力を *_exchange_first.csv に書かない: %s" % pth)
+            if os.path.basename(pth).lower().endswith("_listed_equity.csv"):
+                raise SystemExit("--series-rule orig の出力を *_listed_equity.csv に書かない: %s" % pth)
     missing = fetch_missing_total(meta, rule)
     if missing != 0 and not a.allow_missing:
         raise SystemExit("取得失敗が残っている（sim_fetch_missing%s=%s）。fetch-universe を再実行するか、--allow-missing で続行（出力に件数が残る）"
@@ -688,10 +727,10 @@ def main(argv=None):
     ap.add_argument("--cache", default=pc.DEFAULT_CACHE)
     ap.add_argument("--prereg-cache", default=pc.DEFAULT_PREREG_CACHE)
     ap.add_argument("--prices", default=pc.DEFAULT_PRICES)
-    ap.add_argument("--out", default=None, help="既定: data/prereg_simulation_cohorts.csv（--series-rule exchange_first は _exchange_first 付き）")
+    ap.add_argument("--out", default=None, help="既定: data/prereg_simulation_cohorts.csv（--series-rule listed_equity は _listed_equity 付き）")
     ap.add_argument("--verdict-out", default=None, help="既定: data/prereg_simulation_verdict.csv（同上）")
     ap.add_argument("--series-rule", choices=SERIES_RULES, default="orig",
-                    help="複数クラス銘柄の系列選び。orig=辞書順（主結果）/ exchange_first=取引所上場を優先（探索的・改訂版。Issue #16）")
+                    help="複数クラス銘柄の系列選び。orig=辞書順（主結果）/ listed_equity=取引所上場かつ EQUITY を優先（探索的・改訂版。Issue #16）")
     ap.add_argument("--inventory-out", default=DEFAULT_INVENTORY, help="inventory-multiclass の CSV（既定は .cache/ 配下）")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--allow-missing", action="store_true", help="取得失敗が残っていても compute を続行（件数は出力に残る）")

@@ -132,14 +132,17 @@ def test_analyze_series_rule_selects_ticker():
     dates = [d0 + timedelta(days=i) for i in range(0, 4000) if (d0 + timedelta(days=i)).weekday() < 5]
     series = {"dates": dates, "close": [100.0] * len(dates), "adj": [100.0] * len(dates)}
     o = dg.analyze(results, sets, tm, ctxs, [Y], lambda c: series, n_draws=10)
-    e = dg.analyze(results, sets, tm, ctxs, [Y], lambda c: series, n_draws=10, rule="exchange_first")
+    e = dg.analyze(results, sets, tm, ctxs, [Y], lambda c: series, n_draws=10, rule="listed_equity",
+                    is_equity=lambda t: True)
     assert o["extremes"][0]["ticker"] == "A4" and e["extremes"][0]["ticker"] == "Z4"
+    e2 = dg.analyze(results, sets, tm, ctxs, [Y], lambda c: series, n_draws=10, rule="listed_equity", is_equity=lambda t: False)
+    assert e2["extremes"][0]["ticker"] == "A4"          # EQUITY と確認できない → orig に落ちる
 
 
 def test_main_accepts_series_rule(tmp_path):
     import os
     with pytest.raises(SystemExit):        # 引数は受け付け、キャッシュが無いので meta で止まる（argparse の拒否ではない）
-        dg.main(["--series-rule", "exchange_first", "--cache", str(tmp_path), "--prices", str(tmp_path)])
+        dg.main(["--series-rule", "listed_equity", "--cache", str(tmp_path), "--prices", str(tmp_path)])
     with pytest.raises(SystemExit) as ei:
         dg.main(["--series-rule", "bogus"])
     assert ei.value.code == 2

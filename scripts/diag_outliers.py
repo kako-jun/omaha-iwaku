@@ -117,7 +117,7 @@ def draw_membership(results, sets, years, cik, n_draws=ps.N_DRAWS):
 
 
 def analyze(results, sets, tm, ctxs, years, load_series, excl=frozenset(), threshold=THRESHOLD, n_draws=ps.N_DRAWS,
-            rule="orig"):
+            rule="orig", is_equity=None):
     """全項目をまとめて返す（副作用なし）。load_series(cik) → 系列 dict | None。"""
     ext = find_extremes(results, sets, ctxs, years, threshold)
     listing = []
@@ -127,7 +127,7 @@ def analyze(results, sets, tm, ctxs, years, load_series, excl=frozenset(), thres
         buy, sell = buy_sell(s, ctxs[y], h) if s else (None, None)
         ch, ch_d = max_daily_change(s) if s else (0.0, None)
         rmax, rmin = close_adj_ratio(s) if s else (None, None)
-        listing.append({"cik": c, "ticker": pc.choose_by_rule(tm[c], rule), "name": tm[c]["name"],
+        listing.append({"cik": c, "ticker": pc.choose_by_rule(tm[c], rule, is_equity), "name": tm[c]["name"],
                         "year": y, "window": h, "ret": r, "n_windows": len(ext[c]), "buy": buy, "sell": sell,
                         "max_daily_change": ch, "max_daily_change_date": ch_d,
                         "close_adj_ratio_max": rmax, "close_adj_ratio_min": rmin})
@@ -222,7 +222,8 @@ def main(argv=None):
     if a.csv and os.path.abspath(a.csv).startswith(os.path.join(ps.ROOT, "data") + os.sep):
         raise SystemExit("--csv は data/ に書かない（本番の CSV を守る）")
     results, sets, tm, ctxs, years, load_series = load_inputs(a)
-    res = analyze(results, sets, tm, ctxs, years, load_series, frozenset(a.exclude), a.threshold, rule=a.series_rule)
+    res = analyze(results, sets, tm, ctxs, years, load_series, frozenset(a.exclude), a.threshold, rule=a.series_rule,
+                  is_equity=ps.equity_checker(a.prices))
     print("\n".join(report_lines(res)))
     if a.csv:
         write_csv_long(a.csv, res)
