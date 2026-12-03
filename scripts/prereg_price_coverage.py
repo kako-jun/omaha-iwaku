@@ -186,9 +186,10 @@ def choose_ticker(tickers):
     return sorted(tickers)[0] if tickers else None
 
 
-# 取引所上場とみなす SEC の exchange 値（大文字小文字は区別しない）。OTC・空欄・その他は含めない。
+# 取引所上場とみなす SEC の exchange 値（比較は大文字化）。company_tickers_exchange.json の実値（取得日 2026-12-03:
+# Nasdaq・NYSE・OTC・None・CBOE・TXSE）から、成績を見る前に確定。OTC・空欄は含めない。
 # 複数クラス銘柄の系列選び exchange_first（Issue #16・docs/prereg-simulation.md）で使う。
-LISTED_EXCHANGES = ("NYSE", "NASDAQ", "CBOE", "NYSE AMERICAN", "NYSE ARCA", "BATS", "IEX")
+LISTED_EXCHANGES = ("NYSE", "NASDAQ", "CBOE", "TXSE")
 
 
 def is_listed(exchange):

@@ -17,9 +17,13 @@ def test_group_tickers_default_unchanged_and_exchange_optional():
 
 
 @pytest.mark.parametrize("ex,expected", [("NYSE", True), ("Nasdaq", True), ("CBOE", True), ("nasdaq", True),
-                                         ("OTC", False), ("", False), (None, False), ("Pink", False)])
+                                         ("TXSE", True), ("txse", True), ("NYSE American", False), ("BATS", False), ("OTC", False), ("", False), (None, False), ("Pink", False)])
 def test_is_listed(ex, expected):
     assert pc.is_listed(ex) is expected
+
+
+def test_listed_exchanges_fixed_to_observed_values():
+    assert pc.LISTED_EXCHANGES == ("NYSE", "NASDAQ", "CBOE", "TXSE")
 
 
 def test_exchange_first_choice():
