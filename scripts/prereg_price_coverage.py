@@ -74,6 +74,7 @@ OUT_FIELDS = [
     "h5_reached", "n_ended_early_5y", "ended_early_rate_5y",
     "h10_reached", "n_ended_early_10y", "ended_early_rate_10y",
 ]
+DETAIL_FIELDS = ["cohort_year", "cik", "ticker", "n_tickers", "yahoo", "reason", "name_rate", "eps"]
 REUSE_FIELDS = ["label", "formation_date", "is_reuse_case", "ticker", "instrument_type", "series_start",
                 "cond1_equity", "cond2_start_le_formation", "cond3_name_match_rate", "cond3_name_ok",
                 "detected", "expected_detected", "as_expected"]
@@ -144,7 +145,8 @@ def check_series(series, sec_names, F):
     yname = meta.get("longName") or meta.get("shortName") or ""
     rate = name_match_rate(sec_names, yname)
     i = last_bar_index(dates, F)
-    bar_ok = i >= 0 and (F - dates[i]).days <= FORM_BAR_MAX_GAP_DAYS and series["close"][i] is not None
+    bar_ok = (i >= 0 and (F - dates[i]).days <= FORM_BAR_MAX_GAP_DAYS
+              and i < len(series["close"]) and series["close"][i] is not None)   # close が短ければ「終値なし」
     return {
         "equity": meta.get("instrumentType") == "EQUITY",
         "start_ok": dates[0] <= F,
@@ -216,7 +218,7 @@ def pick_eps(facts, end, F):
             fe = date.fromisoformat(f["end"])
             fs = date.fromisoformat(f["start"])
             filed = date.fromisoformat(f["filed"])
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError):   # 欠損・不正・None・数値の日付は飛ばす
             continue
         if filed > F or abs((fe - end).days) > EPS_END_TOL_DAYS or not (330 <= (fe - fs).days <= 400):
             continue
@@ -489,7 +491,7 @@ def run_compute(a):
             w.writerow({k: fmt(r.get(k, "")) for k in REUSE_FIELDS})
     dp = os.path.join(a.cache, "detail.csv")   # CIK ごとの内訳（.cache のみ。コミットしない）
     with open(dp, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(detail[0]), lineterminator="\n")
+        w = csv.DictWriter(f, fieldnames=DETAIL_FIELDS, lineterminator="\n")
         w.writeheader()
         w.writerows(detail)
     print("wrote", a.out, a.reuse_out)
