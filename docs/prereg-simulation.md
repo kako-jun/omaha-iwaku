@@ -69,7 +69,7 @@ uv run --with numpy --with pytest python3 -m pytest                             
 11. **PER 中央値の分母**に `no_buy_price` で落ちた銘柄は入らない。
 12. 母集団の価格を取る対象は「ティッカー対応のある母集団 CIK」全部（A 段通過に限らない。PER 中央値・(b)・(c) に要る）。
 13. 実行環境: numpy は `uv run --with numpy`（リポに依存管理ファイルは無い）。
-14. **取得失敗での停止**: `compute` は `.cache/pricecov/meta.json` の `sim_fetch_missing` の合計が 0 でない（または未記録）なら停止する。明示フラグ `--allow-missing` のときだけ続行し、件数を `n_fetch_missing` 列と `<out>.meta.json` に書く。`<out>.meta.json`（出力 CSV の隣。numpy のバージョン・乱数の種・データの終端・取得失敗の件数）にも書く。`sim_fetch_missing` 自体は取得側の `.cache/pricecov/meta.json` にある。未取得の価格ファイルは `n_a_not_fetched`（Yahoo に系列なし `n_a_series_fail` とは別）、SEC の submissions / EPS が無い（未取得・404）銘柄は `n_tickered_no_submissions` / `n_tickered_no_eps`（分母は「ティッカー対応のある母集団銘柄」全部。A 段通過に限らない）に数える。
+14. **取得失敗での停止**: `compute` は `.cache/pricecov/meta.json` の `sim_fetch_missing` の合計が 0 でない（または未記録）なら停止する。明示フラグ `--allow-missing` のときだけ続行し、件数を `n_fetch_missing` 列と `<out>.meta.json`（出力 CSV の隣。numpy のバージョン・乱数の種・データの終端・取得失敗の件数）に書く。`sim_fetch_missing` 自体は取得側の `.cache/pricecov/meta.json` にある。未取得の価格ファイルは `n_a_not_fetched`（Yahoo に系列なし `n_a_series_fail` とは別）、SEC の submissions / EPS が無い（未取得・404）銘柄は `n_tickered_no_submissions` / `n_tickered_no_eps`（分母は「ティッカー対応のある母集団銘柄」全部。A 段通過に限らない）に数える。
 15. **売値が 0 以下**: 最終の調整後終値が 0 以下なら売値 0（成績 −100%）。None は前の足を探す。買値は正の値が要る（0 以下・None の足は飛ばして以降で最初の正の値）。**既知の限界**: 評価日の足の adjclose=0 が Yahoo の欠損不具合でも −100% になる。
 16. **EPS の分割補正の範囲**: 参照決算期末（含まない）から、終値を当時の水準に戻した足の日（含む）まで。遡及修正済みの EPS を使うと二重に補正しうるが、metrics-definition §2 と同じ流儀のため変えない（既知の偏り。下の限界）。
 17. **クラス別 EPS（次元つき）**: companyconcept は次元なしの値だけを返すので、クラス別 EPS しかない銘柄は EPS が取れず B 段不合格になる。
