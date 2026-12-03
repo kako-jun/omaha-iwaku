@@ -219,7 +219,7 @@ def main(argv=None):
     ap.add_argument("--threshold", type=float, default=THRESHOLD, help="(a) の成績の下限。+1000%% = 10")
     ap.add_argument("--csv", default=None, help="縦持ちの CSV（任意。本番の data/ の CSV には書かない）")
     a = ap.parse_args(argv)
-    if a.csv and os.path.abspath(a.csv).startswith(os.path.join(ps.ROOT, "data") + os.sep):
+    if a.csv and (os.path.realpath(a.csv).lower() + os.sep).startswith(os.path.realpath(os.path.join(ps.ROOT, "data")).lower() + os.sep):
         raise SystemExit("--csv は data/ に書かない（本番の CSV を守る）")
     results, sets, tm, ctxs, years, load_series = load_inputs(a)
     res = analyze(results, sets, tm, ctxs, years, load_series, frozenset(a.exclude), a.threshold, rule=a.series_rule,

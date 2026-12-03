@@ -541,20 +541,19 @@ def load_stock_factory(ticker_map, cache, prices_dir, rule="orig"):
     return load_stock
 
 
-def inventory_rows(sets, ticker_map, load_series):
+def inventory_rows(sets, ticker_map, load_series, is_equity):
     """母集団（11 コホートの和集合）で 1 CIK に複数ティッカーがある CIK の、ティッカーごとの一覧（計算なし・成績は使わない）。
-    load_series(ticker) → 系列 dict|None。無ければ系列の列は空欄。"""
+    load_series(ticker) → 系列 dict|None。無ければ系列の列は空欄。
+    is_equity(ticker): compute と同じ equity_checker（価格キャッシュの chart.result[0].meta.instrumentType だけを見る）。
+    chosen_listed_equity は compute の選び（pc.choose_by_rule）と同じ関数・同じ判定で作る。"""
     pop = set()
     for s in sets.values():
         pop |= set(s["pop"])
     rows = []
 
-    def is_eq(tk):
-        s = load_series(tk)
-        return bool(s and s.get("dates") and s["meta"].get("instrumentType") == "EQUITY")
     for cik in sorted(c for c in pop if c in ticker_map and len(ticker_map[c]["tickers"]) > 1):
         t = ticker_map[cik]
-        o, e = pc.choose_by_rule(t, "orig"), pc.choose_by_rule(t, "listed_equity", is_eq)
+        o, e = pc.choose_by_rule(t, "orig"), pc.choose_by_rule(t, "listed_equity", is_equity)
         for tk in sorted(t["tickers"]):
             ex = (t.get("exchanges") or {}).get(tk)
             s = load_series(tk)
@@ -592,7 +591,7 @@ def run_inventory(a):
             return None
         s, _why = pc.parse_series(d.get("body"))
         return s
-    rows = inventory_rows(sets, ticker_map, load_series)
+    rows = inventory_rows(sets, ticker_map, load_series, equity_checker(a.prices))
     os.makedirs(os.path.dirname(os.path.abspath(a.inventory_out)), exist_ok=True)
     write_csv(a.inventory_out, INVENTORY_FIELDS, rows)
     # 先頭: exchange 値の一覧と is_listed の可否（未知の exchange 値の確認用。LISTED_EXCHANGES の更新判断に使う）

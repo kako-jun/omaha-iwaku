@@ -81,7 +81,8 @@ def test_inventory_rows_missing_tolerant():
     sets = {2010: {"pop": {1: date(2009, 12, 31), 2: date(2009, 12, 31)}, "a_pass": set()},
             2011: {"pop": {3: date(2010, 12, 31)}, "a_pass": set()}}
     have = {"ABB": _series(date(2010, 1, 4), 3, 10.0, 12.0), "CCC": _series(date(2010, 1, 4), 3, 1.0, 2.0, "ETF"), "CCD": {"meta": {}, "dates": [], "close": [], "adj": []}}
-    rows = sim.inventory_rows(sets, tm, have.get)
+    eq = lambda tk: ((have.get(tk) or {}).get("meta") or {}).get("instrumentType") == "EQUITY"
+    rows = sim.inventory_rows(sets, tm, have.get, eq)
     assert [(r["cik"], r["ticker"]) for r in rows] == [(1, "AAA"), (1, "ABB"), (3, "CCC"), (3, "CCD")]   # 単一ティッカーの CIK 2 は出ない
     aaa, abb, ccc, ccd = rows
     assert aaa["n_days"] == "" and aaa["instrument_type"] == "" and aaa["first_close"] == ""              # キャッシュ無し → 空欄
@@ -240,11 +241,57 @@ def test_exchange_summary_and_inventory_header(tmp_path, monkeypatch, capsys):
     assert next(l for l in out if not l.startswith("#")).startswith("cik,name")        # CSV は # 行のあと
 
 
+def _upd(args):
+    cache, i = args
+    sim.update_meta(cache, lambda m: m.__setitem__("k%d" % i, i))
+
+
 def test_update_meta_keeps_concurrent_updates(tmp_path):
-    from multiprocessing.pool import ThreadPool
+    import multiprocessing as mp
     (tmp_path / "meta.json").write_text(json.dumps({"keep": 1}))
-    ThreadPool(8).map(lambda i: sim.update_meta(str(tmp_path), lambda m: m.__setitem__("k%d" % i, i)), range(8))
+    with mp.get_context("fork").Pool(8) as pool:
+        pool.map(_upd, [(str(tmp_path), i) for i in range(32)])
     m = json.loads((tmp_path / "meta.json").read_text())
-    assert m == dict({"keep": 1}, **{"k%d" % i: i for i in range(8)})
+    assert m == dict({"keep": 1}, **{"k%d" % i: i for i in range(32)})
     sim.update_meta(str(tmp_path), lambda m: m.setdefault("keep", 99))
     assert json.loads((tmp_path / "meta.json").read_text())["keep"] == 1
+
+
+def test_update_meta_waits_for_lock(tmp_path):
+    """ロック保持中は別スレッドの更新が待たされる（ロックを外すとここで落ちる）。"""
+    import threading
+    import time
+    done = threading.Event()
+    th = threading.Thread(target=lambda: (sim.update_meta(str(tmp_path), lambda m: m.__setitem__("x", 1)), done.set()))
+    with sim.meta_lock(str(tmp_path)):
+        th.start()
+        assert not done.wait(0.4)
+    assert done.wait(5)
+    th.join()
+    assert json.loads((tmp_path / "meta.json").read_text()) == {"x": 1}
+
+
+def test_inventory_choice_matches_compute_when_series_empty_but_meta_equity(tmp_path):
+    """系列が取れない（timestamp が空）が meta は EQUITY の候補は、compute でも inventory でも EQUITY 候補として同じに選ばれる。"""
+    import gzip
+    prices = tmp_path / "prices"
+    prices.mkdir()
+    tm = pc.group_tickers([[1, "A", "AAA", "OTC"], [1, "A", "BBB", "NYSE"], [1, "A", "CCC", "NYSE"]], with_exchange=True)
+    for tk, body in (("AAA", None), ("BBB", {"chart": {"result": [{"meta": {"instrumentType": "EQUITY"}, "timestamp": [],
+                                                                    "indicators": {"quote": [{"close": []}], "adjclose": [{"adjclose": []}]}}]}}),
+                     ("CCC", None)):
+        _write_price(prices, tk, "EQUITY", "n") if body is None else None
+        if body is not None:
+            with gzip.open(prices / (tk + ".json.gz"), "wt") as f:
+                json.dump({"_http": 200, "body": body}, f)
+    chk = sim.equity_checker(str(prices))
+    chosen_compute = pc.choose_by_rule(tm[1], "listed_equity", chk)
+    sets = {2010: {"pop": {1: date(2009, 12, 31)}, "a_pass": set()}}
+
+    def load_series(tk):
+        d = pc.load_json(sim.price_path(str(prices), tk))
+        return pc.parse_series(d["body"])[0]
+    assert load_series("BBB") is None                          # 系列としては取れない
+    rows = sim.inventory_rows(sets, tm, load_series, chk)
+    assert chosen_compute == "BBB"                              # 飛ばさない（meta が EQUITY なら候補）
+    assert [r["ticker"] for r in rows if r["chosen_listed_equity"]] == [chosen_compute]

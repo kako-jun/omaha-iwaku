@@ -120,8 +120,13 @@ def test_analyze_end_to_end_and_default_empty_exclude():
 
 def test_csv_refuses_data_dir(tmp_path):
     import os
-    with pytest.raises(SystemExit):
-        dg.main(["--csv", os.path.join(dg.ps.ROOT, "data", "x.csv"), "--cache", str(tmp_path), "--prices", str(tmp_path)])
+    d = os.path.join(dg.ps.ROOT, "data")
+    link = tmp_path / "lnk"
+    os.symlink(d, link)
+    for path in (os.path.join(d, "x.csv"), str(link / "x.csv"), os.path.join(d.upper(), "x.csv") if os.path.exists(d.upper()) else os.path.join(d, "..", "DATA", "x.csv")):
+        with pytest.raises(SystemExit) as ei:
+            dg.main(["--csv", path, "--cache", str(tmp_path), "--prices", str(tmp_path)])
+        assert "data/" in str(ei.value)               # meta 欠落の停止ではなく、ガードで止まる
 
 
 def test_analyze_series_rule_selects_ticker():
