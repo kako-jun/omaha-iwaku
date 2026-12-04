@@ -381,6 +381,10 @@ def return_chart_points(f):
             exit_date = datetime.date.fromisoformat(str(f.get(f"exit_date_{n}y", "")).strip())
         except ValueError:
             continue
+        if exit_date <= entry_date:
+            # エントリー（買付窓末尾）より後でない終了日は観測点として成立しない。
+            # 並び替えで初点に来て期間・キャプションを壊すのを防ぐため落とす。
+            continue
         points.append((exit_date, 100.0 * (1.0 + ret), n))
     points.sort(key=lambda p: p[0])
     return points
@@ -414,9 +418,20 @@ def return_chart_figure(f):
     dots = "".join(
         f'<circle class="chart-dot" cx="{x}" cy="{y}" r="3"/>' for x, y in coords
     )
-    horizons = "・".join(f"+{n}年" for _d, _v, n in points[1:])
+    # 全点同値（最大＝最小）のときは同じ値・同じ高さのラベルが重なるので1つだけ出す
+    value_labels = [
+        f'<text class="chart-value" x="{left - 5:.1f}" y="{y_hi}" text-anchor="end">{max(values):,.0f}</text>'
+    ]
+    if min(values) != max(values):
+        value_labels.append(
+            f'<text class="chart-value" x="{left - 5:.1f}" y="{y_lo}" text-anchor="end">{min(values):,.0f}</text>'
+        )
+    # 期間とホライズン列挙は位置（points[0] / points[1:]）でなく、
+    # ホライズン None のエントリー点を特定してそこから導く。
+    entry = next(p for p in points if p[2] is None)
+    horizons = "・".join(f"+{n}年" for _d, _v, n in points if n is not None)
     caption = (
-        f"{points[0][0].year}年から{points[-1][0].year}年。"
+        f"{entry[0].year}年から{points[-1][0].year}年。"
         "買付窓の平均価格を100とした累積リターンの指数である。"
         "配当再投資を前提とする調整後終値ベースで、観測は買付窓の末尾と、"
         f"到達した{horizons}の時点のみであり、その間は直線で結んだ参考図である。"
@@ -428,8 +443,7 @@ def return_chart_figure(f):
     <svg viewBox="0 0 520 250" role="img" aria-label="Cumulative return index chart" style="max-width:100%;height:auto">
       <line class="chart-axis" x1="{left:.1f}" y1="{top:.1f}" x2="{left:.1f}" y2="{base_y}"/>
       <line class="chart-axis" x1="{left:.1f}" y1="{base_y}" x2="{width - right:.1f}" y2="{base_y}"/>
-      <text class="chart-value" x="{left - 5:.1f}" y="{y_hi}" text-anchor="end">{max(values):,.0f}</text>
-      <text class="chart-value" x="{left - 5:.1f}" y="{y_lo}" text-anchor="end">{min(values):,.0f}</text>
+      {"".join(value_labels)}
       <polyline class="chart-line" points="{" ".join(f"{x},{y}" for x, y in coords)}"/>
       {dots}
       <text class="chart-year" x="{coords[0][0]}" y="{height - 6:.1f}" text-anchor="start">{points[0][0].year}</text>
