@@ -1,0 +1,358 @@
+"""scripts/build_site.py（Issue #12 新聞紙面モックアップ）のテスト。観点表。
+
+ビルド（正常系）
+  正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
+        assets/paper.webp / assets/cartoon.webp が揃い、第一面の主要セクション
+        （題字・判定ボックス・基準の台帳・原文引用・過去の買付表・奥付）が全部ある
+  境界: 2回ビルドすると生成物（HTML/CSS/画像）がバイト単位で一致する（同一日内での決定性）
+  異常: ビルドスクリプトはネットワーク系モジュール（urllib / requests / socket）を
+        import しない（オフラインで動く前提の静的確認）
+内容の忠実さ（data/*.csv が正本）
+  正常: 基準の台帳表の行数 = data/criteria.csv の行数で、全基準の ID・和名・英名が出る
+  正常: 引用は基準ごとに年順の先頭2件が選ばれ、原文（unescape 後）が一字一句そのまま載り、
+        年と source_url（Berkshire Hathaway Letter の出典リンク）も一致する
+  正常: 過去の買付表の行数 = data/holdings.csv の行数で、全ティッカーが出る
+判定の正直さ
+  正常: 判定ボックスに 5年「通らない」・10年「通る」・全体「混在」が揃って載り、
+        「有意性は主張しない（p値は出していない）」の文言と未判定率の注記がある
+  異常: 都合のよい側（「通る」）だけが単独で載る形になっていない（「通らない」が同じ節内にある）
+規律（生成 HTML/CSS の機械チェック）
+  異常: 絵文字（絵文字レンジの文字）が HTML/CSS に無い
+  異常: 禁止コピー（買うべき / 狙い目 / おすすめ / お勧め / 買い時 / 今が買い / buy now 等）が無い
+  異常: 色はテーマの2色（--paper #FFF1E5 / --ink #111111）だけ。15進数色・rgb()/hsl() は
+        テーマ定義ブロックの外に出ず、色名（red / white 等）も使わない。HTML 側にも色指定は無い
+  異常: 表は属性なしの素の <table> だけ。外部リソース読み込み（http(s) の link/img/script、
+        CSS の @import / 外部 url()）は無い。引用の出典などの <a> 内容リンクは読み込みと区別する
+  異常: <script> は無い（docs/site.md の「JavaScript は無い」に一致）
+重量予算
+  境界: 紙テクスチャ paper.webp は 15KB（15*1024）以下
+  境界: 風刺画 cartoon.webp は予算 250KB（250*1024）以下に収まる（実装実測 227,088 bytes）
+  境界: dist 総量は 300KB（300*1024）以下として記録・検証する。コピーされた画像は
+        site/assets/ の原物とバイト一致する
+レーダーチャート
+  正常: 詳細ページに inline SVG の六角形（radar-shape の頂点6つ・グリッド4環）があり、
+        6軸ラベル（測れる4軸 ROE / 負債/資本 / 利益の安定性 / PER と、仮の2軸
+        PBR（仮） / 観測年数（仮））が全部出る。「仮の2軸」の説明文もある
+常時表示の案内
+  正常: 全ページに class="guidance-bar" の帯と免責文言そのものがあり、
+        CSS で .guidance-bar が position: fixed（画面下部に常時表示）になっている
+"""
+import csv
+import html as html_mod
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "build_site.py"
+
+GUIDANCE = (
+    "本紙は情報提供・教育目的の研究モックアップであり、投資助言ではありません。"
+    "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
+)
+
+PAPER_BUDGET = 15 * 1024  # docs/design-references.md のタイル上限の目安 15KB
+CARTOON_BUDGET = 250 * 1024  # 予算を明示して検証する（実装実測 227,088 bytes）
+TOTAL_BUDGET = 300 * 1024  # dist 総量の予算（実測はテスト内で算出して検証）
+
+
+def read_csv(name):
+    with open(ROOT / "data" / name, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def build(out_dir):
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--out", str(out_dir)],
+        cwd=ROOT, capture_output=True, text=True, timeout=120,
+    )
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    out = tmp_path_factory.mktemp("dist")
+    r = build(out)
+    assert r.returncode == 0, r.stderr
+    return out
+
+
+@pytest.fixture(scope="module")
+def index_html(built):
+    return (built / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def detail_html(built):
+    return (built / "stocks" / "ibm.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def css(built):
+    return (built / "style.css").read_text(encoding="utf-8")
+
+
+def table_segment(page, caption_head):
+    """caption に caption_head を含む <table>…</table> の断片を返す。"""
+    m = re.search(
+        r"<table><caption>[^<]*" + re.escape(caption_head) + r".*?</table>",
+        page, flags=re.S,
+    )
+    assert m, caption_head
+    return m.group(0)
+
+
+def tbody_row_count(segment):
+    body = re.search(r"<tbody>(.*)</tbody>", segment, flags=re.S).group(1)
+    return body.count("<tr>")
+
+
+# ---------- ビルド ----------
+def test_build_outputs_exist(built):
+    for rel in ("index.html", "stocks/ibm.html", "style.css",
+                "assets/paper.webp", "assets/cartoon.webp"):
+        p = built / rel
+        assert p.is_file() and p.stat().st_size > 0, rel
+
+
+def test_build_index_key_sections(index_html):
+    for marker in ("オマハ曰く", 'class="verdict"', "基準の台帳", "手紙の原文から",
+                   "過去の買付と取得時の指標", 'class="colophon"', "シミュレーション判定"):
+        assert marker in index_html, marker
+
+
+def test_build_detail_key_sections(detail_html):
+    for marker in ("IBM", "六角レーダー", "取得時の指標", "純利益の履歴", "関係する基準の原文"):
+        assert marker in detail_html, marker
+
+
+def test_build_is_deterministic(built, tmp_path):
+    out2 = tmp_path / "dist2"
+    r = build(out2)
+    assert r.returncode == 0, r.stderr
+    for rel in ("index.html", "stocks/ibm.html", "style.css",
+                "assets/paper.webp", "assets/cartoon.webp"):
+        assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
+
+
+def test_build_script_uses_no_network():
+    src = SCRIPT.read_text(encoding="utf-8")
+    for mod in ("urllib", "requests", "socket", "http.client"):
+        assert f"import {mod}" not in src and f"from {mod}" not in src, mod
+
+
+# ---------- 内容の忠実さ ----------
+def test_criteria_table_matches_csv(index_html):
+    criteria = read_csv("criteria.csv")
+    seg = table_segment(index_html, "Table 1")
+    assert tbody_row_count(seg) == len(criteria)
+    plain = html_mod.unescape(seg)  # 英名の ' などは HTML エスケープされて出るため戻して比べる
+    for c in criteria:
+        assert f"<td>{c['id']}</td>" in seg, c["id"]
+        assert c["name_ja"] in plain and c["name_en"] in plain, c["id"]
+
+
+def picked_quotes():
+    """生成側の規則（基準ごとに年順の先頭2件）で選ばれる引用を CSV から再現する。"""
+    quotes = read_csv("quotes.csv")
+    by = {}
+    for q in quotes:
+        by.setdefault(q["criterion_id"], []).append(q)
+    picked = []
+    for cid in sorted(by, key=lambda c: [r["id"] for r in read_csv("criteria.csv")].index(c)):
+        picked.extend(sorted(by[cid], key=lambda q: int(q["year"]))[:2])
+    return picked
+
+
+def test_quotes_shown_match_csv_originals(index_html):
+    plain = html_mod.unescape(index_html)
+    for q in picked_quotes():
+        assert q["quote"] in plain, (q["criterion_id"], q["year"])
+        assert f"Berkshire Hathaway Letter {q['year']}" in plain
+        assert f'href="{q["source_url"]}"' in index_html, q["source_url"]
+
+
+def test_quote_spotcheck_exact_strings(index_html):
+    quotes = read_csv("quotes.csv")
+    plain = html_mod.unescape(index_html)
+    # 先頭行（C01 / 1978）を含む数件を、年・出典つきで厳密にスポットチェックする
+    for q in picked_quotes()[:4]:
+        assert q["quote"] in plain
+        footer = f"Berkshire Hathaway Letter {q['year']} — "
+        assert footer in plain, q["year"]
+    first = quotes[0]
+    assert first["criterion_id"] == "C01" and first["year"] == "1978"
+    assert first["quote"] in plain
+
+
+def test_holdings_table_row_count_matches_csv(index_html):
+    holdings = read_csv("holdings.csv")
+    seg = table_segment(index_html, "Table 2")
+    assert tbody_row_count(seg) == len(holdings)
+    for h in holdings:
+        assert h["ticker"] in seg, h["ticker"]
+
+
+# ---------- 判定の正直さ ----------
+@pytest.fixture(scope="module")
+def verdict_section(index_html):
+    m = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S)
+    assert m
+    return m.group(0)
+
+
+def test_verdict_shows_all_three_labels(verdict_section):
+    assert "5年" in verdict_section and "「通らない」" in verdict_section
+    assert "10年" in verdict_section and "「通る」" in verdict_section
+    assert "全体" in verdict_section and "「混在」" in verdict_section
+
+
+def test_verdict_rows_match_csv(verdict_section):
+    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv")
+            if r["scope"] == "included"}
+    assert rows["window5"]["state"] == "通らない"
+    assert rows["window10"]["state"] == "通る"
+    assert rows["overall"]["label"] == "混在"
+    # 生成側も CSV の state/label をそのまま使っていること
+    assert f'<td class="verdict-word">{rows["window5"]["state"]}</td>' in verdict_section
+    assert f'<td class="verdict-word">{rows["window10"]["state"]}</td>' in verdict_section
+
+
+def test_verdict_no_significance_claim(verdict_section):
+    assert "有意性は主張しない" in verdict_section
+    assert "p値は出していない" in verdict_section
+    assert "未判定率の中央値は26.5%" in verdict_section
+
+
+def test_verdict_favourable_side_not_alone(verdict_section):
+    # 「通る」だけを掲げる形になっていないこと（同じ節内に不利側と全体ラベルがある）
+    assert "通らない" in verdict_section and "混在" in verdict_section
+    assert "都合のよい側だけは掲げない" in verdict_section
+
+
+# ---------- 規律 ----------
+EMOJI_RE = re.compile(
+    "[\U0001F000-\U0001FAFF\u2600-\u26FF\u2700-\u27BF\uFE0F\u203C\u2049\u3030\u303D\u3297\u3299]"
+)
+
+
+@pytest.mark.parametrize("which", ["index", "detail", "css"])
+def test_no_emoji(which, index_html, detail_html, css):
+    text = {"index": index_html, "detail": detail_html, "css": css}[which]
+    assert EMOJI_RE.findall(text) == []
+
+
+FORBIDDEN = ["買うべき", "狙い目", "おすすめ", "お勧め", "買い時", "今が買い",
+             "今すぐ買", "buy now", "Buy Now", "BUY NOW", "儲かる", "必勝"]
+
+
+@pytest.mark.parametrize("phrase", FORBIDDEN)
+def test_forbidden_copy_absent(phrase, index_html, detail_html, css):
+    assert phrase not in index_html
+    assert phrase not in detail_html
+    assert phrase not in css
+
+
+def test_css_colors_only_theme_two(css):
+    hexes = [(m.group(0).lower(), m.start()) for m in re.finditer(r"#[0-9A-Fa-f]{3,8}\b", css)]
+    assert {h for h, _ in hexes} == {"#fff1e5", "#111111"}
+    # 15進数色はすべて最初の :root テーマブロックの中だけにある
+    theme = re.search(r":root\s*\{(?P<body>[^}]*)\}", css)
+    assert theme and "--paper: #FFF1E5" in theme.group(0) and "--ink: #111111" in theme.group(0)
+    for _, pos in hexes:
+        assert theme.start() <= pos < theme.end()
+    assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css)
+    named = re.findall(
+        r":\s*(red|blue|green|white|black|gray|grey|pink|yellow|orange|purple|brown|transparent)\b",
+        css,
+    )
+    assert named == []
+
+
+def test_html_has_no_color_values(index_html, detail_html):
+    for page in (index_html, detail_html):
+        assert not re.search(r"#[0-9A-Fa-f]{6}\b", page)
+        assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", page)
+
+
+def test_tables_are_plain(index_html, detail_html):
+    for page in (index_html, detail_html):
+        tags = re.findall(r"<table[^>]*>", page)
+        assert tags and all(t == "<table>" for t in tags), tags
+
+
+def test_no_external_resource_loads(index_html, detail_html, css):
+    # 読み込み（link/img/script の src・href と CSS の url()/@import）は相対パスのみ。
+    # <a href> の内容リンク（引用の出典など）は読み込みではないので対象外にする。
+    for page in (index_html, detail_html):
+        loads = re.findall(r"<(?:link|img|script)\b[^>]*(?:src|href)=\"([^\"]+)\"", page)
+        assert loads, "前提: ローカル読み込みが存在する"
+        assert all(not u.startswith(("http://", "https://", "//")) for u in loads), loads
+    assert "@import" not in css
+    for u in re.findall(r"url\(\"([^\"]+)\"\)", css):
+        assert not u.startswith(("http://", "https://", "//")), u
+    assert "fonts.googleapis" not in css and "fonts.gstatic" not in css
+
+
+def test_anchor_links_are_content_links(index_html):
+    # 引用の出典リンクは berkshirehathaway.com への内容リンクとして存在する
+    anchors = re.findall(r'<a href="(https?://[^"]+)"', index_html)
+    assert anchors and all("berkshirehathaway.com" in u for u in anchors), anchors[:3]
+
+
+def test_no_script_tags(index_html, detail_html):
+    assert "<script" not in index_html.lower()
+    assert "<script" not in detail_html.lower()
+
+
+# ---------- 重量予算 ----------
+def test_paper_tile_budget(built):
+    size = (built / "assets" / "paper.webp").stat().st_size
+    assert size <= PAPER_BUDGET, size
+
+
+def test_cartoon_budget(built):
+    size = (built / "assets" / "cartoon.webp").stat().st_size
+    assert size <= CARTOON_BUDGET, size
+
+
+def test_total_dist_size_budget(built):
+    total = sum(p.stat().st_size for p in built.rglob("*") if p.is_file())
+    assert 0 < total <= TOTAL_BUDGET, total
+
+
+def test_assets_copied_verbatim(built):
+    for name in ("paper.webp", "cartoon.webp"):
+        assert (built / "assets" / name).read_bytes() == \
+            (ROOT / "site" / "assets" / name).read_bytes(), name
+    assert (built / "style.css").read_bytes() == (ROOT / "site" / "style.css").read_bytes()
+
+
+# ---------- レーダーチャート ----------
+def test_radar_svg_hexagon_with_six_axes(detail_html):
+    svg = re.search(r"<svg\b.*?</svg>", detail_html, flags=re.S)
+    assert svg, "inline SVG が無い"
+    svg = svg.group(0)
+    shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', svg)
+    assert shape and len(shape.group(1).split()) == 6  # 六角形の頂点6つ
+    assert svg.count('class="radar-grid"') == 4  # グリッド4環
+    for label in ("ROE", "負債/資本", "利益の安定性", "PER", "PBR（仮）", "観測年数（仮）"):
+        assert f">{label}</text>" in svg, label
+    # 仮の2軸であることの説明がページ側にもある
+    assert "仮の2軸" in detail_html
+
+
+# ---------- 常時表示の案内 ----------
+@pytest.mark.parametrize("which", ["index", "detail"])
+def test_guidance_bar_present_on_every_page(which, index_html, detail_html):
+    page = {"index": index_html, "detail": detail_html}[which]
+    assert '<div class="guidance-bar" role="note">' in page
+    assert GUIDANCE in html_mod.unescape(page)
+
+
+def test_guidance_bar_is_fixed(css):
+    m = re.search(r"\.guidance-bar\s*\{(?P<body>[^}]*)\}", css)
+    assert m and "position: fixed" in m.group("body")
+    assert "bottom: 0" in m.group("body")
