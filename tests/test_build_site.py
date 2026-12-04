@@ -532,6 +532,18 @@ def test_v5_numeric_alignment_rules(index_html, detail_html, css):
     assert re.search(r"ROE</td><td class=\"num\">\d+\.\d%</td>", detail_html)
 
 
+def test_v6_numeric_cells_use_equal_width_figure_stack(css):
+    # v6: tabular-nums だけでは実レンダリングで桁が揃わなかった（本文スタックの
+    # 代替フォントは数字がプロポーショナルで 'tnum' 自体を持たないため無効だった）。
+    # 数値セルは「デフォルトで等幅数字」のセリフ体スタック --num を使う。
+    assert "--num:" in css
+    num_stack = re.search(r"--num:\s*([^;]+);", css).group(1)
+    for face in ("Noto Serif", "Times New Roman"):
+        assert face in num_stack, num_stack
+    assert re.search(r"td\.num, th\.num \{[^}]*font-family: var\(--num\)", css)
+    # ウェブフォントは依然として読み込まない（test_no_external_resource_loads と併せて担保）
+
+
 def test_v5_scene_images_are_white_ground_ink(css, built):
     # イラストの地は純白に正規化され、CSS の multiply で紙テクスチャに合成される:
     # 白×紙＝紙そのものになるため矩形の境界・色調の段差が出ない

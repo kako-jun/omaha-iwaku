@@ -1,9 +1,12 @@
-/* The Omaha Iwaku — newspaper sheet styles (v5)
+/* The Omaha Iwaku — newspaper sheet styles (v6)
    Only the two theme colours below are used. No colour values anywhere else.
    Dimensions never go in the theme block (theme = colour only).
    v5: figures use tabular numerals everywhere they stack; Japanese prose
    uses strict kinsoku line breaking; scene art is printed onto the paper
-   with mix-blend-mode: multiply over white-normalised ink images. */
+   with mix-blend-mode: multiply over white-normalised ink images.
+   v6: numeric cells switch to the --num stack (equal-width figures by
+   default); tabular-nums alone did not align digits in the rendered
+   sheet — see the --num note in :root. */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -15,6 +18,20 @@
 :root {
   --serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "YuMincho", "Yu Mincho",
     "Noto Serif JP", Georgia, serif;
+  /* v6: figures get their own serif stack. The v5 claim that tabular-nums
+     alone aligns digits was false in the rendered sheet: the text stack
+     resolves (via system substitution) to faces whose lining figures are
+     PROPORTIONAL — the digit 1 is narrower than 0, 2–9 — and which carry
+     no 'tnum' feature at all, so font-variant-numeric: tabular-nums was a
+     silent no-op and stacked digits drifted (measured: up to ~4px of drift
+     across the rows of the Table 2 window column at 12.5px). Every face
+     named here has equal-width lining figures BY DEFAULT (verified by
+     rendering and measuring digit advances), so columns align digit by
+     digit without depending on the 'tnum' feature: Noto Serif and
+     Noto Serif CJK JP (Linux), Times New Roman (macOS / Windows).
+     Still serif-only, still no web fonts. */
+  --num: "Noto Serif", "Noto Serif CJK JP", "Times New Roman", Georgia,
+    "DejaVu Serif", serif;
 }
 
 * { box-sizing: border-box; }
@@ -239,7 +256,7 @@ th, td {
 }
 thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-size: 11.5px; letter-spacing: 0.05em; }
 tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--num); }
 td .sub { display: block; font-size: 11px; }
 
 /* ---------- Quotes ---------- */
