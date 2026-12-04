@@ -1,8 +1,8 @@
-/* The Omaha Iwaku — newspaper sheet styles (v3)
+/* The Omaha Iwaku — newspaper sheet styles (v4)
    Only the two theme colours below are used. No colour values anywhere else.
    Dimensions never go in the theme block (theme = colour only). */
 :root {
-  --paper: #FFD1B6;
+  --paper: #FFBE9D;
   --ink: #111111;
 }
 
@@ -50,6 +50,8 @@ body {
   border-bottom: 1px solid var(--ink);
   padding-bottom: 4px;
 }
+/* Each strip item is one unit: it may move to another row, never split. */
+.top-strip span, .date-strip span { white-space: nowrap; }
 
 .masthead { text-align: center; padding: 6px 0 2px; }
 .masthead h1 {
@@ -64,6 +66,8 @@ body {
 .masthead .masthead-sub {
   font-size: 11px;
   letter-spacing: 0.5em;
+  /* Compensate the trailing letter-space so the sub stays optically centred. */
+  padding-left: 0.5em;
   margin-top: 1px;
 }
 
@@ -78,7 +82,7 @@ body {
   margin-top: 6px;
   font-size: 12px;
 }
-.date-strip .slogan { letter-spacing: 0.18em; }
+.date-strip .slogan { letter-spacing: 0.18em; text-align: center; }
 
 /* ---------- Headlines ---------- */
 .kicker {
@@ -86,6 +90,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.28em;
   text-transform: uppercase;
+  text-wrap: balance;
   margin: 14px 0 4px;
 }
 .lead-headline {
@@ -93,6 +98,7 @@ body {
   font-size: clamp(27px, 4.4vw, 47px);
   line-height: 1.05;
   letter-spacing: -0.01em;
+  text-wrap: balance;
   margin: 0 0 6px;
 }
 .standfirst {
@@ -130,7 +136,43 @@ h2.section-title {
 @media (max-width: 620px) {
   .cols { columns: 1; }
   .sheet { padding: 10px 12px 24px; border-left: none; border-right: none; }
-  .masthead h1 { white-space: normal; }
+
+  /* --- Mobile header (v4): deliberate breaks, no mid-phrase splits --- */
+  /* Top strip: the three units wrap as whole units, centred, never split. */
+  .top-strip {
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 18px;
+    row-gap: 2px;
+    font-size: 9.5px;
+    text-align: center;
+  }
+  /* Nameplate: one line at any width — the size is fluid (vw-based) so
+     "THE OMAHA IWAKU" never wraps between words or overflows. */
+  .masthead h1 {
+    font-size: clamp(23px, 8.4vw, 40px);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .masthead .masthead-sub { font-size: 10px; letter-spacing: 0.44em; padding-left: 0.44em; }
+  /* Date strip: date and edition note share the first row as whole units;
+     the slogan takes its own full centred row instead of being squeezed
+     between them and breaking mid-phrase. */
+  .date-strip { font-size: 11px; row-gap: 2px; }
+  .date-strip .slogan { order: 3; flex-basis: 100%; letter-spacing: 0.14em; }
+  /* Lead block: tighter tracking and balanced lines, so the kicker and the
+     headline break at even, phrase-sized boundaries. */
+  .kicker { letter-spacing: 0.18em; line-height: 1.5; }
+  .lead-headline { font-size: clamp(24px, 7.4vw, 34px); line-height: 1.12; }
+  .standfirst { font-size: 14px; line-height: 1.55; }
+
+  /* --- Rest of the front page: worst mobile break offenders --- */
+  .section-head .section-sub { line-height: 1.55; }
+  h2.section-title { font-size: 20px; }
+  .verdict h2 { font-size: 18px; line-height: 1.25; text-wrap: balance; }
+  .scene .scene-title { letter-spacing: 0.12em; line-height: 1.4; }
+  caption { line-height: 1.5; }
+  .guidance-bar { font-size: 11px; padding: 6px 10px; }
 }
 
 /* ---------- Scene illustration (v3: roughly half the v2 width) ---------- */

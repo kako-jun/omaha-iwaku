@@ -1,4 +1,18 @@
-"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v3）を生成する。
+"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v4）を生成する。
+
+v4 の要点（kako の修正指示 2026-12-04、v3 への判定を受けて）:
+- 紙色をもう少しピンク寄りに: v3 #FFD1B6 と v2 #FF9E7D の中間域から #FFBE9D を選んだ
+  （黒 #111111 とのコントラスト比は WCAG 相対輝度で実測 11.78:1）。
+  紙テクスチャは点ごとの再調色で平均色を新しい紙色に合わせた（実測平均 ≒ #FEBE9E、
+  点変換なので継ぎ目の連続性は維持）。
+- モバイル（390px 級）でのヘッダーの改行を全面的に直した: 題字は流動サイズで常時1行、
+  日付帯はスローガンを独立行にし、各帯の要素は語の途中で割れない（nowrap）。
+  リードのキッカーと大見出しは text-wrap: balance で均等に割る。
+- 対象市場は固定しない（基本は日本）: 既定は日本株だが、市場・通貨・コード体系は
+  データ側の記述（MARKETS）に従い、UI に特定国を焼き込まない。data/holdings_jp.csv と
+  data/forward_returns_jp.csv があれば日本株を既定表示し、無い場合は既存の米国市場
+  データを「他国データの一例」として読み込み、その旨を面に明記する。日本株データが
+  リポジトリに無い現状では、データを捏造しない。
 
 使い方: uv run python3 scripts/build_site.py [--out DIR]
 標準ライブラリのみ。data/criteria.csv・data/quotes.csv・data/holdings.csv・
@@ -55,6 +69,49 @@ GUIDANCE = (
 )
 
 ASSET_NAMES = ("paper.webp", "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp")
+
+# 市場は固定しない（基本は日本）。表のコード見出し・価格の通貨・市場名は、
+# 読み込んだデータセットの記述に従う。日本株のデータファイルが data/ にあれば
+# そちらが既定表示になり、無ければ既存データ（米国市場）を一例として使う。
+MARKETS = {
+    "JP": {
+        "files": ("holdings_jp.csv", "forward_returns_jp.csv"),
+        "label_en": "Japan",
+        "code_label": "Code",
+        "currency": "JPY",
+    },
+    "US": {
+        "files": ("holdings.csv", "forward_returns.csv"),
+        "label_en": "United States",
+        "code_label": "Ticker",
+        "currency": "USD",
+    },
+}
+DEFAULT_MARKET = "JP"
+
+
+def pick_market():
+    """既定（日本）のデータが data/ に揃っていればそれを使い、無ければ既存データに落とす。"""
+    files = MARKETS[DEFAULT_MARKET]["files"]
+    if all(os.path.exists(os.path.join(DATA, f)) for f in files):
+        return DEFAULT_MARKET, MARKETS[DEFAULT_MARKET]
+    return "US", MARKETS["US"]
+
+
+def market_note(market_key, market):
+    """市場の扱いを面に明記する（本文は日本語）。データの無い市場は捏造しない。"""
+    if market_key == DEFAULT_MARKET:
+        return (
+            "この面の市場は日本である。コードは証券コード、価格の通貨は円（JPY）で、"
+            "表記はすべて読み込んだ日本株のデータに従う。"
+        )
+    return (
+        "本紙が対象とするのは基本として日本株である。ただし仕組みは市場を固定せず、"
+        "表のコード表記と価格の通貨は、読み込んだデータの市場に従う。"
+        "現行のモックアップには日本株のデータがリポジトリに無いため、米国市場のデータを"
+        "「他国データの一例」として読み込んでいる（コードはティッカー、通貨は米ドル）。"
+        "日本株のデータを data/ に置けば、既定の表示はそちらに切り替わる。"
+    )
 
 # 手紙に読める出来事・比喩の場面イラスト（人物は描かない）。根拠は data/quotes.csv と
 # data/mistakes.csv / docs/mistakes.md。表示は読み込みごとのランダム（最小限の JS）。
@@ -223,10 +280,10 @@ def passing_stocks(holdings, forward_rows):
     return [(h, fwd[h["ticker"]]) for h in holdings if fwd.get(h["ticker"], {}).get("win_10y") == "win"]
 
 
-def stock_dialog(h, f, by):
+def stock_dialog(h, f, by, market):
     metrics = [
         ("Acquisition window", f"{h['window_start']} – {h['window_end']}"),
-        ("Entry price (recorded)", fmt_num(f["entry_price"])),
+        ("Entry price (recorded)", f"{fmt_num(f['entry_price'])} {market['currency']}"),
         ("PER at acquisition", fmt_num(h["per"], 1)),
         ("PBR at acquisition", fmt_num(h["pbr"], 1)),
         ("ROE at acquisition", fmt_pct(h["roe"])),
@@ -263,7 +320,7 @@ def stock_dialog(h, f, by):
 </dialog>"""
 
 
-def passing_table(passing, total_count):
+def passing_table(passing, total_count, market):
     rows = []
     for h, f in passing:
         rows.append(
@@ -277,14 +334,14 @@ def passing_table(passing, total_count):
         )
     caption = (
         "<caption>Table 2 — Stocks That Passed the Ten-Year Judgement "
-        f"({len(passing)} of {total_count} holdings; source of record: "
-        "data/forward_returns.csv)</caption>"
+        f"({len(passing)} of {total_count} holdings; market: {market['label_en']}; "
+        f"source of record: data/{market['files'][1]})</caption>"
     )
     return (
         '<div class="table-wrap"><table>'
         + caption
-        + "<thead><tr><th>Ticker</th><th>Company</th><th>Acquisition Window</th>"
-        '<th class="num">Entry Price</th><th class="num">10-Year Excess</th></tr></thead>'
+        + f"<thead><tr><th>{esc(market['code_label'])}</th><th>Company</th><th>Acquisition Window</th>"
+        f'<th class="num">Entry Price ({esc(market["currency"])})</th><th class="num">10-Year Excess</th></tr></thead>'
         f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
 
@@ -361,7 +418,8 @@ var SCENES = {scenes_js};
 </script>"""
 
 
-def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today):
+def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
+                market_key, market):
     by = quotes_by_criterion(quotes)
     quote_blocks = []
     for c in criteria:
@@ -373,7 +431,7 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today):
             + "".join(quote_html(q) for q in picked)
         )
     passing = passing_stocks(holdings, forward_rows)
-    dialogs = "".join(stock_dialog(h, f, by) for h, f in passing)
+    dialogs = "".join(stock_dialog(h, f, by, market) for h, f in passing)
     detail = DETAIL_TICKER.lower()
     return f"""{page_head("The Omaha Iwaku — A Research Paper Built from the Letters")}
 <div class="sheet">
@@ -396,9 +454,10 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today):
 
   <div class="section-head">
     <h2 class="section-title">Stocks That Passed</h2>
-    <p class="section-sub">短く形式的な一覧。data/forward_returns.csv で win_10y = &ldquo;win&rdquo; と記録された保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格はデータに記録されたエントリー価格であり、この静的モックアップに実勢価格や前日終値は無い。ティッカーを選ぶと、その記録をこの面のまま読める。</p>
+    <p class="section-sub">短く形式的な一覧。data/{market['files'][1]} で win_10y = &ldquo;win&rdquo; と記録された保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格はデータに記録されたエントリー価格であり、この静的モックアップに実勢価格や前日終値は無い。ティッカーを選ぶと、その記録をこの面のまま読める。</p>
+    <p class="section-sub">{esc(market_note(market_key, market))}</p>
   </div>
-  {passing_table(passing, len(holdings))}
+  {passing_table(passing, len(holdings), market)}
 {dialogs}
   <div class="section-head">
     <h2 class="section-title">The Criteria Ledger</h2>
@@ -592,8 +651,9 @@ def main(argv=None):
 
     criteria = load_csv("criteria.csv")
     quotes = load_csv("quotes.csv")
-    holdings = load_csv("holdings.csv")
-    forward_rows = load_csv("forward_returns.csv")
+    market_key, market = pick_market()
+    holdings = load_csv(market["files"][0])
+    forward_rows = load_csv(market["files"][1])
     verdict = load_csv("prereg_simulation_verdict.csv")
     today = datetime.date.today()
 
@@ -607,13 +667,16 @@ def main(argv=None):
         )
 
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(build_index(criteria, quotes, holdings, forward_rows, verdict, today))
+        f.write(build_index(criteria, quotes, holdings, forward_rows, verdict, today,
+                            market_key, market))
 
     holding = next((h for h in holdings if h["ticker"] == args.ticker), None)
+    if holding is None and holdings:
+        holding = holdings[0]  # サンプル銘柄が無い市場では先頭の保有銘柄を詳細ページにする
     if holding is None:
-        print(f"ティッカー {args.ticker} が holdings.csv に無い", file=sys.stderr)
+        print(f"ティッカー {args.ticker} が {market['files'][0]} に無い", file=sys.stderr)
         return 1
-    detail_path = os.path.join(out, "stocks", f"{args.ticker.lower()}.html")
+    detail_path = os.path.join(out, "stocks", f"{holding['ticker'].lower()}.html")
     with open(detail_path, "w", encoding="utf-8") as f:
         f.write(build_detail(holding, criteria, quotes, today))
 

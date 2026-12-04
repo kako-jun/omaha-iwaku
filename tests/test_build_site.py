@@ -1,4 +1,4 @@
-"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v3）のテスト。観点表。
+"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v4）のテスト。観点表。
 
 ビルド（正常系）
   正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
@@ -24,7 +24,7 @@
 規律（生成 HTML/CSS の機械チェック）
   異常: 絵文字（絵文字レンジの文字）が HTML/CSS に無い
   異常: 禁止コピー（買うべき / 狙い目 / おすすめ / お勧め / 買い時 / 今が買い / buy now 等）が無い
-  異常: 色はテーマの2色（--paper #FFD1B6 / --ink #111111）だけ。16進数色・rgb()/hsl() は
+  異常: 色はテーマの2色（--paper #FFBE9D / --ink #111111）だけ。16進数色・rgb()/hsl() は
         テーマ定義ブロックの外に出ず、色名（red / white 等）も使わない。HTML 側にも色指定は無い
   異常: 表は属性なしの素の <table> だけ。外部リソース読み込み（http(s) の link/img/script、
         CSS の @import / 外部 url()）は無い。引用の出典などの <a> 内容リンクは読み込みと区別する
@@ -295,10 +295,10 @@ def test_forbidden_copy_absent(phrase, index_html, detail_html, css):
 
 def test_css_colors_only_theme_two(css):
     hexes = [(m.group(0).lower(), m.start()) for m in re.finditer(r"#[0-9A-Fa-f]{3,8}\b", css)]
-    assert {h for h, _ in hexes} == {"#ffd1b6", "#111111"}
+    assert {h for h, _ in hexes} == {"#ffbe9d", "#111111"}
     # 16進数色はすべて最初の :root テーマブロックの中だけにある
     theme = re.search(r":root\s*\{(?P<body>[^}]*)\}", css)
-    assert theme and "--paper: #FFD1B6" in theme.group(0) and "--ink: #111111" in theme.group(0)
+    assert theme and "--paper: #FFBE9D" in theme.group(0) and "--ink: #111111" in theme.group(0)
     for _, pos in hexes:
         assert theme.start() <= pos < theme.end()
     assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css)
@@ -400,9 +400,10 @@ def test_guidance_bar_present_on_every_page(which, index_html, detail_html):
 
 
 def test_guidance_bar_is_fixed(css):
-    m = re.search(r"\.guidance-bar\s*\{(?P<body>[^}]*)\}", css)
-    assert m and "position: fixed" in m.group("body")
-    assert "bottom: 0" in m.group("body")
+    # 本体の定義（モバイル側のサイズ上書きではなく）が fixed であること
+    bodies = re.findall(r"\.guidance-bar\s*\{(?P<body>[^}]*)\}", css)
+    fixed = [b for b in bodies if "position: fixed" in b]
+    assert fixed and "bottom: 0" in fixed[0]
 
 
 # ---------- v3 の分担（色・画風・言語・フォント・ボタンの見せ方） ----------
@@ -413,7 +414,7 @@ def _luminance(hex_color):
 
 
 def test_paper_ink_contrast_at_least_7(css):
-    # v3 の紙色 #FFD1B6 は v2 #FF9E7D より明るいが、黒文字とのコントラストは 7:1 以上を保つ
+    # v4 の紙色 #FFBE9D は v3 #FFD1B6 よりピンク寄りだが、黒文字とのコントラストは 7:1 以上を保つ（実測 11.78:1）
     paper = re.search(r"--paper:\s*(#[0-9A-Fa-f]{6})", css).group(1)
     ink = re.search(r"--ink:\s*(#[0-9A-Fa-f]{6})", css).group(1)
     ratio = (_luminance(paper) + 0.05) / (_luminance(ink) + 0.05)
@@ -448,6 +449,41 @@ def test_scene_img_has_no_initial_src(index_html):
     tag = re.search(r'<img id="scene-img"[^>]*>', index_html)
     assert tag and "src=" not in tag.group(0)
     assert "<noscript><img src=\"assets/scene-moat.webp\"" in index_html
+
+
+# ---------- v4（紙色・モバイル改行・市場の扱い） ----------
+def test_v4_paper_is_pinker_than_v3(css):
+    # v4 の紙色は v3 #FFD1B6 と v2 #FF9E7D の中間域で、ピンク寄り（G/B が下がる）
+    paper = re.search(r"--paper:\s*#([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})", css)
+    r, g, b = (int(x, 16) for x in paper.groups())
+    assert (r, g, b) == (0xFF, 0xBE, 0x9D)
+    assert 0x7D < b < 0xB6 and 0x9E < g < 0xD1  # v2 と v3 の間にある
+
+
+def test_v4_mobile_header_rules(css):
+    # モバイルでは題字が流動サイズで1行に収まり、帯の要素は語の途中で割れず、
+    # スローガンは独立行になる
+    mobile = re.search(r"@media \(max-width: 620px\) \{(?P<body>.*?)\n\}", css, flags=re.S)
+    assert mobile, "モバイル用メディアクエリが無い"
+    body = mobile.group("body")
+    assert ".masthead h1" in body and "8.4vw" in body and "white-space: nowrap" in body
+    assert ".date-strip .slogan" in body and "flex-basis: 100%" in body
+    assert ".top-strip" in body and "flex-wrap: wrap" in body
+    # 帯の要素そのものにも nowrap が効いている（基本ルール側）
+    assert ".top-strip span, .date-strip span { white-space: nowrap; }" in css
+    # リード見出しは均等割り
+    assert "text-wrap: balance" in css
+
+
+def test_v4_market_follows_data_not_hardcoded_country(index_html):
+    # 市場は固定しない（基本は日本）: repo に日本株データが無い現状では、
+    # 米国データを「他国データの一例」として明記し、通貨はデータ側の記述に従う
+    assert not (ROOT / "data" / "holdings_jp.csv").exists()  # 前提: 日本株データは未投入
+    assert "基本として日本株" in index_html
+    assert "他国データの一例" in index_html
+    seg = table_segment(index_html, "Table 2")
+    assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
+    assert "market: United States" in seg
 
 
 def test_clickables_do_not_look_like_buttons(css):
