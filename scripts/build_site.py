@@ -1,5 +1,13 @@
 """data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v6）を生成する。
 
+銘柄チャートの要点:
+- 銘柄ごとの価格の時系列はリポジトリに無いため、チャートは価格ではなく
+  data/forward_returns.csv から作る累積リターン指数である: 買付窓の末尾を
+  100 とし、到達した +1年/+3年/+5年/+10年 の各時点で 100×(1+ret) を打つ。
+  横軸は実日付に比例、線は観測点間の直線のみ（平滑化なし）、点は丸で示す。
+- 観測点が3つ未満の銘柄にはチャートを出さない（2点はチャートではない）。
+  設置場所は通過銘柄のモーダルと銘柄詳細ページ。詳細は docs/site.md。
+
 v6 の要点:
 - 数値セルは「デフォルトで等幅数字」のセリフ体スタック --num を使う（CSS 側）。
   tabular-nums だけでは、本文スタックの代替フォントが 'tnum' を持たず桁が揃わなかった。
@@ -336,6 +344,120 @@ def passing_stocks(holdings, forward_rows):
     return [(h, fwd[h["ticker"]]) for h in holdings if fwd.get(h["ticker"], {}).get("win_10y") == "win"]
 
 
+# ---------------------------------------------------------------- 銘柄チャート
+
+# 累積リターン指数チャート（銘柄チャート）: リポジトリ内に銘柄ごとの価格の
+# 時系列は存在しない（生の日足は .cache/ のみでコミットされていない）。
+# 描けるのは data/forward_returns.csv の記録だけであり、点は次のとおり:
+#   (window_end, 100) と、到達したホライズン N ∈ {1,3,5,10} ごとの
+#   (exit_date_{N}y, 100 × (1 + ret_{N}y))。
+# 横軸は実際の日付に比例させる（疎な観測であることを見た目でも偽らない）。
+# 線は観測点同士を直線で結ぶだけ（平滑化しない）で、区間の値動きはデータに
+# 無いため、キャプションで参考図であることを明記する。
+# 点が3つ未満（エントリー＋到達ホライズン1つ以下）の銘柄には描かない:
+# 2点では1本の傾きにしかならず、チャートと呼ぶとデータを過大に見せる。
+CHART_HORIZONS = (1, 3, 5, 10)
+
+
+def return_chart_points(f):
+    """forward_returns の1行から [(date, 指数値, ホライズン年 or None), ...] を作る。
+
+    エントリー価格が無い行（USG・BNI）は空リスト。日付・リターンのどちらかが
+    欠けたホライズンはその点だけ落とす。first_trade_date / last_trade_date は
+    取得した系列の範囲であって値では無いので、軸にも注記にも使わない。
+    """
+    if f is None or to_float(f.get("entry_price")) is None:
+        return []
+    try:
+        entry_date = datetime.date.fromisoformat(str(f.get("window_end", "")).strip())
+    except ValueError:
+        return []
+    points = [(entry_date, 100.0, None)]
+    for n in CHART_HORIZONS:
+        ret = to_float(f.get(f"ret_{n}y"))
+        if ret is None:
+            continue
+        try:
+            exit_date = datetime.date.fromisoformat(str(f.get(f"exit_date_{n}y", "")).strip())
+        except ValueError:
+            continue
+        if exit_date <= entry_date:
+            # エントリー（買付窓末尾）より後でない終了日は観測点として成立しない。
+            # 並び替えで初点に来て期間・キャプションを壊すのを防ぐため落とす。
+            continue
+        points.append((exit_date, 100.0 * (1.0 + ret), n))
+    points.sort(key=lambda p: p[0])
+    return points
+
+
+def return_chart_figure(f):
+    """累積リターン指数の図（inline SVG＋キャプション）。点が3つ未満なら空文字。"""
+    points = return_chart_points(f)
+    if len(points) < 3:
+        return ""
+    width, height = 520.0, 250.0
+    left, right, top, bottom = 48.0, 10.0, 14.0, 26.0
+    plot_w, plot_h = width - left - right, height - top - bottom
+    t0, t1 = points[0][0].toordinal(), points[-1][0].toordinal()
+    span = max(1, t1 - t0)
+    values = [v for _d, v, _n in points]
+    v_lo, v_hi = min(values), max(values)
+    pad = (v_hi - v_lo) * 0.06 if v_hi > v_lo else 10.0
+    v_lo, v_hi = v_lo - pad, v_hi + pad
+
+    def xy(d, v):
+        x = left + plot_w * (d.toordinal() - t0) / span
+        y = top + plot_h * (v_hi - v) / (v_hi - v_lo)
+        return f"{x:.1f}", f"{y:.1f}"
+
+    coords = [xy(d, v) for d, v, _n in points]
+    # 縦軸の数値ラベルは軸の端ではなく、実際の最大・最小の観測点の高さに置く
+    y_hi = coords[values.index(max(values))][1]
+    y_lo = coords[values.index(min(values))][1]
+    base_y = f"{top + plot_h:.1f}"
+    dots = "".join(
+        f'<circle class="chart-dot" cx="{x}" cy="{y}" r="3"/>' for x, y in coords
+    )
+    # 表示ラベル（,.0f 整形後）が最大・最小で同じときは1つだけ出す:
+    # 全点同値の場合はもちろん、浮動小数では異なっても整形後に同じ表示に
+    # なる場合（例: 100.4 と 99.6 はどちらも "100"）も、同じ文言のラベルが
+    # 2つ並ぶのを避ける。判定は生の値でなく整形後のラベルで行う。
+    max_label = f"{max(values):,.0f}"
+    min_label = f"{min(values):,.0f}"
+    value_labels = [
+        f'<text class="chart-value" x="{left - 5:.1f}" y="{y_hi}" text-anchor="end">{max_label}</text>'
+    ]
+    if min_label != max_label:
+        value_labels.append(
+            f'<text class="chart-value" x="{left - 5:.1f}" y="{y_lo}" text-anchor="end">{min_label}</text>'
+        )
+    # 期間とホライズン列挙は位置（points[0] / points[1:]）でなく、
+    # ホライズン None のエントリー点を特定してそこから導く。
+    entry = next(p for p in points if p[2] is None)
+    horizons = "・".join(f"+{n}年" for _d, _v, n in points if n is not None)
+    caption = (
+        f"{entry[0].year}年から{points[-1][0].year}年。"
+        "買付窓の平均価格を100とした累積リターンの指数である。"
+        "配当再投資を前提とする調整後終値ベースで、観測は買付窓の末尾と、"
+        f"到達した{horizons}の時点のみであり、その間は直線で結んだ参考図である。"
+        "区間の途中の値動きはデータに無い。"
+    )
+    return f"""
+  <figure class="chart-figure">
+    <div class="chart-title">Cumulative Return — Indexed</div>
+    <svg viewBox="0 0 520 250" role="img" aria-label="Cumulative return index chart" style="max-width:100%;height:auto">
+      <line class="chart-axis" x1="{left:.1f}" y1="{top:.1f}" x2="{left:.1f}" y2="{base_y}"/>
+      <line class="chart-axis" x1="{left:.1f}" y1="{base_y}" x2="{width - right:.1f}" y2="{base_y}"/>
+      {"".join(value_labels)}
+      <polyline class="chart-line" points="{" ".join(f"{x},{y}" for x, y in coords)}"/>
+      {dots}
+      <text class="chart-year" x="{coords[0][0]}" y="{height - 6:.1f}" text-anchor="start">{points[0][0].year}</text>
+      <text class="chart-year" x="{coords[-1][0]}" y="{height - 6:.1f}" text-anchor="end">{points[-1][0].year}</text>
+    </svg>
+    <figcaption><p class="chart-caption">{esc(caption)}</p></figcaption>
+  </figure>"""
+
+
 def stock_dialog(h, f, by, market):
     # 小数桁の規則（v5）: 価格は2桁、PER・PBR 等の倍率・比率も2桁に統一
     # （v4 は PER・PBR だけ1桁で他と揃っていなかった）。%表示は1桁、件数は整数。
@@ -374,6 +496,7 @@ def stock_dialog(h, f, by, market):
     <caption>Record — {esc(h['ticker'])} (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
     <tbody>{metric_rows}</tbody>
   </table></div>
+  {return_chart_figure(f)}
   <p class="byline">The Letters Behind the Criteria</p>
   {''.join(quotes)}
 </dialog>"""
@@ -628,7 +751,7 @@ def radar_svg(h):
     )
 
 
-def build_detail(holding, criteria, quotes, today):
+def build_detail(holding, criteria, quotes, today, forward_row=None):
     by = quotes_by_criterion(quotes)
     related_ids = [
         c["id"] for c in criteria
@@ -703,6 +826,7 @@ def build_detail(holding, criteria, quotes, today):
     <tbody>{metric_table}</tbody>
   </table></div>
   <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>、価格は data/holdings.csv に記録された価格ソースによる。注記: {esc(holding['note'] or '—')}</p>
+  {return_chart_figure(forward_row)}
 
   <div class="section-head">
     <h2 class="section-title">Net Income History</h2>
@@ -766,8 +890,9 @@ def main(argv=None):
         print(f"ティッカー {args.ticker} が {market['files'][0]} に無い", file=sys.stderr)
         return 1
     detail_path = os.path.join(out, "stocks", f"{holding['ticker'].lower()}.html")
+    forward_row = next((r for r in forward_rows if r["ticker"] == holding["ticker"]), None)
     with open(detail_path, "w", encoding="utf-8") as f:
-        f.write(build_detail(holding, criteria, quotes, today))
+        f.write(build_detail(holding, criteria, quotes, today, forward_row))
 
     total = 0
     for dirpath, _dirs, files in os.walk(out):
