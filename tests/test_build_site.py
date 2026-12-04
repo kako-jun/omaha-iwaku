@@ -1,38 +1,44 @@
-"""scripts/build_site.py（Issue #12 新聞紙面モックアップ）のテスト。観点表。
+"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v2）のテスト。観点表。
 
 ビルド（正常系）
   正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
-        assets/paper.webp / assets/cartoon.webp が揃い、第一面の主要セクション
-        （題字・判定ボックス・基準の台帳・原文引用・過去の買付表・奥付）が全部ある
-  境界: 2回ビルドすると生成物（HTML/CSS/画像）がバイト単位で一致する（同一日内での決定性）
+        assets/paper.webp と場面イラスト3点（scene-moat / scene-mill / scene-shoes）が揃い、
+        第一面の主要セクション（題字・判定ボックス・通過銘柄一覧・基準の台帳・原文引用・奥付）が全部ある
+  境界: 2回ビルドすると生成物（HTML/CSS/画像）がバイト単位で一致する（同一日内での決定性。
+        イラストのランダム選択は実行時 JS で、生成物自体は決定的）
   異常: ビルドスクリプトはネットワーク系モジュール（urllib / requests / socket）を
         import しない（オフラインで動く前提の静的確認）
 内容の忠実さ（data/*.csv が正本）
   正常: 基準の台帳表の行数 = data/criteria.csv の行数で、全基準の ID・和名・英名が出る
   正常: 引用は基準ごとに年順の先頭2件が選ばれ、原文（unescape 後）が一字一句そのまま載り、
         年と source_url（Berkshire Hathaway Letter の出典リンク）も一致する
-  正常: 過去の買付表の行数 = data/holdings.csv の行数で、全ティッカーが出る
+銘柄の見せ方（追加仕様 2026-12-04）
+  正常: 一覧（Table 2）に出るのは data/forward_returns.csv の win_10y = "win" の銘柄だけ。
+        行数 = win 件数で、不通過のティッカー（IBM 等）は一覧表に出ない
+  正常: 一覧の各ティッカーに <dialog> のモーダルが対応し、判定根拠（win_10y・10年超過成績）、
+        取得時指標、手紙の引用（C04・C05 の原文）がその場で読める
 判定の正直さ
   正常: 判定ボックスに 5年「通らない」・10年「通る」・全体「混在」が揃って載り、
-        「有意性は主張しない（p値は出していない）」の文言と未判定率の注記がある
+        有意性を主張しない文言（英語）と未判定率の注記がある
   異常: 都合のよい側（「通る」）だけが単独で載る形になっていない（「通らない」が同じ節内にある）
 規律（生成 HTML/CSS の機械チェック）
   異常: 絵文字（絵文字レンジの文字）が HTML/CSS に無い
   異常: 禁止コピー（買うべき / 狙い目 / おすすめ / お勧め / 買い時 / 今が買い / buy now 等）が無い
-  異常: 色はテーマの2色（--paper #FFF1E5 / --ink #111111）だけ。15進数色・rgb()/hsl() は
+  異常: 色はテーマの2色（--paper #FF9E7D / --ink #111111）だけ。16進数色・rgb()/hsl() は
         テーマ定義ブロックの外に出ず、色名（red / white 等）も使わない。HTML 側にも色指定は無い
   異常: 表は属性なしの素の <table> だけ。外部リソース読み込み（http(s) の link/img/script、
         CSS の @import / 外部 url()）は無い。引用の出典などの <a> 内容リンクは読み込みと区別する
-  異常: <script> は無い（docs/site.md の「JavaScript は無い」に一致）
+  異常: <script> は第一面に1つだけ（場面イラストのランダム選択とモーダルの開閉のみ・外部読み込みなし）、
+        詳細ページには無い
 重量予算
-  境界: 紙テクスチャ paper.webp は 15KB（15*1024）以下
-  境界: 風刺画 cartoon.webp は予算 250KB（250*1024）以下に収まる（実装実測 227,088 bytes）
-  境界: dist 総量は 300KB（300*1024）以下として記録・検証する。コピーされた画像は
+  境界: 紙テクスチャ paper.webp は 15KB（15*1024）以下（鏡像タイリングで継ぎ目なし）
+  境界: 場面イラストは各 85KB（85*1024）以下。読み込みごとに表示されるのは1点だけ
+  境界: dist 総量は 260KB（260*1024）以下として記録・検証する。コピーされた画像は
         site/assets/ の原物とバイト一致する
 レーダーチャート
   正常: 詳細ページに inline SVG の六角形（radar-shape の頂点6つ・グリッド4環）があり、
-        6軸ラベル（測れる4軸 ROE / 負債/資本 / 利益の安定性 / PER と、仮の2軸
-        PBR（仮） / 観測年数（仮））が全部出る。「仮の2軸」の説明文もある
+        6軸ラベル（測れる4軸 ROE / Debt / Equity / Earnings Stability / PER と、仮の2軸
+        PBR (provisional) / Years Observed (provisional)）が全部出る。仮の軸の説明文もある
 常時表示の案内
   正常: 全ページに class="guidance-bar" の帯と免責文言そのものがあり、
         CSS で .guidance-bar が position: fixed（画面下部に常時表示）になっている
@@ -55,8 +61,9 @@ GUIDANCE = (
 )
 
 PAPER_BUDGET = 15 * 1024  # docs/design-references.md のタイル上限の目安 15KB
-CARTOON_BUDGET = 250 * 1024  # 予算を明示して検証する（実装実測 227,088 bytes）
-TOTAL_BUDGET = 300 * 1024  # dist 総量の予算（実測はテスト内で算出して検証）
+SCENE_BUDGET = 85 * 1024  # 場面イラスト1点の予算（v1 の人物画 227KB から大幅削減）
+SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp")
+TOTAL_BUDGET = 260 * 1024  # dist 総量の予算（実測はテスト内で算出して検証）
 
 
 def read_csv(name):
@@ -111,20 +118,23 @@ def tbody_row_count(segment):
 
 # ---------- ビルド ----------
 def test_build_outputs_exist(built):
-    for rel in ("index.html", "stocks/ibm.html", "style.css",
-                "assets/paper.webp", "assets/cartoon.webp"):
+    for rel in ("index.html", "stocks/ibm.html", "style.css", "assets/paper.webp",
+                *[f"assets/{n}" for n in SCENES]):
         p = built / rel
         assert p.is_file() and p.stat().st_size > 0, rel
+    assert not (built / "assets" / "cartoon.webp").exists()  # 人物の風刺画は v2 で廃止
 
 
 def test_build_index_key_sections(index_html):
-    for marker in ("オマハ曰く", 'class="verdict"', "基準の台帳", "手紙の原文から",
-                   "過去の買付と取得時の指標", 'class="colophon"', "シミュレーション判定"):
+    for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "The Criteria Ledger",
+                   "From the Letters Themselves", "Stocks That Passed",
+                   'class="colophon"', "The Simulation Verdict"):
         assert marker in index_html, marker
 
 
 def test_build_detail_key_sections(detail_html):
-    for marker in ("IBM", "六角レーダー", "取得時の指標", "純利益の履歴", "関係する基準の原文"):
+    for marker in ("IBM", "The Six-Axis Radar", "Figures at Acquisition",
+                   "Net Income History", "The Related Criteria"):
         assert marker in detail_html, marker
 
 
@@ -132,8 +142,8 @@ def test_build_is_deterministic(built, tmp_path):
     out2 = tmp_path / "dist2"
     r = build(out2)
     assert r.returncode == 0, r.stderr
-    for rel in ("index.html", "stocks/ibm.html", "style.css",
-                "assets/paper.webp", "assets/cartoon.webp"):
+    for rel in ("index.html", "stocks/ibm.html", "style.css", "assets/paper.webp",
+                *[f"assets/{n}" for n in SCENES]):
         assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
 
 
@@ -187,12 +197,40 @@ def test_quote_spotcheck_exact_strings(index_html):
     assert first["quote"] in plain
 
 
-def test_holdings_table_row_count_matches_csv(index_html):
+def passing_tickers():
+    """一覧に出る銘柄 = forward_returns.csv で win_10y が "win" のティッカー。"""
+    return {r["ticker"] for r in read_csv("forward_returns.csv") if r["win_10y"] == "win"}
+
+
+def test_passing_table_lists_only_passing_stocks(index_html):
     holdings = read_csv("holdings.csv")
+    passing = passing_tickers()
+    assert passing  # 前提: 通過銘柄が存在する
     seg = table_segment(index_html, "Table 2")
-    assert tbody_row_count(seg) == len(holdings)
+    assert tbody_row_count(seg) == len(passing)
     for h in holdings:
-        assert h["ticker"] in seg, h["ticker"]
+        if h["ticker"] in passing:
+            assert f'data-dialog="stock-{h["ticker"].lower()}"' in seg, h["ticker"]
+        else:
+            assert f'>{h["ticker"]}<' not in seg, h["ticker"]
+
+
+def test_stock_modals_carry_the_record(index_html):
+    fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
+    found = dict(re.findall(
+        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
+    assert set(found) == {t.lower() for t in passing_tickers()}
+    plain = html_mod.unescape(index_html)
+    for ticker in passing_tickers():
+        d = html_mod.unescape(found[ticker.lower()])
+        assert f"{ticker} —" in d  # 見出しにティッカーと銘柄名
+        assert "win_10y" in d  # 判定根拠のフィールド名が明示されている
+        assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
+        assert "data-close" in index_html  # 閉じる導線がある
+        # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
+        excess = float(fwd[ticker]["excess_10y"]) * 100
+        assert f"{excess:+.1f}%" in d, ticker
+        assert f"{excess:+.1f}%" in plain, ticker
 
 
 # ---------- 判定の正直さ ----------
@@ -204,9 +242,9 @@ def verdict_section(index_html):
 
 
 def test_verdict_shows_all_three_labels(verdict_section):
-    assert "5年" in verdict_section and "「通らない」" in verdict_section
-    assert "10年" in verdict_section and "「通る」" in verdict_section
-    assert "全体" in verdict_section and "「混在」" in verdict_section
+    assert "5 years" in verdict_section and "通らない" in verdict_section
+    assert "10 years" in verdict_section and "通る" in verdict_section
+    assert "Overall" in verdict_section and "混在" in verdict_section
 
 
 def test_verdict_rows_match_csv(verdict_section):
@@ -221,15 +259,15 @@ def test_verdict_rows_match_csv(verdict_section):
 
 
 def test_verdict_no_significance_claim(verdict_section):
-    assert "有意性は主張しない" in verdict_section
-    assert "p値は出していない" in verdict_section
-    assert "未判定率の中央値は26.5%" in verdict_section
+    assert "No significance is claimed" in verdict_section
+    assert "no p-values are reported" in verdict_section
+    assert "26.5%" in verdict_section
 
 
 def test_verdict_favourable_side_not_alone(verdict_section):
     # 「通る」だけを掲げる形になっていないこと（同じ節内に不利側と全体ラベルがある）
     assert "通らない" in verdict_section and "混在" in verdict_section
-    assert "都合のよい側だけは掲げない" in verdict_section
+    assert "never the favourable side alone" in verdict_section
 
 
 # ---------- 規律 ----------
@@ -257,10 +295,10 @@ def test_forbidden_copy_absent(phrase, index_html, detail_html, css):
 
 def test_css_colors_only_theme_two(css):
     hexes = [(m.group(0).lower(), m.start()) for m in re.finditer(r"#[0-9A-Fa-f]{3,8}\b", css)]
-    assert {h for h, _ in hexes} == {"#fff1e5", "#111111"}
-    # 15進数色はすべて最初の :root テーマブロックの中だけにある
+    assert {h for h, _ in hexes} == {"#ff9e7d", "#111111"}
+    # 16進数色はすべて最初の :root テーマブロックの中だけにある
     theme = re.search(r":root\s*\{(?P<body>[^}]*)\}", css)
-    assert theme and "--paper: #FFF1E5" in theme.group(0) and "--ink: #111111" in theme.group(0)
+    assert theme and "--paper: #FF9E7D" in theme.group(0) and "--ink: #111111" in theme.group(0)
     for _, pos in hexes:
         assert theme.start() <= pos < theme.end()
     assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css)
@@ -302,9 +340,16 @@ def test_anchor_links_are_content_links(index_html):
     assert anchors and all("berkshirehathaway.com" in u for u in anchors), anchors[:3]
 
 
-def test_no_script_tags(index_html, detail_html):
-    assert "<script" not in index_html.lower()
+def test_script_is_minimal_and_local(index_html, detail_html):
+    # v2 の JS は第一面の1ブロックだけ: 場面イラストのランダム選択とモーダル開閉のみ
+    assert index_html.lower().count("<script") == 1
     assert "<script" not in detail_html.lower()
+    script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
+    assert "SCENES" in script and "showModal" in script
+    assert "http" not in script  # 外部読み込みなし
+    # ランダム選択の対象は場面イラスト3点すべて
+    for name in SCENES:
+        assert f"assets/{name}" in script, name
 
 
 # ---------- 重量予算 ----------
@@ -313,9 +358,10 @@ def test_paper_tile_budget(built):
     assert size <= PAPER_BUDGET, size
 
 
-def test_cartoon_budget(built):
-    size = (built / "assets" / "cartoon.webp").stat().st_size
-    assert size <= CARTOON_BUDGET, size
+@pytest.mark.parametrize("name", SCENES)
+def test_scene_budget(built, name):
+    size = (built / "assets" / name).stat().st_size
+    assert size <= SCENE_BUDGET, (name, size)
 
 
 def test_total_dist_size_budget(built):
@@ -324,7 +370,7 @@ def test_total_dist_size_budget(built):
 
 
 def test_assets_copied_verbatim(built):
-    for name in ("paper.webp", "cartoon.webp"):
+    for name in ("paper.webp", *SCENES):
         assert (built / "assets" / name).read_bytes() == \
             (ROOT / "site" / "assets" / name).read_bytes(), name
     assert (built / "style.css").read_bytes() == (ROOT / "site" / "style.css").read_bytes()
@@ -338,10 +384,11 @@ def test_radar_svg_hexagon_with_six_axes(detail_html):
     shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', svg)
     assert shape and len(shape.group(1).split()) == 6  # 六角形の頂点6つ
     assert svg.count('class="radar-grid"') == 4  # グリッド4環
-    for label in ("ROE", "負債/資本", "利益の安定性", "PER", "PBR（仮）", "観測年数（仮）"):
+    for label in ("ROE", "Debt / Equity", "Earnings Stability", "PER",
+                  "PBR (provisional)", "Years Observed (provisional)"):
         assert f">{label}</text>" in svg, label
     # 仮の2軸であることの説明がページ側にもある
-    assert "仮の2軸" in detail_html
+    assert "two provisional axes" in detail_html
 
 
 # ---------- 常時表示の案内 ----------
