@@ -44,12 +44,17 @@
         CSS で .guidance-bar が position: fixed（画面下部に常時表示）になっている
 v6 の到達性・表記（レビュー指摘対応）
   正常: JS 無効時もモーダルの内容に届く: <noscript> 内の <style> が <dialog> を
-        面内表示に切り替え（閉じるボタンは隠す）、内容自体は複製しない
+        面内表示に切り替え（閉じるボタンは隠す・高さとあふれの制限も外す）、
+        内容自体は複製しない。通過銘柄すべての <dialog> が常在し、
+        各々に判定根拠（win_10y・10年超過成績）と引用が入っている
   異常: 判定ボックスの全体ラベル文に「混在（混在）」のような重複表記が無い
-  異常: 両ページに非 ISO の完全な日付表記（英語月名・スラッシュ・和暦風・
-        ゼロ埋め無し）が1件も無い（ISO 窓の存在確認だけでなく走査で担保する）
+  異常: 両ページに非 ISO の完全な日付表記（英語月名・カンマ無しの略称月名・
+        小文字の月名・スラッシュ・和暦風・ゼロ埋め無し）が1件も無い
+        （ISO 窓の存在確認だけでなく走査で担保する）
   異常: 詳細ページの指標表に CSV の英語トークン（medium / xbrl 等）が
         セル値として出ず、日本語の表示ラベル（中／XBRLデータ）で出る
+  異常: holdings.csv に現れる信頼度・手法のトークンはすべて生成側の対応表に
+        あり、未知のトークンは英語のまま出ず日本語フォールバックになる
 """
 import csv
 import html as html_mod
@@ -524,10 +529,16 @@ def test_v5_all_full_dates_are_iso(index_html, detail_html):
     # （「1993年」だけの年次）や出典 URL は完全な日付ではないので対象外。
     months = (r"(?:January|February|March|April|May|June|July|August|"
               r"September|October|November|December)")
+    months_abbr = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)"
+    # 照合は大文字小文字を区別しない（december 4, 2026 のような小文字月名も拾う）。
+    # 略称・小文字形まで広げても、手紙の引用・URL・英語見出し
+    # （The Simulation Verdict 等）に誤検出が無いことは走査で確認済み。
     non_iso_patterns = [
-        months + r"\s+\d{1,2},\s+\d{4}\b",        # December 4, 2026 型
+        months + r"\s+\d{1,2},?\s+\d{4}\b",       # December 4, 2026 / December 4 2026 型（カンマ任意）
         r"\b\d{1,2}\s+" + months + r"\s+\d{4}\b",  # 4 December 2026 型
-        r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},\s+\d{4}\b",
+        r"\b" + months_abbr + r"\.?\s+\d{1,2},\s+\d{4}\b",   # Dec. 4, 2026 型
+        r"\b" + months_abbr + r"\.?\s+\d{1,2}\s+\d{4}\b",    # Dec 4 2026 型（カンマ無し）
+        r"\b\d{1,2}\s+" + months_abbr + r"\.?\s+\d{4}\b",    # 4 Dec 2026 型（カンマ無し）
         r"\b\d{4}/\d{1,2}/\d{1,2}\b",              # 2026/12/4 型
         r"\b\d{1,2}/\d{1,2}/\d{4}\b",              # 12/4/2026 型
         r"\d{4}年\d{1,2}月\d{1,2}日",              # 2026年12月4日 型
@@ -535,9 +546,15 @@ def test_v5_all_full_dates_are_iso(index_html, detail_html):
         r"\b\d{4}-\d{1}-\d{1,2}\b",               # ゼロ埋め無し 2026-1-04 型
         r"\b\d{4}-\d{2}-\d{1}\b",                 # ゼロ埋め無し 2026-12-4 型
     ]
+    # 正例コントロール: 拾うべき形は実際にどれかのパターンに掛かること
+    # （パターンの書き間違いで走査が空振りになるのを防ぐ）
+    for sample in ("December 4, 2026", "December 4 2026", "4 December 2026",
+                   "Dec 4 2026", "4 Dec 2026", "december 4, 2026"):
+        assert any(re.search(p, sample, flags=re.IGNORECASE)
+                   for p in non_iso_patterns), sample
     for page_name, page in (("index", index_html), ("detail", detail_html)):
         for pat in non_iso_patterns:
-            m = re.search(pat, page)
+            m = re.search(pat, page, flags=re.IGNORECASE)
             assert m is None, (page_name, pat, m.group(0) if m else "")
 
 
@@ -612,6 +629,9 @@ def test_no_js_modal_content_is_reachable(index_html):
     style = fallback[0]
     assert re.search(r"\.stock-dialog\s*\{[^}]*display:\s*block", style)
     assert re.search(r"\.stock-dialog\s*\{[^}]*position:\s*static", style)
+    # モーダルとしての高さ・あふれ制限も外し、内容が面内で全文読めるようにする
+    assert re.search(r"\.stock-dialog\s*\{[^}]*max-height:\s*none", style)
+    assert re.search(r"\.stock-dialog\s*\{[^}]*overflow:\s*visible", style)
     # JS が無いと働かない閉じるボタンは隠す
     assert re.search(r"\.dialog-close\s*\{[^}]*display:\s*none", style)
     # フォールバックの案内文は本文なので日本語
@@ -619,6 +639,19 @@ def test_no_js_modal_content_is_reachable(index_html):
     # 切り替え先のダイアログ本体（根拠・数値・引用）は常在している
     assert 'class="stock-dialog"' in index_html
     assert "記録上の判定" in index_html
+    # 通過銘柄すべてのダイアログが常在し、各々に根拠が入っていること。
+    # 期待する集合は一覧テストと同じく passing_tickers()（CSV 由来）から作る
+    fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
+    found = dict(re.findall(
+        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
+    assert set(found) == {t.lower() for t in passing_tickers()}
+    for ticker in passing_tickers():
+        d = html_mod.unescape(found[ticker.lower()])
+        assert f"{ticker} —" in d, ticker  # 見出し（ティッカーと銘柄名）
+        assert "win_10y" in d, ticker  # 判定根拠のフィールド名
+        assert "<blockquote>" in d, ticker  # 手紙の引用
+        excess = float(fwd[ticker]["excess_10y"]) * 100
+        assert f"{excess:+,.1f}%" in d, ticker  # 10年超過成績
 
 
 def test_verdict_overall_label_not_duplicated(index_html):
@@ -635,6 +668,41 @@ def test_detail_metric_labels_are_japanese(detail_html):
     assert "<td>xbrl</td>" not in detail_html
     assert "Data confidence</td><td>中</td>" in detail_html
     assert "Method</td><td>XBRLデータ</td>" in detail_html
+
+
+def _build_site_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_site", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_detail_label_maps_cover_csv_tokens():
+    # holdings.csv に実際に現れる信頼度・手法のトークンは、すべて生成側の
+    # 対応表（CONFIDENCE_JA / METHOD_JA）でカバーされていること。将来 CSV に
+    # 未対応のトークンが増えたら、ページに漏れる前にここで失敗させる。
+    mod = _build_site_module()
+    holdings = read_csv("holdings.csv")
+    for value in sorted({h["confidence"] for h in holdings}):
+        assert value in mod.CONFIDENCE_JA, value
+    for value in sorted({h["method"] for h in holdings}):
+        assert value in mod.METHOD_JA, value
+
+
+def test_detail_unknown_token_uses_japanese_fallback():
+    # 未知のトークンは英語のまま本文に出ず、固定の日本語フォールバックになる
+    import datetime
+    mod = _build_site_module()
+    holding = dict(next(h for h in read_csv("holdings.csv") if h["ticker"] == "IBM"))
+    holding["confidence"] = "unmapped-confidence-token"
+    holding["method"] = "unmapped-method-token"
+    page = mod.build_detail(holding, read_csv("criteria.csv"),
+                            read_csv("quotes.csv"), datetime.date.today())
+    assert "unmapped-confidence-token" not in page
+    assert "unmapped-method-token" not in page
+    assert f"Data confidence</td><td>{mod.UNKNOWN_LABEL_JA}</td>" in page
+    assert f"Method</td><td>{mod.UNKNOWN_LABEL_JA}</td>" in page
 
 
 def test_clickables_do_not_look_like_buttons(css):

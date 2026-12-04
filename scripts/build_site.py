@@ -9,6 +9,8 @@ v6 の要点:
 - 判定ボックスの全体ラベル文の重複（「混在（混在）」）を解消した。
 - 詳細ページの指標表では、CSV の英語トークン（信頼度 medium・手法 xbrl 等）を
   そのまま出さず、日本語の表示ラベルに置き換える（データ自体は変更しない）。
+  対応表に無い未知のトークンも英語のまま素通しせず、固定の日本語フォールバック
+  （「不明」）で出す。CSV 側の全トークンが対応表にあることはテストで担保する。
 
 v5 の要点（kako の修正指示 2026-12-04、v4 への判定を受けて）:
 - 日付と金額・数値の桁を全面で揃えた。日付はサイト全体で ISO 形式 YYYY-MM-DD の
@@ -560,9 +562,13 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
 
 # 詳細ページの本文は日本語という分担（v3〜）に従い、data/holdings.csv の
 # 英語トークンは表示ラベルに置き換える。CSV のデータ自体は変更しない。
-# 未知のトークンはそのまま出す（データを黙って落とさない）。
+# 未知のトークンは英語のまま素通しせず、固定の日本語フォールバックで出す
+# （本文に生の英語トークンが漏れるのを防ぐ）。CSV に新しいトークンが増えたら
+# テスト（test_detail_label_maps_cover_csv_tokens）が失敗して知らせるので、
+# そのときにこの対応表へ正しい訳語を足す。
 CONFIDENCE_JA = {"high": "高", "medium": "中", "low": "低"}
 METHOD_JA = {"xbrl": "XBRLデータ", "manual": "手作業"}
+UNKNOWN_LABEL_JA = "不明"
 
 # レーダーの軸: (表示名, 値の説明, 0..1 のスコア, 原データの表示)
 def radar_axes(h):
@@ -664,8 +670,8 @@ def build_detail(holding, criteria, quotes, today):
         ("Earnings variability (ni_cv)", fmt_num(holding["ni_cv"]), True),
         ("Loss years", fmt_int(holding["loss_years"]), True),
         ("Years of net income observed", fmt_int(holding["ni_years"]) + " yrs", True),
-        ("Data confidence", CONFIDENCE_JA.get(holding["confidence"], holding["confidence"]), False),
-        ("Method", METHOD_JA.get(holding["method"], holding["method"]), False),
+        ("Data confidence", CONFIDENCE_JA.get(holding["confidence"], UNKNOWN_LABEL_JA), False),
+        ("Method", METHOD_JA.get(holding["method"], UNKNOWN_LABEL_JA), False),
     ]
     metric_table = "".join(
         f"<tr><td>{esc(k)}</td><td class=\"num\">{esc(v)}</td></tr>" if is_num
