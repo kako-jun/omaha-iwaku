@@ -1,4 +1,14 @@
-"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v5）を生成する。
+"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v6）を生成する。
+
+v6 の要点:
+- 数値セルは「デフォルトで等幅数字」のセリフ体スタック --num を使う（CSS 側）。
+  tabular-nums だけでは、本文スタックの代替フォントが 'tnum' を持たず桁が揃わなかった。
+- モーダルの内容は JS 無効時にも届く: <dialog> は HTML に常在するので、
+  <noscript> 内の <style> で面内表示（display: block・静的配置）に切り替え、
+  閉じるボタンだけを隠す。JS 有効時の見た目・操作は従来どおり。
+- 判定ボックスの全体ラベル文の重複（「混在（混在）」）を解消した。
+- 詳細ページの指標表では、CSV の英語トークン（信頼度 medium・手法 xbrl 等）を
+  そのまま出さず、日本語の表示ラベルに置き換える（データ自体は変更しない）。
 
 v5 の要点（kako の修正指示 2026-12-04、v4 への判定を受けて）:
 - 日付と金額・数値の桁を全面で揃えた。日付はサイト全体で ISO 形式 YYYY-MM-DD の
@@ -367,6 +377,22 @@ def stock_dialog(h, f, by, market):
 </dialog>"""
 
 
+def dialogs_noscript():
+    # JS 無効時のフォールバック（v6）: <dialog> の内容は HTML に常在するので、
+    # 内容を複製せず、<noscript> 内の <style> で面内表示に切り替えるだけで
+    # 判定根拠・数値・引用の全文に届くようにする。閉じるボタンは JS が無いと
+    # 働かないので隠す。色は .stock-dialog の既存規則（テーマの2色）に従い、
+    # ここでは色の値を書かない。JS 有効時はこの <style> 自体が適用されない。
+    return """
+<noscript>
+  <p class="note">JavaScript が無効なため、通過銘柄の記録はモーダルではなく、この面に展開して表示する。</p>
+  <style>
+    .stock-dialog { display: block; position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 16px 0; }
+    .stock-dialog .dialog-close { display: none; }
+  </style>
+</noscript>"""
+
+
 def passing_table(passing, total_count, market):
     rows = []
     for h, f in passing:
@@ -415,7 +441,7 @@ def verdict_box(verdict_rows):
     <thead><tr><th>Window</th><th class="num">Valid Cohorts</th><th class="num">Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
     <tbody>{row("window5", "5 years")}{row("window10", "10 years")}</tbody>
   </table></div>
-  <p>全体ラベルは {overall}（混在）である。5年窓は「通らない」、10年窓は「通る」。
+  <p>全体ラベルは「{overall}」である。5年窓は「通らない」、10年窓は「通る」。
   本紙はその両方を載せ、都合のよい側だけを切り取ることはしない。有意性は主張しない。
   コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
   26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に
@@ -504,6 +530,7 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
   </div>
   {passing_table(passing, len(holdings), market)}
 {dialogs}
+{dialogs_noscript()}
   <div class="section-head">
     <h2 class="section-title">The Criteria Ledger</h2>
     <p class="section-sub">手紙から引いた基準。質的基準は数値で直接近似できない。「Letter Years」は data/quotes.csv の引用の年である。</p>
@@ -530,6 +557,12 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
 
 
 # ---------------------------------------------------------------- detail
+
+# 詳細ページの本文は日本語という分担（v3〜）に従い、data/holdings.csv の
+# 英語トークンは表示ラベルに置き換える。CSV のデータ自体は変更しない。
+# 未知のトークンはそのまま出す（データを黙って落とさない）。
+CONFIDENCE_JA = {"high": "高", "medium": "中", "low": "低"}
+METHOD_JA = {"xbrl": "XBRLデータ", "manual": "手作業"}
 
 # レーダーの軸: (表示名, 値の説明, 0..1 のスコア, 原データの表示)
 def radar_axes(h):
@@ -631,8 +664,8 @@ def build_detail(holding, criteria, quotes, today):
         ("Earnings variability (ni_cv)", fmt_num(holding["ni_cv"]), True),
         ("Loss years", fmt_int(holding["loss_years"]), True),
         ("Years of net income observed", fmt_int(holding["ni_years"]) + " yrs", True),
-        ("Data confidence", holding["confidence"], False),
-        ("Method", holding["method"], False),
+        ("Data confidence", CONFIDENCE_JA.get(holding["confidence"], holding["confidence"]), False),
+        ("Method", METHOD_JA.get(holding["method"], holding["method"]), False),
     ]
     metric_table = "".join(
         f"<tr><td>{esc(k)}</td><td class=\"num\">{esc(v)}</td></tr>" if is_num

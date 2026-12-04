@@ -2,7 +2,7 @@
 
 > 情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。
 
-「オマハ曰く / The Omaha Iwaku」の GUI モックアップ（v5）。英国タブロイド／FT 紙面の文法で組んだ新聞の第一面と、銘柄詳細ページ1件のサンプルからなる、触って確かめるための静的サイトである。文面は、題字・見出しなどの「題」の部分だけ英語、本文・説明文は日本語という分担（v3 で v2 の英語優先から逆転）。仕様の詳細は今後詰める前提のモックアップであり、掲載する内容はすべてリポジトリ既存のデータ（`data/*.csv`）と文書から作っている。
+「オマハ曰く / The Omaha Iwaku」の GUI モックアップ（v6）。英国タブロイド／FT 紙面の文法で組んだ新聞の第一面と、銘柄詳細ページ1件のサンプルからなる、触って確かめるための静的サイトである。文面は、題字・見出しなどの「題」の部分だけ英語、本文・説明文は日本語という分担（v3 で v2 の英語優先から逆転）。仕様の詳細は今後詰める前提のモックアップであり、掲載する内容はすべてリポジトリ既存のデータ（`data/*.csv`）と文書から作っている。
 
 ## ビルドとプレビュー
 
@@ -11,7 +11,7 @@ uv run python3 scripts/build_site.py            # dist/ へ生成
 uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 ```
 
-- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`stocks/ibm.html`、`style.css`、`assets/paper.webp`、場面イラスト3点（`assets/scene-moat.webp`、`assets/scene-mill.webp`、`assets/scene-shoes.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は第一面に最小限の1ブロックだけある: 場面イラストの読み込みごとのランダム選択と、銘柄モーダル（`<dialog>`）の開閉のみで、外部読み込みはしない。詳細ページには JS は無い。
+- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`stocks/ibm.html`、`style.css`、`assets/paper.webp`、場面イラスト3点（`assets/scene-moat.webp`、`assets/scene-mill.webp`、`assets/scene-shoes.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は第一面に最小限の1ブロックだけある: 場面イラストの読み込みごとのランダム選択と、銘柄モーダル（`<dialog>`）の開閉のみで、外部読み込みはしない。詳細ページには JS は無い。モーダルの内容は JS 無効時にも読める: `<dialog>` の内容は HTML に常在するため、`<noscript>` 内の `<style>` で面内表示に切り替えて全文を展開する（内容の複製はしない。JS が働かない閉じるボタンだけを隠す）。
 - プレビューは、生成した `index.html` をブラウザで直接開くだけでよい（相対パスだけで組んである）。ローカルサーバを使う場合は `python3 -m http.server -d dist 8000` でもよい。
 
 ## Cloudflare Pages へのデプロイ設定（想定）
@@ -71,4 +71,4 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 
 ## ページ重量（実測）
 
-ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。v5 の実測（2026-12-04）: dist 総量 251,639 bytes。内訳は index.html 40,251 / style.css 12,543 / stocks/ibm.html 10,843 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292（イラストは白地グレースケール化で再エンコード）。第一面の1回の表示で読み込む重量は、場面イラスト1点を含めて最大約 131KB（HTML+CSS+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
+ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。v6 の実測（2026-12-04）: dist 総量 253,173 bytes。内訳は index.html 40,624 / style.css 13,698 / stocks/ibm.html 10,849 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292（イラストは白地グレースケール化で再エンコード）。第一面の1回の表示で読み込む重量は、場面イラスト1点を含めて最大約 132KB（HTML+CSS+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。

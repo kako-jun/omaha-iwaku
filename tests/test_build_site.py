@@ -1,4 +1,4 @@
-"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v5）のテスト。観点表。
+"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v6）のテスト。観点表。
 
 ビルド（正常系）
   正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
@@ -42,6 +42,14 @@
 常時表示の案内
   正常: 全ページに class="guidance-bar" の帯と免責文言そのものがあり、
         CSS で .guidance-bar が position: fixed（画面下部に常時表示）になっている
+v6 の到達性・表記（レビュー指摘対応）
+  正常: JS 無効時もモーダルの内容に届く: <noscript> 内の <style> が <dialog> を
+        面内表示に切り替え（閉じるボタンは隠す）、内容自体は複製しない
+  異常: 判定ボックスの全体ラベル文に「混在（混在）」のような重複表記が無い
+  異常: 両ページに非 ISO の完全な日付表記（英語月名・スラッシュ・和暦風・
+        ゼロ埋め無し）が1件も無い（ISO 窓の存在確認だけでなく走査で担保する）
+  異常: 詳細ページの指標表に CSV の英語トークン（medium / xbrl 等）が
+        セル値として出ず、日本語の表示ラベル（中／XBRLデータ）で出る
 """
 import csv
 import html as html_mod
@@ -511,6 +519,26 @@ def test_v5_all_full_dates_are_iso(index_html, detail_html):
                                 modal.group(0))
     assert re.search(r"Reference fiscal year-end</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
                      detail_html)
+    # 強化（v6）: ISO 窓が「ある」ことだけでなく、両ページを走査して
+    # 非 ISO の完全な日付表記が1件も無いことを確認する。手紙の引用年
+    # （「1993年」だけの年次）や出典 URL は完全な日付ではないので対象外。
+    months = (r"(?:January|February|March|April|May|June|July|August|"
+              r"September|October|November|December)")
+    non_iso_patterns = [
+        months + r"\s+\d{1,2},\s+\d{4}\b",        # December 4, 2026 型
+        r"\b\d{1,2}\s+" + months + r"\s+\d{4}\b",  # 4 December 2026 型
+        r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},\s+\d{4}\b",
+        r"\b\d{4}/\d{1,2}/\d{1,2}\b",              # 2026/12/4 型
+        r"\b\d{1,2}/\d{1,2}/\d{4}\b",              # 12/4/2026 型
+        r"\d{4}年\d{1,2}月\d{1,2}日",              # 2026年12月4日 型
+        r"\b\d{4}\.\d{1,2}\.\d{1,2}\b",            # 2026.12.4 型
+        r"\b\d{4}-\d{1}-\d{1,2}\b",               # ゼロ埋め無し 2026-1-04 型
+        r"\b\d{4}-\d{2}-\d{1}\b",                 # ゼロ埋め無し 2026-12-4 型
+    ]
+    for page_name, page in (("index", index_html), ("detail", detail_html)):
+        for pat in non_iso_patterns:
+            m = re.search(pat, page)
+            assert m is None, (page_name, pat, m.group(0) if m else "")
 
 
 def test_v5_numeric_alignment_rules(index_html, detail_html, css):
@@ -571,6 +599,42 @@ def test_v5_mobile_line_break_fixes(index_html, css):
     # 和文の禁則処理は厳格モードで、本文系の要素に明示されている
     assert "line-break: strict" in css
     assert ".standfirst" in css and ".cols p" in css
+
+
+# ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
+def test_no_js_modal_content_is_reachable(index_html):
+    # JS 無効時も通過銘柄モーダルの内容（判定根拠・数値・引用）に届くこと。
+    # <dialog> の内容は HTML に常在するので、<noscript> 内の <style> が
+    # ダイアログを面内表示に切り替える（内容の複製はしない）。
+    blocks = re.findall(r"<noscript>(?P<body>.*?)</noscript>", index_html, flags=re.S)
+    fallback = [b for b in blocks if ".stock-dialog" in b]
+    assert fallback, "モーダル用の <noscript> フォールバックが無い"
+    style = fallback[0]
+    assert re.search(r"\.stock-dialog\s*\{[^}]*display:\s*block", style)
+    assert re.search(r"\.stock-dialog\s*\{[^}]*position:\s*static", style)
+    # JS が無いと働かない閉じるボタンは隠す
+    assert re.search(r"\.dialog-close\s*\{[^}]*display:\s*none", style)
+    # フォールバックの案内文は本文なので日本語
+    assert "JavaScript が無効なため" in style
+    # 切り替え先のダイアログ本体（根拠・数値・引用）は常在している
+    assert 'class="stock-dialog"' in index_html
+    assert "記録上の判定" in index_html
+
+
+def test_verdict_overall_label_not_duplicated(index_html):
+    # v6: overall には既に「混在」が入るため、本文で「混在（混在）」と重ねない
+    assert "混在（混在）" not in index_html
+    verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
+    assert "全体ラベルは「混在」である" in verdict
+
+
+def test_detail_metric_labels_are_japanese(detail_html):
+    # 詳細ページの本文は日本語: CSV の英語トークン（信頼度・手法）は
+    # セル値としてそのまま出さず、表示ラベルに置き換える（IBM は medium / xbrl）
+    assert "<td>medium</td>" not in detail_html
+    assert "<td>xbrl</td>" not in detail_html
+    assert "Data confidence</td><td>中</td>" in detail_html
+    assert "Method</td><td>XBRLデータ</td>" in detail_html
 
 
 def test_clickables_do_not_look_like_buttons(css):
