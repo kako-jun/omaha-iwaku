@@ -1,7 +1,7 @@
 """銘柄チャート（累積リターン指数）のテスト。観点表 charts-test-design.md の実装。
 
 幾何・キャプション系（GEO / CAP）の期待値は、実装の return_chart_points を
-使わず、data/forward_returns.csv と仕様（viewBox 520x250、余白 L48/R10/T14/B26、
+使わず、data/forward_returns.csv と仕様（viewBox 320x190、余白 L40/R8/T12/B24、
 実日付比例の x、範囲の 6% パッド・全点同値なら 10、座標は小数1桁）から
 テスト側で独立に再計算する。関数を直接叩くのは境界系（CNT / ABS / NEG の合成行）のみ。
 重量は正確値を固定せず、予算上限と、親コミット 0f18eda のビルド成果物を
@@ -9,7 +9,11 @@
 差分で担保する（git 履歴には依存しない）。
 
 観点とテストの対応:
-  GEO-01..07 座標・点マーカー・直線のみ・軸と viewBox・最大最小ラベル
+  GEO-01..09 座標・点マーカー・直線のみ・軸と viewBox・最大最小ラベル・
+               値ラベルの左余白フィット・年ラベルの位置
+  SIZE-01..02 CSS の表示幅上限（固定でなく上限）・ラベルの実効フォントサイズ
+               （SIZE-02 の表示幅はテスト側の定数でなく CSS の実宣言から、
+               表示倍率の分母は生成 SVG の viewBox から、それぞれパース）
   CAP-01..05 キャプションの期間・必須要素・ホライズン列挙・first/last_trade_date 不在・図の題
   PRES-01..03 モーダル/詳細への配置と位置
   ABS-01..03  2点・0点銘柄に出ない（関数/ページ）、点が落ちる条件
@@ -45,10 +49,10 @@ HORIZONS = (1, 3, 5, 10)
 TOL = 0.1  # 座標の比較許容差（小数1桁丸め1単位分＋余裕）
 
 # 仕様の定数（docs/site.md「銘柄チャート」節）
-LEFT, RIGHT, TOP, BOTTOM = 48.0, 10.0, 14.0, 26.0
-WIDTH, HEIGHT = 520.0, 250.0
+LEFT, RIGHT, TOP, BOTTOM = 40.0, 8.0, 12.0, 24.0
+WIDTH, HEIGHT = 320.0, 190.0
 PLOT_W, PLOT_H = WIDTH - LEFT - RIGHT, HEIGHT - TOP - BOTTOM
-BASE_Y = TOP + PLOT_H  # 224.0
+BASE_Y = TOP + PLOT_H  # 166.0
 
 
 # ---------- 独立再計算（実装関数を使わない） ----------
@@ -144,9 +148,12 @@ def circle_strings(fig):
 
 
 def value_labels(fig):
-    """[(y 属性文字列, テキスト), ...]（最大・最小の順。全点同値なら最大の1件だけ）。"""
+    """[(x 属性文字列, y 属性文字列, テキスト), ...]（最大・最小の順。
+
+    全点同値なら最大の1件だけ）。
+    """
     return re.findall(
-        r'<text class="chart-value" x="[^"]+" y="([^"]+)" text-anchor="end">([^<]+)</text>',
+        r'<text class="chart-value" x="([^"]+)" y="([^"]+)" text-anchor="end">([^<]+)</text>',
         fig,
     )
 
@@ -175,7 +182,7 @@ def test_geo_ma_polyline_matches_independent_recompute(index_html, figures_by_ti
     _pts, actual = assert_coords_match(figures_by_ticker["MA"], row)
     xs = [x for x, _y in actual]
     assert xs == sorted(xs) and len(set(xs)) == len(xs)  # x は単調増加
-    assert abs(xs[-1] - (WIDTH - RIGHT)) <= TOL  # 末点は右端 510.0
+    assert abs(xs[-1] - (WIDTH - RIGHT)) <= TOL  # 末点は右端 312.0
     assert actual[-1][1] == min(y for _x, y in actual)  # 末点が最大値＝最上
 
 
@@ -205,7 +212,7 @@ def test_geo_x_is_real_date_proportional(figures_by_ticker, ticker):
         dx_ratio = (xs[i + 1] - xs[i]) / (xs[i + 2] - xs[i + 1])
         dd_ratio = (ords[i + 1] - ords[i]) / (ords[i + 2] - ords[i + 1])
         assert abs(dx_ratio - dd_ratio) <= 0.01, (ticker, i, dx_ratio, dd_ratio)
-    # 等間隔配置（2点目 = 48 + 462/4 = 163.5）にはなっていない
+    # 等間隔配置（2点目 = 40 + 272/4 = 108.0）にはなっていない
     assert abs(xs[1] - (LEFT + PLOT_W / 4)) > 20
 
 
@@ -236,13 +243,14 @@ def test_geo_only_straight_polyline_elements(figures_by_ticker):
 def test_geo_axes_and_viewbox(figures_by_ticker):
     # GEO-06: viewBox と軸線2本が仕様どおり（全7図）
     for ticker, fig in figures_by_ticker.items():
-        assert 'viewBox="0 0 520 250"' in fig, ticker
+        assert 'viewBox="0 0 320 190"' in fig, ticker
         axes = re.findall(
             r'<line class="chart-axis" x1="([^"]+)" y1="([^"]+)" '
             r'x2="([^"]+)" y2="([^"]+)"/>', fig)
         assert len(axes) == 2, ticker
-        assert ("48.0", "14.0", "48.0", "224.0") in axes, ticker  # 縦軸
-        assert ("48.0", "224.0", "510.0", "224.0") in axes, ticker  # 横軸
+        assert ("40.0", "12.0", "40.0", "166.0") in axes, ticker  # 縦軸
+        # 横軸の右端 312.0 は WIDTH - RIGHT から導出される値
+        assert ("40.0", "166.0", "312.0", "166.0") in axes, ticker  # 横軸
 
 
 @pytest.mark.parametrize("ticker", ["MA", "CMCSA", "JNJ", "IBM"])
@@ -253,7 +261,7 @@ def test_geo_value_labels_are_observed_extremes(figures_by_ticker, ticker):
     pts = spec_points(row)
     coords = spec_coords(pts)
     values = [v for _d, v, _n in pts]
-    labels = {text: float(y) for y, text in value_labels(fig)}
+    labels = {text: float(y) for _x, y, text in value_labels(fig)}
     exp_max = f"{max(values):,.0f}"
     exp_min = f"{min(values):,.0f}"
     assert set(labels) == {exp_max, exp_min}, (ticker, labels)
@@ -261,6 +269,38 @@ def test_geo_value_labels_are_observed_extremes(figures_by_ticker, ticker):
     y_at_min = coords[values.index(min(values))][1]
     assert abs(labels[exp_max] - y_at_max) <= TOL, ticker
     assert abs(labels[exp_min] - y_at_min) <= TOL, ticker
+
+
+def test_geo_value_labels_fit_left_margin_by_estimated_width(figures_by_ticker):
+    # GEO-08（GEO-07 の拡張）: 値ラベルは全図で x = LEFT-5 = 35.0（右端揃え）に
+    # 置かれ、最長ラベルでも左端が viewBox の外へはみ出さない。
+    # ただし左端の判定は推定幅ベースであり、ブラウザ描画による実測ではない:
+    # 最長は MA の「1,544」で、docs/site.md の算定では 11px の --num で
+    # 約 25px 幅と推定する。左端の推定位置 = 35.0 - 25 ≒ 10.0 で、0 以上に
+    # 収まることだけを保証する（実際の字幅はフォント依存であり、ここでは
+    # 描画して測っていない）。
+    longest_width = 25.0  # 「1,544」の推定幅（ハードコードの推定値。描画実測ではない）
+    for ticker, fig in figures_by_ticker.items():
+        labels = value_labels(fig)
+        assert labels, ticker
+        for x, _y, _text in labels:
+            assert float(x) == LEFT - 5 == 35.0, (ticker, x)
+    ma_texts = [text for _x, _y, text in value_labels(figures_by_ticker["MA"])]
+    assert "1,544" in ma_texts, ma_texts  # 最長ラベルが MA に実在すること
+    assert (LEFT - 5) - longest_width >= 0  # 推定左端 ≒ 10.0 でクリップしない（推定ベース）
+
+
+def test_geo_year_labels_sit_below_axis_within_viewbox(figures_by_ticker):
+    # GEO-09: 年ラベルは y = HEIGHT-6 = 184.0 で、横軸より下（フォントサイズ
+    # 11px 分の余地あり）かつ viewBox の内側に収まる（全7図・各2件）
+    for ticker, fig in figures_by_ticker.items():
+        ys = re.findall(r'<text class="chart-year" x="[^"]+" y="([^"]+)"', fig)
+        assert len(ys) == 2, ticker
+        for y_str in ys:
+            y = float(y_str)
+            assert y == HEIGHT - 6 == 184.0, (ticker, y)
+            assert BASE_Y < y - 11, (ticker, y)  # 軸の下に文字高さ分の余地
+            assert y <= HEIGHT, (ticker, y)
 
 
 # ---------- CAP: キャプションと題 ----------
@@ -521,6 +561,63 @@ def test_col_svg_has_no_color_attributes(figures_by_ticker):
         assert styles == ["max-width:100%;height:auto"], (ticker, styles)
 
 
+# ---------- SIZE: 表示サイズ ----------
+def css_rule(css, selector):
+    m = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert m, selector
+    return m.group(1)
+
+
+def css_display_max_width(css):
+    """表示幅上限（px）を site/style.css の .chart-figure svg 規則の実宣言
+    （width: min(300px, 100%)）からパースする。テスト側に 300.0 を複写した
+    定数ではなく CSS の実宣言を使うので、CSS 側の上限が変われば SIZE-02 の
+    実効サイズ計算も連動して変わる（viewBox 幅 WIDTH に対する表示倍率の分子）。"""
+    rule = css_rule(css, ".chart-figure svg")
+    m = re.search(r"width:\s*min\(\s*([\d.]+)px\s*,\s*100%\s*\)", rule)
+    assert m, rule
+    return float(m.group(1))
+
+
+def test_size_svg_display_width_is_capped_not_fixed(css):
+    # SIZE-01: .chart-figure svg の幅は 300px 固定ではなく上限であること。
+    # width: min(300px, 100%) により、狭い画面ではコンテナ幅（100%）まで
+    # 縮む。中央寄せの margin: 0 auto も併せて固定する。
+    rule = css_rule(css, ".chart-figure svg")
+    assert "width: min(300px, 100%)" in rule
+    assert "width: 300px" not in rule.replace("width: min(300px, 100%)", "")
+    assert "margin: 0 auto" in rule
+
+
+def svg_viewbox_width(fig):
+    """生成された図の SVG viewBox（例: viewBox="0 0 320 190"）から幅を
+    パースする。SIZE-02 の表示倍率の分母をテスト側の仕様定数 WIDTH の
+    複写でなく生成 SVG の実宣言から取るためのヘルパー。"""
+    m = re.search(r'viewBox="0 0 ([\d.]+) [\d.]+"', fig)
+    assert m, fig[:200]
+    return float(m.group(1))
+
+
+def test_size_label_effective_font_size_stays_readable(css, figures_by_ticker):
+    # SIZE-02: 年・値ラベルは 11px のまま、表示倍率を掛けた実効サイズが
+    # 10.3125px で、判読の下限 9px を満たす。表示倍率は、CSS の
+    # .chart-figure svg 規則の実宣言からパースした表示幅上限（300px）を、
+    # 生成 SVG の viewBox からパースした幅（320）で割ったもので、
+    # 分子・分母ともテスト側の定数の複写ではない。
+    display_max_width = css_display_max_width(css)
+    assert display_max_width == 300.0
+    viewbox_widths = {svg_viewbox_width(fig) for fig in figures_by_ticker.values()}
+    assert len(viewbox_widths) == 1, viewbox_widths  # 全図で viewBox 幅は同一
+    viewbox_width = viewbox_widths.pop()
+    assert viewbox_width == WIDTH  # パース値が仕様定数と一致することの確認
+    rule = css_rule(css, ".chart-year, .chart-value")
+    m = re.search(r"font-size:\s*([\d.]+)px", rule)
+    assert m and float(m.group(1)) == 11.0
+    effective = float(m.group(1)) * display_max_width / viewbox_width
+    assert effective == 10.3125
+    assert effective >= 9.0
+
+
 # ---------- JS: スクリプトと外部リソース ----------
 def test_js_chart_adds_no_script(index_html, detail_html):
     # JS-01: チャートは JS を追加していない（script は従来の1つだけ・chart 言及なし）
@@ -547,8 +644,8 @@ def test_js_chart_loads_no_external_resource(figures_by_ticker, css):
 PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # docs/site.md 記録の per-file 増加分（bytes）。日付行などの日付依存差を
 # 吸収するため ±128 bytes の許容を持たせ、正確値の固定はしない。
-EXPECTED_DELTAS = {"index.html": 9136, "stocks/ibm.html": 1518, "style.css": 955}
-EXPECTED_TOTAL_DELTA = 11609
+EXPECTED_DELTAS = {"index.html": 9110, "stocks/ibm.html": 1514, "style.css": 1067}
+EXPECTED_TOTAL_DELTA = 11691
 
 
 @pytest.fixture(scope="module")
@@ -610,7 +707,7 @@ def test_neg_cmcsa_below_100_stays_inside_axis(figures_by_ticker):
         assert TOP <= y <= BASE_Y
     by_horizon = {n: xy for (_d, _v, n), xy in zip(pts, actual)}
     assert by_horizon[5][1] == max(y for _x, y in actual)  # 最下だが軸内
-    labels = {text: float(y) for y, text in value_labels(fig)}
+    labels = {text: float(y) for _x, y, text in value_labels(fig)}
     assert "76" in labels  # 75.8448 の整形値
     assert abs(labels["76"] - by_horizon[5][1]) <= TOL
 
@@ -623,7 +720,7 @@ def test_neg_all_negative_series_draws():
     assert "nan" not in fig.lower() and "inf" not in fig.lower()
     for _x, y in polyline_points(fig):
         assert TOP <= y <= BASE_Y
-    texts = {text for _y, text in value_labels(fig)}
+    texts = {text for _x, _y, text in value_labels(fig)}
     assert texts == {"100", "40"}  # 最大=初点 100、最小=100×(1-0.6)=40
 
 
@@ -638,7 +735,7 @@ def test_neg_flat_and_all_equal_series(figures_by_ticker):
     assert "nan" not in fig.lower() and "inf" not in fig.lower()
     ys = [y for _x, y in polyline_points(fig)]
     assert len(set(ys)) == 1  # パッド代替値 10 で域が作られ、全頂点 y は同一で有限
-    texts = [text for _y, text in value_labels(fig)]
+    texts = [text for _x, _y, text in value_labels(fig)]
     # レビュー指摘による仕様変更: max=min=100 では同じ値・同じ高さのラベルが
     # 重なるため、ラベルはちょうど1つだけ出す（2つ出る旧期待値から変更）
     assert texts == ["100"]
@@ -657,7 +754,7 @@ def test_neg_extremes_rounding_to_same_label_emit_one_label():
     assert fig != ""
     assert "nan" not in fig.lower() and "inf" not in fig.lower()
     assert len(polyline_points(fig)) == 4  # entry + 到達した3ホライズン
-    texts = [text for _y, text in value_labels(fig)]
+    texts = [text for _x, _y, text in value_labels(fig)]
     assert texts == ["100"]
 
 
