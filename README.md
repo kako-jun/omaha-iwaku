@@ -47,6 +47,10 @@
 | [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
 | [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
+| [docs/design-references.md](docs/design-references.md) | 英国タブロイド紙面と FT のピンク紙のデザイン調査（実物の観察記録。Issue #12） |
+| [docs/site.md](docs/site.md) | 新聞紙面モックアップのビルド・プレビュー・デプロイ方法とデザイン根拠の要約（Issue #12） |
+| [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から静的サイトを `dist/` へ生成（標準ライブラリのみ・JS なし） |
+| [site/](site/) | サイトの素材（`style.css` と `assets/` の紙テクスチャ・風刺画。生成物は `dist/` で gitignore 済み） |
 
 ## 使い方
 
@@ -60,6 +64,7 @@ uv run python3 scripts/compare_baseline.py # 分位の集計と検定
 uv run python3 scripts/fetch_letters.py    # 手紙を .cache/letters/ に取得（要ネットワーク・curl・pdftotext）
 uv run python3 scripts/verify_quotes.py    # 引用の検証（全件通れば終了コード 0）
 uv run python3 scripts/verify_mistakes.py  # 失敗の台帳の引用・整合の検証（全件通れば終了コード 0）
+uv run python3 scripts/build_site.py       # 静的サイトを dist/ へ生成（詳細は docs/site.md）
 ```
 
 `build_forward_returns.py` は `.cache` に日足が無いと Yahoo から取得するため、Yahoo 側の調整値の変化で `data/forward_returns.csv` の値が数 ppm 程度ずれることがある。

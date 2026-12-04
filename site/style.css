@@ -1,0 +1,261 @@
+/* オマハ曰く — 紙面スタイル
+   色はこのテーマブロックの2色だけを使う。それ以外の場所に色の値を書かない。
+   寸法はテーマブロックに入れない（テーマは色のみ）。 */
+:root {
+  --paper: #FFF1E5;
+  --ink: #111111;
+}
+
+/* フォントは Web フォントを使わず、システムフォントのスタックのみ。 */
+:root {
+  --serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "YuMincho", "Yu Mincho",
+    "Noto Serif JP", Georgia, serif;
+  --sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { margin: 0; padding: 0; }
+
+body {
+  margin: 0;
+  padding: 0 0 64px 0; /* 下部の常時表示バーの分 */
+  background-color: var(--paper);
+  background-image: url("assets/paper.webp");
+  background-repeat: repeat;
+  background-size: 512px 512px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.sheet {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 28px 40px;
+  border-left: 1px solid var(--ink);
+  border-right: 1px solid var(--ink);
+}
+
+/* ---------- 題字帯 ---------- */
+.top-strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 6px;
+}
+
+.masthead { text-align: center; padding: 10px 0 4px; }
+.masthead h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: clamp(56px, 11vw, 118px);
+  letter-spacing: 0.08em;
+  line-height: 1.05;
+}
+.masthead .masthead-en {
+  font-family: var(--serif);
+  font-size: 13px;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.date-strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-top: 3px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  padding: 5px 2px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.date-strip .slogan { letter-spacing: 0.2em; }
+
+/* ---------- 見出し ---------- */
+.kicker {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  margin: 26px 0 6px;
+}
+.lead-headline {
+  font-family: var(--sans);
+  font-weight: 900;
+  font-size: clamp(34px, 5.6vw, 62px);
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  margin: 0 0 10px;
+}
+.standfirst {
+  font-size: 17px;
+  line-height: 1.6;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 12px;
+  margin: 0 0 14px;
+}
+h2.section-title {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 27px;
+  margin: 0 0 4px;
+  letter-spacing: 0.04em;
+}
+.section-head {
+  border-top: 3px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  padding: 8px 0 6px;
+  margin: 34px 0 14px;
+}
+.section-head .section-sub { font-size: 13px; margin: 0; }
+
+.byline {
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  margin: 0 0 8px;
+}
+
+/* ---------- 段組 ---------- */
+.cols { columns: 3; column-gap: 28px; column-rule: 1px solid var(--ink); }
+.cols p { margin: 0 0 10px; text-align: justify; }
+.cols-2 { columns: 2; column-gap: 28px; column-rule: 1px solid var(--ink); }
+.cols-2 p { margin: 0 0 10px; text-align: justify; }
+@media (max-width: 900px) { .cols { columns: 2; } }
+@media (max-width: 620px) {
+  .cols, .cols-2 { columns: 1; }
+  .sheet { padding: 14px 14px 32px; border-left: none; border-right: none; }
+}
+
+/* ---------- 風刺画 ---------- */
+.cartoon {
+  border: 1px solid var(--ink);
+  padding: 10px 10px 6px;
+  margin: 18px 0 6px;
+}
+.cartoon img { display: block; width: 100%; height: auto; }
+.cartoon figcaption { text-align: center; padding-top: 8px; }
+.cartoon .cartoon-title {
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  font-size: 15px;
+}
+.cartoon .cartoon-note { font-size: 12.5px; margin: 3px 0 4px; }
+
+/* ---------- 表（横罫のみ） ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+caption {
+  text-align: left;
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding-bottom: 6px;
+}
+th, td {
+  border-top: 1px solid var(--ink);
+  padding: 5px 8px 5px 2px;
+  text-align: left;
+  vertical-align: top;
+}
+thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-family: var(--sans); font-size: 12px; letter-spacing: 0.06em; }
+tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td .en { display: block; font-size: 11.5px; }
+
+/* ---------- 引用 ---------- */
+.quotes { columns: 2; column-gap: 28px; column-rule: 1px solid var(--ink); }
+@media (max-width: 620px) { .quotes { columns: 1; } }
+blockquote {
+  margin: 0 0 14px;
+  break-inside: avoid;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+blockquote p { margin: 0; text-align: justify; }
+blockquote footer {
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- 判定ボックス（反転） ---------- */
+.verdict {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 18px 22px 14px;
+  margin: 30px 0 6px;
+}
+.verdict h2 {
+  margin: 0 0 6px;
+  font-family: var(--sans);
+  font-weight: 900;
+  font-size: 26px;
+  letter-spacing: 0.04em;
+}
+.verdict table { color: var(--paper); font-size: 14px; }
+.verdict th, .verdict td { border-top: 1px solid var(--paper); }
+.verdict thead th { border-top: 2px solid var(--paper); border-bottom: 1px solid var(--paper); }
+.verdict tbody tr:last-child td { border-bottom: 2px solid var(--paper); }
+.verdict p { margin: 8px 0; text-align: justify; }
+.verdict .verdict-word { font-size: 19px; font-weight: 900; font-family: var(--sans); }
+
+/* ---------- 銘柄詳細 ---------- */
+.detail-headline {
+  font-family: var(--sans);
+  font-weight: 900;
+  font-size: clamp(32px, 5vw, 54px);
+  line-height: 1.1;
+  margin: 18px 0 8px;
+}
+.radar-wrap { text-align: center; margin: 10px 0; }
+.radar-grid { stroke: var(--ink); fill: none; stroke-width: 1; }
+.radar-axis { stroke: var(--ink); stroke-width: 1; }
+.radar-shape { fill: var(--ink); fill-opacity: 0.22; stroke: var(--ink); stroke-width: 2; }
+.radar-dot { fill: var(--ink); }
+.radar-label { font-family: var(--sans); font-size: 12.5px; font-weight: 700; fill: var(--ink); }
+.radar-value { font-family: var(--sans); font-size: 11px; fill: var(--ink); }
+.back-link { font-family: var(--sans); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+
+.note { font-size: 13px; text-align: justify; }
+.hairline { border: none; border-top: 1px solid var(--ink); margin: 22px 0; }
+
+/* ---------- 奥付・常時表示の案内 ---------- */
+.colophon { border-top: 3px solid var(--ink); margin-top: 36px; padding-top: 10px; font-size: 12.5px; }
+.colophon p { margin: 4px 0; text-align: justify; }
+
+.guidance-bar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  padding: 8px 14px;
+  text-align: center;
+  z-index: 10;
+}
