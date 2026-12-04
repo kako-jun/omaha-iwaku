@@ -372,14 +372,15 @@ a:focus-visible,
 /* ---------- Cumulative return chart (per-stock figure) ---------- */
 /* Same figure treatment as the scene illustration: a hairline frame on the
    paper, an English title, and a Japanese caption. The line is a single ink
-   stroke with a filled dot at each observed point; no gridlines. */
+   stroke with a filled dot at each observed point; no gridlines. The SVG is
+   a small inset: capped at 300px wide, viewBox drawn near display size. */
 .chart-figure {
   border: 1px solid var(--ink);
   padding: 8px 8px 4px;
   margin: 12px 0;
   text-align: center;
 }
-.chart-figure svg { display: block; width: 100%; height: auto; }
+.chart-figure svg { display: block; width: min(300px, 100%); margin: 0 auto; height: auto; }
 .chart-title {
   font-weight: 700;
   letter-spacing: 0.2em;

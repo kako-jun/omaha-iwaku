@@ -395,8 +395,12 @@ def return_chart_figure(f):
     points = return_chart_points(f)
     if len(points) < 3:
         return ""
-    width, height = 520.0, 250.0
-    left, right, top, bottom = 48.0, 10.0, 14.0, 26.0
+    # 寸法は表示実寸（CSS で幅 300px 級に抑える）に合わせて設計する:
+    # viewBox を実寸近くに置くことで、11px のラベルが縮小後も実効
+    # 10px 級で判読できる。左余白 40 は最長ラベル "1,544"（11px で
+    # 約 25px 幅）＋軸との間隔 5 を収める幅。
+    width, height = 320.0, 190.0
+    left, right, top, bottom = 40.0, 8.0, 12.0, 24.0
     plot_w, plot_h = width - left - right, height - top - bottom
     t0, t1 = points[0][0].toordinal(), points[-1][0].toordinal()
     span = max(1, t1 - t0)
@@ -445,7 +449,7 @@ def return_chart_figure(f):
     return f"""
   <figure class="chart-figure">
     <div class="chart-title">Cumulative Return — Indexed</div>
-    <svg viewBox="0 0 520 250" role="img" aria-label="Cumulative return index chart" style="max-width:100%;height:auto">
+    <svg viewBox="0 0 320 190" role="img" aria-label="Cumulative return index chart" style="max-width:100%;height:auto">
       <line class="chart-axis" x1="{left:.1f}" y1="{top:.1f}" x2="{left:.1f}" y2="{base_y}"/>
       <line class="chart-axis" x1="{left:.1f}" y1="{base_y}" x2="{width - right:.1f}" y2="{base_y}"/>
       {"".join(value_labels)}
