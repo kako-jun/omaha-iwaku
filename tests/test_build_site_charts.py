@@ -12,7 +12,8 @@
   GEO-01..09 座標・点マーカー・直線のみ・軸と viewBox・最大最小ラベル・
                値ラベルの左余白フィット・年ラベルの位置
   SIZE-01..02 CSS の表示幅上限（固定でなく上限）・ラベルの実効フォントサイズ
-               （SIZE-02 の表示幅はテスト側の定数でなく CSS の実宣言からパース）
+               （SIZE-02 の表示幅はテスト側の定数でなく CSS の実宣言から、
+               表示倍率の分母は生成 SVG の viewBox から、それぞれパース）
   CAP-01..05 キャプションの期間・必須要素・ホライズン列挙・first/last_trade_date 不在・図の題
   PRES-01..03 モーダル/詳細への配置と位置
   ABS-01..03  2点・0点銘柄に出ない（関数/ページ）、点が落ちる条件
@@ -573,7 +574,7 @@ def css_display_max_width(css):
     定数ではなく CSS の実宣言を使うので、CSS 側の上限が変われば SIZE-02 の
     実効サイズ計算も連動して変わる（viewBox 幅 WIDTH に対する表示倍率の分子）。"""
     rule = css_rule(css, ".chart-figure svg")
-    m = re.search(r"width:\s*min\(([\d.]+)px,\s*100%\)", rule)
+    m = re.search(r"width:\s*min\(\s*([\d.]+)px\s*,\s*100%\s*\)", rule)
     assert m, rule
     return float(m.group(1))
 
@@ -588,17 +589,31 @@ def test_size_svg_display_width_is_capped_not_fixed(css):
     assert "margin: 0 auto" in rule
 
 
-def test_size_label_effective_font_size_stays_readable(css):
+def svg_viewbox_width(fig):
+    """生成された図の SVG viewBox（例: viewBox="0 0 320 190"）から幅を
+    パースする。SIZE-02 の表示倍率の分母をテスト側の仕様定数 WIDTH の
+    複写でなく生成 SVG の実宣言から取るためのヘルパー。"""
+    m = re.search(r'viewBox="0 0 ([\d.]+) [\d.]+"', fig)
+    assert m, fig[:200]
+    return float(m.group(1))
+
+
+def test_size_label_effective_font_size_stays_readable(css, figures_by_ticker):
     # SIZE-02: 年・値ラベルは 11px のまま、表示倍率を掛けた実効サイズが
     # 10.3125px で、判読の下限 9px を満たす。表示倍率は、CSS の
-    # .chart-figure svg 規則の実宣言からパースした表示幅上限（300px）を
-    # viewBox 幅 WIDTH（320）で割ったもので、テスト側の定数の複写ではない。
+    # .chart-figure svg 規則の実宣言からパースした表示幅上限（300px）を、
+    # 生成 SVG の viewBox からパースした幅（320）で割ったもので、
+    # 分子・分母ともテスト側の定数の複写ではない。
     display_max_width = css_display_max_width(css)
     assert display_max_width == 300.0
+    viewbox_widths = {svg_viewbox_width(fig) for fig in figures_by_ticker.values()}
+    assert len(viewbox_widths) == 1, viewbox_widths  # 全図で viewBox 幅は同一
+    viewbox_width = viewbox_widths.pop()
+    assert viewbox_width == WIDTH  # パース値が仕様定数と一致することの確認
     rule = css_rule(css, ".chart-year, .chart-value")
     m = re.search(r"font-size:\s*([\d.]+)px", rule)
     assert m and float(m.group(1)) == 11.0
-    effective = float(m.group(1)) * display_max_width / WIDTH
+    effective = float(m.group(1)) * display_max_width / viewbox_width
     assert effective == 10.3125
     assert effective >= 9.0
 
