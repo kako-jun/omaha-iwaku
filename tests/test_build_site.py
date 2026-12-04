@@ -1,0 +1,716 @@
+"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v6）のテスト。観点表。
+
+ビルド（正常系）
+  正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
+        assets/paper.webp と場面イラスト3点（scene-moat / scene-mill / scene-shoes）が揃い、
+        第一面の主要セクション（題字・判定ボックス・通過銘柄一覧・基準の台帳・原文引用・奥付）が全部ある
+  境界: 2回ビルドすると生成物（HTML/CSS/画像）がバイト単位で一致する（同一日内での決定性。
+        イラストのランダム選択は実行時 JS で、生成物自体は決定的）
+  異常: ビルドスクリプトはネットワーク系モジュール（urllib / requests / socket）を
+        import しない（オフラインで動く前提の静的確認）
+内容の忠実さ（data/*.csv が正本）
+  正常: 基準の台帳表の行数 = data/criteria.csv の行数で、全基準の ID・和名・英名が出る
+  正常: 引用は基準ごとに年順の先頭2件が選ばれ、原文（unescape 後）が一字一句そのまま載り、
+        年と source_url（Berkshire Hathaway Letter の出典リンク）も一致する
+銘柄の見せ方（追加仕様 2026-12-04）
+  正常: 一覧（Table 2）に出るのは data/forward_returns.csv の win_10y = "win" の銘柄だけ。
+        行数 = win 件数で、不通過のティッカー（IBM 等）は一覧表に出ない
+  正常: 一覧の各ティッカーに <dialog> のモーダルが対応し、判定根拠（win_10y・10年超過成績）、
+        取得時指標、手紙の引用（C04・C05 の原文）がその場で読める
+判定の正直さ
+  正常: 判定ボックスに 5年「通らない」・10年「通る」・全体「混在」が揃って載り、
+        有意性を主張しない文言と未判定率の注記がある
+  異常: 都合のよい側（「通る」）だけが単独で載る形になっていない（「通らない」が同じ節内にある）
+規律（生成 HTML/CSS の機械チェック）
+  異常: 絵文字（絵文字レンジの文字）が HTML/CSS に無い
+  異常: 禁止コピー（買うべき / 狙い目 / おすすめ / お勧め / 買い時 / 今が買い / buy now 等）が無い
+  異常: 色はテーマの2色（--paper #FFBE9D / --ink #111111）だけ。16進数色・rgb()/hsl() は
+        テーマ定義ブロックの外に出ず、色名（red / white 等）も使わない。HTML 側にも色指定は無い
+  異常: 表は属性なしの素の <table> だけ。外部リソース読み込み（http(s) の link/img/script、
+        CSS の @import / 外部 url()）は無い。引用の出典などの <a> 内容リンクは読み込みと区別する
+  異常: <script> は第一面に1つだけ（場面イラストのランダム選択とモーダルの開閉のみ・外部読み込みなし）、
+        詳細ページには無い
+重量予算
+  境界: 紙テクスチャ paper.webp は 15KB（15*1024）以下（鏡像タイリングで継ぎ目なし）
+  境界: 場面イラストは各 85KB（85*1024）以下。読み込みごとに表示されるのは1点だけ
+  境界: dist 総量は 260KB（260*1024）以下として記録・検証する。コピーされた画像は
+        site/assets/ の原物とバイト一致する
+レーダーチャート
+  正常: 詳細ページに inline SVG の六角形（radar-shape の頂点6つ・グリッド4環）があり、
+        6軸ラベル（測れる4軸 ROE / Debt / Equity / Earnings Stability / PER と、仮の2軸
+        PBR (provisional) / Years Observed (provisional)）が全部出る。仮の軸の説明文もある
+常時表示の案内
+  正常: 全ページに class="guidance-bar" の帯と免責文言そのものがあり、
+        CSS で .guidance-bar が position: fixed（画面下部に常時表示）になっている
+v6 の到達性・表記（レビュー指摘対応）
+  正常: JS 無効時もモーダルの内容に届く: <noscript> 内の <style> が <dialog> を
+        面内表示に切り替え（閉じるボタンは隠す・高さとあふれの制限も外す）、
+        内容自体は複製しない。通過銘柄すべての <dialog> が常在し、
+        各々に判定根拠（win_10y・10年超過成績）と引用が入っている
+  異常: 判定ボックスの全体ラベル文に「混在（混在）」のような重複表記が無い
+  異常: 両ページに非 ISO の完全な日付表記（英語月名・カンマ無しの略称月名・
+        小文字の月名・スラッシュ・和暦風・ゼロ埋め無し）が1件も無い
+        （ISO 窓の存在確認だけでなく走査で担保する）
+  異常: 詳細ページの指標表に CSV の英語トークン（medium / xbrl 等）が
+        セル値として出ず、日本語の表示ラベル（中／XBRLデータ）で出る
+  異常: holdings.csv に現れる信頼度・手法のトークンはすべて生成側の対応表に
+        あり、未知のトークンは英語のまま出ず日本語フォールバックになる
+"""
+import csv
+import html as html_mod
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "build_site.py"
+
+GUIDANCE = (
+    "本紙は情報提供・教育目的の研究モックアップであり、投資助言ではありません。"
+    "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
+)
+
+PAPER_BUDGET = 15 * 1024  # docs/design-references.md のタイル上限の目安 15KB
+SCENE_BUDGET = 85 * 1024  # 場面イラスト1点の予算（v1 の人物画 227KB から大幅削減）
+SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp")
+TOTAL_BUDGET = 260 * 1024  # dist 総量の予算（実測はテスト内で算出して検証）
+
+
+def read_csv(name):
+    with open(ROOT / "data" / name, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def build(out_dir):
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--out", str(out_dir)],
+        cwd=ROOT, capture_output=True, text=True, timeout=120,
+    )
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    out = tmp_path_factory.mktemp("dist")
+    r = build(out)
+    assert r.returncode == 0, r.stderr
+    return out
+
+
+@pytest.fixture(scope="module")
+def index_html(built):
+    return (built / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def detail_html(built):
+    return (built / "stocks" / "ibm.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def css(built):
+    return (built / "style.css").read_text(encoding="utf-8")
+
+
+def table_segment(page, caption_head):
+    """caption に caption_head を含む <table>…</table> の断片を返す。"""
+    m = re.search(
+        r"<table><caption>[^<]*" + re.escape(caption_head) + r".*?</table>",
+        page, flags=re.S,
+    )
+    assert m, caption_head
+    return m.group(0)
+
+
+def tbody_row_count(segment):
+    body = re.search(r"<tbody>(.*)</tbody>", segment, flags=re.S).group(1)
+    return body.count("<tr>")
+
+
+# ---------- ビルド ----------
+def test_build_outputs_exist(built):
+    for rel in ("index.html", "stocks/ibm.html", "style.css", "assets/paper.webp",
+                *[f"assets/{n}" for n in SCENES]):
+        p = built / rel
+        assert p.is_file() and p.stat().st_size > 0, rel
+    assert not (built / "assets" / "cartoon.webp").exists()  # 人物の風刺画は v2 で廃止
+
+
+def test_build_index_key_sections(index_html):
+    for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "The Criteria Ledger",
+                   "From the Letters Themselves", "Stocks That Passed",
+                   'class="colophon"', "The Simulation Verdict"):
+        assert marker in index_html, marker
+
+
+def test_build_detail_key_sections(detail_html):
+    for marker in ("IBM", "The Six-Axis Radar", "Figures at Acquisition",
+                   "Net Income History", "The Related Criteria"):
+        assert marker in detail_html, marker
+
+
+def test_build_is_deterministic(built, tmp_path):
+    out2 = tmp_path / "dist2"
+    r = build(out2)
+    assert r.returncode == 0, r.stderr
+    for rel in ("index.html", "stocks/ibm.html", "style.css", "assets/paper.webp",
+                *[f"assets/{n}" for n in SCENES]):
+        assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
+
+
+def test_build_script_uses_no_network():
+    src = SCRIPT.read_text(encoding="utf-8")
+    for mod in ("urllib", "requests", "socket", "http.client"):
+        assert f"import {mod}" not in src and f"from {mod}" not in src, mod
+
+
+# ---------- 内容の忠実さ ----------
+def test_criteria_table_matches_csv(index_html):
+    criteria = read_csv("criteria.csv")
+    seg = table_segment(index_html, "Table 1")
+    assert tbody_row_count(seg) == len(criteria)
+    plain = html_mod.unescape(seg)  # 英名の ' などは HTML エスケープされて出るため戻して比べる
+    for c in criteria:
+        assert f"<td>{c['id']}</td>" in seg, c["id"]
+        assert c["name_ja"] in plain and c["name_en"] in plain, c["id"]
+
+
+def picked_quotes():
+    """生成側の規則（基準ごとに年順の先頭2件）で選ばれる引用を CSV から再現する。"""
+    quotes = read_csv("quotes.csv")
+    by = {}
+    for q in quotes:
+        by.setdefault(q["criterion_id"], []).append(q)
+    picked = []
+    for cid in sorted(by, key=lambda c: [r["id"] for r in read_csv("criteria.csv")].index(c)):
+        picked.extend(sorted(by[cid], key=lambda q: int(q["year"]))[:2])
+    return picked
+
+
+def test_quotes_shown_match_csv_originals(index_html):
+    plain = html_mod.unescape(index_html)
+    for q in picked_quotes():
+        assert q["quote"] in plain, (q["criterion_id"], q["year"])
+        assert f"Berkshire Hathaway Letter {q['year']}" in plain
+        assert f'href="{q["source_url"]}"' in index_html, q["source_url"]
+
+
+def test_quote_spotcheck_exact_strings(index_html):
+    quotes = read_csv("quotes.csv")
+    plain = html_mod.unescape(index_html)
+    # 先頭行（C01 / 1978）を含む数件を、年・出典つきで厳密にスポットチェックする
+    for q in picked_quotes()[:4]:
+        assert q["quote"] in plain
+        footer = f"Berkshire Hathaway Letter {q['year']} — "
+        assert footer in plain, q["year"]
+    first = quotes[0]
+    assert first["criterion_id"] == "C01" and first["year"] == "1978"
+    assert first["quote"] in plain
+
+
+def passing_tickers():
+    """一覧に出る銘柄 = forward_returns.csv で win_10y が "win" のティッカー。"""
+    return {r["ticker"] for r in read_csv("forward_returns.csv") if r["win_10y"] == "win"}
+
+
+def test_passing_table_lists_only_passing_stocks(index_html):
+    holdings = read_csv("holdings.csv")
+    passing = passing_tickers()
+    assert passing  # 前提: 通過銘柄が存在する
+    seg = table_segment(index_html, "Table 2")
+    assert tbody_row_count(seg) == len(passing)
+    for h in holdings:
+        if h["ticker"] in passing:
+            assert f'data-dialog="stock-{h["ticker"].lower()}"' in seg, h["ticker"]
+        else:
+            assert f'>{h["ticker"]}<' not in seg, h["ticker"]
+
+
+def test_stock_modals_carry_the_record(index_html):
+    fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
+    found = dict(re.findall(
+        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
+    assert set(found) == {t.lower() for t in passing_tickers()}
+    plain = html_mod.unescape(index_html)
+    for ticker in passing_tickers():
+        d = html_mod.unescape(found[ticker.lower()])
+        assert f"{ticker} —" in d  # 見出しにティッカーと銘柄名
+        assert "win_10y" in d  # 判定根拠のフィールド名が明示されている
+        assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
+        assert "data-close" in index_html  # 閉じる導線がある
+        # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
+        # v5: %表示も桁区切り付き・小数1桁に統一したため、期待値も同規則で作る
+        excess = float(fwd[ticker]["excess_10y"]) * 100
+        assert f"{excess:+,.1f}%" in d, ticker
+        assert f"{excess:+,.1f}%" in plain, ticker
+
+
+# ---------- 判定の正直さ ----------
+@pytest.fixture(scope="module")
+def verdict_section(index_html):
+    m = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S)
+    assert m
+    return m.group(0)
+
+
+def test_verdict_shows_all_three_labels(verdict_section):
+    assert "5 years" in verdict_section and "通らない" in verdict_section
+    assert "10 years" in verdict_section and "通る" in verdict_section
+    assert "Overall" in verdict_section and "混在" in verdict_section
+
+
+def test_verdict_rows_match_csv(verdict_section):
+    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv")
+            if r["scope"] == "included"}
+    assert rows["window5"]["state"] == "通らない"
+    assert rows["window10"]["state"] == "通る"
+    assert rows["overall"]["label"] == "混在"
+    # 生成側も CSV の state/label をそのまま使っていること
+    assert f'<td class="verdict-word">{rows["window5"]["state"]}</td>' in verdict_section
+    assert f'<td class="verdict-word">{rows["window10"]["state"]}</td>' in verdict_section
+
+
+def test_verdict_no_significance_claim(verdict_section):
+    assert "有意性は主張しない" in verdict_section
+    assert "p値は報告しない" in verdict_section
+    assert "26.5%" in verdict_section
+
+
+def test_verdict_favourable_side_not_alone(verdict_section):
+    # 「通る」だけを掲げる形になっていないこと（同じ節内に不利側と全体ラベルがある）
+    assert "通らない" in verdict_section and "混在" in verdict_section
+    assert "都合のよい側だけを切り取ることはしない" in verdict_section
+
+
+# ---------- 規律 ----------
+EMOJI_RE = re.compile(
+    "[\U0001F000-\U0001FAFF\u2600-\u26FF\u2700-\u27BF\uFE0F\u203C\u2049\u3030\u303D\u3297\u3299]"
+)
+
+
+@pytest.mark.parametrize("which", ["index", "detail", "css"])
+def test_no_emoji(which, index_html, detail_html, css):
+    text = {"index": index_html, "detail": detail_html, "css": css}[which]
+    assert EMOJI_RE.findall(text) == []
+
+
+FORBIDDEN = ["買うべき", "狙い目", "おすすめ", "お勧め", "買い時", "今が買い",
+             "今すぐ買", "buy now", "Buy Now", "BUY NOW", "儲かる", "必勝"]
+
+
+@pytest.mark.parametrize("phrase", FORBIDDEN)
+def test_forbidden_copy_absent(phrase, index_html, detail_html, css):
+    assert phrase not in index_html
+    assert phrase not in detail_html
+    assert phrase not in css
+
+
+def test_css_colors_only_theme_two(css):
+    hexes = [(m.group(0).lower(), m.start()) for m in re.finditer(r"#[0-9A-Fa-f]{3,8}\b", css)]
+    assert {h for h, _ in hexes} == {"#ffbe9d", "#111111"}
+    # 16進数色はすべて最初の :root テーマブロックの中だけにある
+    theme = re.search(r":root\s*\{(?P<body>[^}]*)\}", css)
+    assert theme and "--paper: #FFBE9D" in theme.group(0) and "--ink: #111111" in theme.group(0)
+    for _, pos in hexes:
+        assert theme.start() <= pos < theme.end()
+    assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css)
+    named = re.findall(
+        r":\s*(red|blue|green|white|black|gray|grey|pink|yellow|orange|purple|brown|transparent)\b",
+        css,
+    )
+    assert named == []
+
+
+def test_html_has_no_color_values(index_html, detail_html):
+    for page in (index_html, detail_html):
+        assert not re.search(r"#[0-9A-Fa-f]{6}\b", page)
+        assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", page)
+
+
+def test_tables_are_plain(index_html, detail_html):
+    for page in (index_html, detail_html):
+        tags = re.findall(r"<table[^>]*>", page)
+        assert tags and all(t == "<table>" for t in tags), tags
+
+
+def test_no_external_resource_loads(index_html, detail_html, css):
+    # 読み込み（link/img/script の src・href と CSS の url()/@import）は相対パスのみ。
+    # <a href> の内容リンク（引用の出典など）は読み込みではないので対象外にする。
+    for page in (index_html, detail_html):
+        loads = re.findall(r"<(?:link|img|script)\b[^>]*(?:src|href)=\"([^\"]+)\"", page)
+        assert loads, "前提: ローカル読み込みが存在する"
+        assert all(not u.startswith(("http://", "https://", "//")) for u in loads), loads
+    assert "@import" not in css
+    for u in re.findall(r"url\(\"([^\"]+)\"\)", css):
+        assert not u.startswith(("http://", "https://", "//")), u
+    assert "fonts.googleapis" not in css and "fonts.gstatic" not in css
+
+
+def test_anchor_links_are_content_links(index_html):
+    # 引用の出典リンクは berkshirehathaway.com への内容リンクとして存在する
+    anchors = re.findall(r'<a href="(https?://[^"]+)"', index_html)
+    assert anchors and all("berkshirehathaway.com" in u for u in anchors), anchors[:3]
+
+
+def test_script_is_minimal_and_local(index_html, detail_html):
+    # v2 の JS は第一面の1ブロックだけ: 場面イラストのランダム選択とモーダル開閉のみ
+    assert index_html.lower().count("<script") == 1
+    assert "<script" not in detail_html.lower()
+    script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
+    assert "SCENES" in script and "showModal" in script
+    assert "http" not in script  # 外部読み込みなし
+    # ランダム選択の対象は場面イラスト3点すべて
+    for name in SCENES:
+        assert f"assets/{name}" in script, name
+
+
+# ---------- 重量予算 ----------
+def test_paper_tile_budget(built):
+    size = (built / "assets" / "paper.webp").stat().st_size
+    assert size <= PAPER_BUDGET, size
+
+
+@pytest.mark.parametrize("name", SCENES)
+def test_scene_budget(built, name):
+    size = (built / "assets" / name).stat().st_size
+    assert size <= SCENE_BUDGET, (name, size)
+
+
+def test_total_dist_size_budget(built):
+    total = sum(p.stat().st_size for p in built.rglob("*") if p.is_file())
+    assert 0 < total <= TOTAL_BUDGET, total
+
+
+def test_assets_copied_verbatim(built):
+    for name in ("paper.webp", *SCENES):
+        assert (built / "assets" / name).read_bytes() == \
+            (ROOT / "site" / "assets" / name).read_bytes(), name
+    assert (built / "style.css").read_bytes() == (ROOT / "site" / "style.css").read_bytes()
+
+
+# ---------- レーダーチャート ----------
+def test_radar_svg_hexagon_with_six_axes(detail_html):
+    svg = re.search(r"<svg\b.*?</svg>", detail_html, flags=re.S)
+    assert svg, "inline SVG が無い"
+    svg = svg.group(0)
+    shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', svg)
+    assert shape and len(shape.group(1).split()) == 6  # 六角形の頂点6つ
+    assert svg.count('class="radar-grid"') == 4  # グリッド4環
+    for label in ("ROE", "Debt / Equity", "Earnings Stability", "PER",
+                  "PBR (provisional)", "Years Observed (provisional)"):
+        assert f">{label}</text>" in svg, label
+    # 仮の2軸であることの説明がページ側にもある
+    assert "仮の2軸" in detail_html
+
+
+# ---------- 常時表示の案内 ----------
+@pytest.mark.parametrize("which", ["index", "detail"])
+def test_guidance_bar_present_on_every_page(which, index_html, detail_html):
+    page = {"index": index_html, "detail": detail_html}[which]
+    assert '<div class="guidance-bar" role="note">' in page
+    assert GUIDANCE in html_mod.unescape(page)
+
+
+def test_guidance_bar_is_fixed(css):
+    # 本体の定義（モバイル側のサイズ上書きではなく）が fixed であること
+    bodies = re.findall(r"\.guidance-bar\s*\{(?P<body>[^}]*)\}", css)
+    fixed = [b for b in bodies if "position: fixed" in b]
+    assert fixed and "bottom: 0" in fixed[0]
+
+
+# ---------- v3 の分担（色・画風・言語・フォント・ボタンの見せ方） ----------
+def _luminance(hex_color):
+    rgb = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def test_paper_ink_contrast_at_least_7(css):
+    # v4 の紙色 #FFBE9D は v3 #FFD1B6 よりピンク寄りだが、黒文字とのコントラストは 7:1 以上を保つ（実測 11.78:1）
+    paper = re.search(r"--paper:\s*(#[0-9A-Fa-f]{6})", css).group(1)
+    ink = re.search(r"--ink:\s*(#[0-9A-Fa-f]{6})", css).group(1)
+    ratio = (_luminance(paper) + 0.05) / (_luminance(ink) + 0.05)
+    assert ratio >= 7.0, ratio
+
+
+def test_css_uses_serif_only(css):
+    # v3: ゴシック体スタックは使わない（"sans" の語自体が CSS に現れない）
+    assert "sans" not in css.lower()
+    assert "--serif" in css
+
+
+def test_body_copy_is_japanese_titles_stay_english(index_html, detail_html):
+    # 本文（リード・モーダル本文・詳細の説明）は日本語、題・見出しは英語のまま
+    assert "手紙が実際に述べたこと" in index_html
+    assert "記録上の判定" in index_html  # モーダル本文
+    assert "バークシャーが買った時点で記録された数値の銘柄ファイル" in detail_html
+    assert "Nothing is admitted as a criterion" not in index_html
+    assert "The judgement on record" not in index_html
+    for marker in ("The Omaha Iwaku", "Stocks That Passed", "The Criteria Ledger"):
+        assert marker in index_html, marker
+
+
+def test_scene_display_width_is_about_half_of_v2(css):
+    m = re.search(r"\.scene img\s*\{(?P<body>[^}]*)\}", css)
+    assert m and "min(520px, 100%)" in m.group("body")
+
+
+def test_scene_img_has_no_initial_src(index_html):
+    # D1: 初期 HTML の場面 <img> は src を持たず、JS が選んだ1点だけが読み込まれる。
+    # JS 無効時は <noscript> の1点目（堀の城）が出る。
+    tag = re.search(r'<img id="scene-img"[^>]*>', index_html)
+    assert tag and "src=" not in tag.group(0)
+    assert "<noscript><img src=\"assets/scene-moat.webp\"" in index_html
+
+
+# ---------- v4（紙色・モバイル改行・市場の扱い） ----------
+def test_v4_paper_is_pinker_than_v3(css):
+    # v4 の紙色は v3 #FFD1B6 と v2 #FF9E7D の中間域で、ピンク寄り（G/B が下がる）
+    paper = re.search(r"--paper:\s*#([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})", css)
+    r, g, b = (int(x, 16) for x in paper.groups())
+    assert (r, g, b) == (0xFF, 0xBE, 0x9D)
+    assert 0x7D < b < 0xB6 and 0x9E < g < 0xD1  # v2 と v3 の間にある
+
+
+def test_v4_mobile_header_rules(css):
+    # モバイルでは題字が流動サイズで1行に収まり、帯の要素は語の途中で割れず、
+    # スローガンは独立行になる
+    mobile = re.search(r"@media \(max-width: 620px\) \{(?P<body>.*?)\n\}", css, flags=re.S)
+    assert mobile, "モバイル用メディアクエリが無い"
+    body = mobile.group("body")
+    assert ".masthead h1" in body and "8.4vw" in body and "white-space: nowrap" in body
+    assert ".date-strip .slogan" in body and "flex-basis: 100%" in body
+    assert ".top-strip" in body and "flex-wrap: wrap" in body
+    # 帯の要素そのものにも nowrap が効いている（基本ルール側）
+    assert ".top-strip span, .date-strip span { white-space: nowrap; }" in css
+    # リード見出しは均等割り
+    assert "text-wrap: balance" in css
+
+
+def test_v4_market_follows_data_not_hardcoded_country(index_html):
+    # 市場は固定しない（基本は日本）: repo に日本株データが無い現状では、
+    # 米国データを「他国データの一例」として明記し、通貨はデータ側の記述に従う
+    assert not (ROOT / "data" / "holdings_jp.csv").exists()  # 前提: 日本株データは未投入
+    assert "基本として日本株" in index_html
+    assert "他国データの一例" in index_html
+    seg = table_segment(index_html, "Table 2")
+    assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
+    assert "market: United States" in seg
+
+
+# ---------- v5（日付・数値の整列／イラストの紙への合成／モバイル改行の細部） ----------
+def test_v5_masthead_date_is_iso(index_html, detail_html):
+    # 日付はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ: 題字下の日付帯も
+    # 英語の月名表記（"Friday, 4 December 2026" 型）ではなく ISO で出す
+    import datetime
+    today = datetime.date.today().isoformat()
+    assert today in index_html and today in detail_html
+    for page in (index_html, detail_html):
+        assert not re.search(
+            r"\b(?:January|February|March|April|May|June|July|August|"
+            r"September|October|November|December) \d{4}\b", page)
+
+
+def test_v5_all_full_dates_are_iso(index_html, detail_html):
+    # 表・モーダル・詳細の完全な日付はすべて YYYY-MM-DD 形で出る
+    seg = table_segment(index_html, "Table 2")
+    for window in re.findall(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg):
+        assert window  # 買付期間が ISO 範囲で揃っている前提の確認
+    assert re.search(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg)
+    modal = re.search(r'<dialog[^>]*id="stock-ma".*?</dialog>', index_html, flags=re.S)
+    assert modal and re.search(r"10-year record closes</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
+                                modal.group(0))
+    assert re.search(r"Reference fiscal year-end</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
+                     detail_html)
+    # 強化（v6）: ISO 窓が「ある」ことだけでなく、両ページを走査して
+    # 非 ISO の完全な日付表記が1件も無いことを確認する。手紙の引用年
+    # （「1993年」だけの年次）や出典 URL は完全な日付ではないので対象外。
+    months = (r"(?:January|February|March|April|May|June|July|August|"
+              r"September|October|November|December)")
+    months_abbr = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)"
+    # 照合は大文字小文字を区別しない（december 4, 2026 のような小文字月名も拾う）。
+    # 略称・小文字形まで広げても、手紙の引用・URL・英語見出し
+    # （The Simulation Verdict 等）に誤検出が無いことは走査で確認済み。
+    non_iso_patterns = [
+        months + r"\s+\d{1,2},?\s+\d{4}\b",       # December 4, 2026 / December 4 2026 型（カンマ任意）
+        r"\b\d{1,2}\s+" + months + r"\s+\d{4}\b",  # 4 December 2026 型
+        r"\b" + months_abbr + r"\.?\s+\d{1,2},\s+\d{4}\b",   # Dec. 4, 2026 型
+        r"\b" + months_abbr + r"\.?\s+\d{1,2}\s+\d{4}\b",    # Dec 4 2026 型（カンマ無し）
+        r"\b\d{1,2}\s+" + months_abbr + r"\.?\s+\d{4}\b",    # 4 Dec 2026 型（カンマ無し）
+        r"\b\d{4}/\d{1,2}/\d{1,2}\b",              # 2026/12/4 型
+        r"\b\d{1,2}/\d{1,2}/\d{4}\b",              # 12/4/2026 型
+        r"\d{4}年\d{1,2}月\d{1,2}日",              # 2026年12月4日 型
+        r"\b\d{4}\.\d{1,2}\.\d{1,2}\b",            # 2026.12.4 型
+        r"\b\d{4}-\d{1}-\d{1,2}\b",               # ゼロ埋め無し 2026-1-04 型
+        r"\b\d{4}-\d{2}-\d{1}\b",                 # ゼロ埋め無し 2026-12-4 型
+    ]
+    # 正例コントロール: 拾うべき形は実際にどれかのパターンに掛かること
+    # （パターンの書き間違いで走査が空振りになるのを防ぐ）
+    for sample in ("December 4, 2026", "December 4 2026", "4 December 2026",
+                   "Dec 4 2026", "4 Dec 2026", "december 4, 2026"):
+        assert any(re.search(p, sample, flags=re.IGNORECASE)
+                   for p in non_iso_patterns), sample
+    for page_name, page in (("index", index_html), ("detail", detail_html)):
+        for pat in non_iso_patterns:
+            m = re.search(pat, page, flags=re.IGNORECASE)
+            assert m is None, (page_name, pat, m.group(0) if m else "")
+
+
+def test_v5_numeric_alignment_rules(index_html, detail_html, css):
+    # 等幅数字は body と表の両方に掛かり、数値列は class="num"（右寄せ）で揃う
+    assert css.count("font-variant-numeric: tabular-nums") >= 2
+    assert re.search(r"td\.num, th\.num \{ text-align: right", css)
+    seg = table_segment(index_html, "Table 2")
+    assert '<th class="num">Acquisition Window</th>' in seg
+    assert '<td class="num">' in seg
+    # 判定ボックスの件数も右寄せの数値列になっている
+    verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
+    assert '<td class="num">11</td>' in verdict and '<td class="num">7</td>' in verdict
+    # 小数桁の統一: モーダルの PER は価格・比率と同じ小数2桁で出る（v4 は1桁だった）
+    modal = re.search(r'<dialog[^>]*id="stock-ma".*?</dialog>', index_html, flags=re.S).group(0)
+    assert re.search(r"PER at acquisition</td><td class=\"num\">\d+\.\d{2}</td>", modal)
+    assert re.search(r"Entry price \(recorded\)</td><td class=\"num\">[\d,]+\.\d{2} USD</td>", modal)
+    # %表示は小数1桁で統一（超過成績・中央値）
+    assert re.search(r"\+\d[\d,]*\.\d%", seg)
+    assert re.search(r"ROE</td><td class=\"num\">\d+\.\d%</td>", detail_html)
+
+
+def test_v6_numeric_cells_use_equal_width_figure_stack(css):
+    # v6: tabular-nums だけでは実レンダリングで桁が揃わなかった（本文スタックの
+    # 代替フォントは数字がプロポーショナルで 'tnum' 自体を持たないため無効だった）。
+    # 数値セルは「デフォルトで等幅数字」のセリフ体スタック --num を使う。
+    assert "--num:" in css
+    num_stack = re.search(r"--num:\s*([^;]+);", css).group(1)
+    for face in ("Noto Serif", "Times New Roman"):
+        assert face in num_stack, num_stack
+    assert re.search(r"td\.num, th\.num \{[^}]*font-family: var\(--num\)", css)
+    # ウェブフォントは依然として読み込まない（test_no_external_resource_loads と併せて担保）
+
+
+def test_v5_scene_images_are_white_ground_ink(css, built):
+    # イラストの地は純白に正規化され、CSS の multiply で紙テクスチャに合成される:
+    # 白×紙＝紙そのものになるため矩形の境界・色調の段差が出ない
+    PIL = pytest.importorskip("PIL.Image")
+    for name in SCENES:
+        im = PIL.open(built / "assets" / name).convert("RGB")
+        w, h = im.size
+        for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+            assert im.getpixel(xy) == (255, 255, 255), (name, xy)
+        r, g, b = im.getpixel((w // 2, h // 2))
+        assert r == g == b  # インクはグレースケール（色味を持たない）
+    scene = re.search(r"\.scene img\s*\{(?P<body>[^}]*)\}", css)
+    assert scene and "mix-blend-mode: multiply" in scene.group("body")
+
+
+def test_v5_mobile_line_break_fixes(index_html, css):
+    # 判定語は語の途中で割らない
+    word = re.search(r"\.verdict \.verdict-word\s*\{(?P<body>[^}]*)\}", css)
+    assert word and "white-space: nowrap" in word.group("body")
+    # 引用フッターの出典リンクは1単位（nbsp＋nowrap）で、"(original letter)"
+    # だけが次行に落ちない
+    assert "Source&nbsp;(original&nbsp;letter)" in index_html
+    link = re.search(r"blockquote footer \.source-link\s*\{(?P<body>[^}]*)\}", css)
+    assert link and "white-space: nowrap" in link.group("body")
+    # 和文の禁則処理は厳格モードで、本文系の要素に明示されている
+    assert "line-break: strict" in css
+    assert ".standfirst" in css and ".cols p" in css
+
+
+# ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
+def test_no_js_modal_content_is_reachable(index_html):
+    # JS 無効時も通過銘柄モーダルの内容（判定根拠・数値・引用）に届くこと。
+    # <dialog> の内容は HTML に常在するので、<noscript> 内の <style> が
+    # ダイアログを面内表示に切り替える（内容の複製はしない）。
+    blocks = re.findall(r"<noscript>(?P<body>.*?)</noscript>", index_html, flags=re.S)
+    fallback = [b for b in blocks if ".stock-dialog" in b]
+    assert fallback, "モーダル用の <noscript> フォールバックが無い"
+    style = fallback[0]
+    assert re.search(r"\.stock-dialog\s*\{[^}]*display:\s*block", style)
+    assert re.search(r"\.stock-dialog\s*\{[^}]*position:\s*static", style)
+    # モーダルとしての高さ・あふれ制限も外し、内容が面内で全文読めるようにする
+    assert re.search(r"\.stock-dialog\s*\{[^}]*max-height:\s*none", style)
+    assert re.search(r"\.stock-dialog\s*\{[^}]*overflow:\s*visible", style)
+    # JS が無いと働かない閉じるボタンは隠す
+    assert re.search(r"\.dialog-close\s*\{[^}]*display:\s*none", style)
+    # フォールバックの案内文は本文なので日本語
+    assert "JavaScript が無効なため" in style
+    # 切り替え先のダイアログ本体（根拠・数値・引用）は常在している
+    assert 'class="stock-dialog"' in index_html
+    assert "記録上の判定" in index_html
+    # 通過銘柄すべてのダイアログが常在し、各々に根拠が入っていること。
+    # 期待する集合は一覧テストと同じく passing_tickers()（CSV 由来）から作る
+    fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
+    found = dict(re.findall(
+        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
+    assert set(found) == {t.lower() for t in passing_tickers()}
+    for ticker in passing_tickers():
+        d = html_mod.unescape(found[ticker.lower()])
+        assert f"{ticker} —" in d, ticker  # 見出し（ティッカーと銘柄名）
+        assert "win_10y" in d, ticker  # 判定根拠のフィールド名
+        assert "<blockquote>" in d, ticker  # 手紙の引用
+        excess = float(fwd[ticker]["excess_10y"]) * 100
+        assert f"{excess:+,.1f}%" in d, ticker  # 10年超過成績
+
+
+def test_verdict_overall_label_not_duplicated(index_html):
+    # v6: overall には既に「混在」が入るため、本文で「混在（混在）」と重ねない
+    assert "混在（混在）" not in index_html
+    verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
+    assert "全体ラベルは「混在」である" in verdict
+
+
+def test_detail_metric_labels_are_japanese(detail_html):
+    # 詳細ページの本文は日本語: CSV の英語トークン（信頼度・手法）は
+    # セル値としてそのまま出さず、表示ラベルに置き換える（IBM は medium / xbrl）
+    assert "<td>medium</td>" not in detail_html
+    assert "<td>xbrl</td>" not in detail_html
+    assert "Data confidence</td><td>中</td>" in detail_html
+    assert "Method</td><td>XBRLデータ</td>" in detail_html
+
+
+def _build_site_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_site", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_detail_label_maps_cover_csv_tokens():
+    # holdings.csv に実際に現れる信頼度・手法のトークンは、すべて生成側の
+    # 対応表（CONFIDENCE_JA / METHOD_JA）でカバーされていること。将来 CSV に
+    # 未対応のトークンが増えたら、ページに漏れる前にここで失敗させる。
+    mod = _build_site_module()
+    holdings = read_csv("holdings.csv")
+    for value in sorted({h["confidence"] for h in holdings}):
+        assert value in mod.CONFIDENCE_JA, value
+    for value in sorted({h["method"] for h in holdings}):
+        assert value in mod.METHOD_JA, value
+
+
+def test_detail_unknown_token_uses_japanese_fallback():
+    # 未知のトークンは英語のまま本文に出ず、固定の日本語フォールバックになる
+    import datetime
+    mod = _build_site_module()
+    holding = dict(next(h for h in read_csv("holdings.csv") if h["ticker"] == "IBM"))
+    holding["confidence"] = "unmapped-confidence-token"
+    holding["method"] = "unmapped-method-token"
+    page = mod.build_detail(holding, read_csv("criteria.csv"),
+                            read_csv("quotes.csv"), datetime.date.today())
+    assert "unmapped-confidence-token" not in page
+    assert "unmapped-method-token" not in page
+    assert f"Data confidence</td><td>{mod.UNKNOWN_LABEL_JA}</td>" in page
+    assert f"Method</td><td>{mod.UNKNOWN_LABEL_JA}</td>" in page
+
+
+def test_clickables_do_not_look_like_buttons(css):
+    close = re.search(r"\.dialog-close\s*\{(?P<body>[^}]*)\}", css)
+    assert close and "border: none" in close.group("body")
+    assert "text-decoration: underline" in close.group("body")
+    opener = re.search(r"\.stock-open\s*\{(?P<body>[^}]*)\}", css)
+    assert opener and "border: none" in opener.group("body")
+    assert "background: none" in opener.group("body")
+    # フォーカス表示はボタンの箱ではなくオフセット付きアウトライン
+    assert ":focus-visible" in css and "outline-offset" in css

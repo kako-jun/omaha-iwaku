@@ -1,0 +1,784 @@
+"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v6）を生成する。
+
+v6 の要点:
+- 数値セルは「デフォルトで等幅数字」のセリフ体スタック --num を使う（CSS 側）。
+  tabular-nums だけでは、本文スタックの代替フォントが 'tnum' を持たず桁が揃わなかった。
+- モーダルの内容は JS 無効時にも届く: <dialog> は HTML に常在するので、
+  <noscript> 内の <style> で面内表示（display: block・静的配置）に切り替え、
+  閉じるボタンだけを隠す。JS 有効時の見た目・操作は従来どおり。
+- 判定ボックスの全体ラベル文の重複（「混在（混在）」）を解消した。
+- 詳細ページの指標表では、CSV の英語トークン（信頼度 medium・手法 xbrl 等）を
+  そのまま出さず、日本語の表示ラベルに置き換える（データ自体は変更しない）。
+  対応表に無い未知のトークンも英語のまま素通しせず、固定の日本語フォールバック
+  （「不明」）で出す。CSV 側の全トークンが対応表にあることはテストで担保する。
+
+v5 の要点（kako の修正指示 2026-12-04、v4 への判定を受けて）:
+- 日付と金額・数値の桁を全面で揃えた。日付はサイト全体で ISO 形式 YYYY-MM-DD の
+  1形式だけを使う（題字下の日付帯・買付期間・決算日・記録終了日・純利益履歴の
+  期間はすべて fmt_date / fmt_window を通す。手紙の「年」だけの引用年は日付では
+  なく出典の年次なので年のまま）。数値は桁区切り（3桁ごとのカンマ）を常時付け、
+  小数桁は種類ごとに固定する: 価格（通貨額）は2桁、倍率・比率（PER・PBR・
+  負債/資本・変動係数）は2桁、パーセント表示（ROE・リターン類）は符号の有無を
+  そろえたうえで1桁、件数・年数は0桁（整数）。数値列は右寄せにし、表では
+  font-variant-numeric: tabular-nums で桁を縦に揃える（CSS 側）。
+- 場面イラストは紙に刷ったように見せる: 生成画像の地色（ピーチ色の矩形）を
+  輝度基準で白地＋黒インクのグレースケールに変換し直したうえで（地は純白
+  255,255,255）、CSS の mix-blend-mode: multiply で下の紙テクスチャと合成する。
+  白は紙テクスチャそのままに透け、インクだけが紙色に染まるため、矩形の境界や
+  色調の段差は出ない。
+- モバイル（390px級）の改行の細部3点を直した: 判定ボックスの「通らない」等の
+  判定語は nowrap で語の途中で割らない。引用フッターの出典リンク
+  "Source (original letter)" はリンク全体を1単位として割らない（nbsp＋nowrap）。
+  本文・リード等の和文には line-break: strict（禁則処理の厳格モード）を適用し、
+  小書き仮名（ャ等）が行頭に来ないようにする。
+
+v4 の要点（kako の修正指示 2026-12-04、v3 への判定を受けて）:
+- 紙色をもう少しピンク寄りに: v3 #FFD1B6 と v2 #FF9E7D の中間域から #FFBE9D を選んだ
+  （黒 #111111 とのコントラスト比は WCAG 相対輝度で実測 11.78:1）。
+  紙テクスチャは点ごとの再調色で平均色を新しい紙色に合わせた（実測平均 ≒ #FEBE9E、
+  点変換なので継ぎ目の連続性は維持）。
+- モバイル（390px 級）でのヘッダーの改行を全面的に直した: 題字は流動サイズで常時1行、
+  日付帯はスローガンを独立行にし、各帯の要素は語の途中で割れない（nowrap）。
+  リードのキッカーと大見出しは text-wrap: balance で均等に割る。
+- 対象市場は固定しない（基本は日本）: 既定は日本株だが、市場・通貨・コード体系は
+  データ側の記述（MARKETS）に従い、UI に特定国を焼き込まない。data/holdings_jp.csv と
+  data/forward_returns_jp.csv があれば日本株を既定表示し、無い場合は既存の米国市場
+  データを「他国データの一例」として読み込み、その旨を面に明記する。日本株データが
+  リポジトリに無い現状では、データを捏造しない。
+
+使い方: uv run python3 scripts/build_site.py [--out DIR]
+標準ライブラリのみ。data/criteria.csv・data/quotes.csv・data/holdings.csv・
+data/forward_returns.csv と data/prereg_simulation_verdict.csv を読み、
+site/style.css と site/assets/ の画像をコピーして、完全に静的なサイトを
+dist/（既定）へ書き出す。
+
+v3 の要点（kako の修正指示 2026-12-04、v2 への判定を受けて）:
+- 紙色は v2 #FF9E7D より明るく、v1 #FFF1E5 よりはっきりピンク寄りの中間色 #FFD1B6
+  （指定範囲 #FFD9C4〜#FFC9AE のちょうど中点。黒 #111111 とのコントラスト比は実測 13.53:1）。
+- 紙テクスチャは 768px の継ぎ目なしタイル（端の段差を消す加工済み）で、繰り返しが目立たない。
+  平均色は新しい紙色に合わせて再調色してある（点ごとの変換なので継ぎ目の連続性は保たれる）。
+- 人物の風刺画は廃止。手紙に読める出来事・比喩の場面イラスト3点
+  （堀のある城／閉鎖した繊維工場／靴の在庫室）を、読み込みごとに最小限の JS でランダム表示する。
+  v3 では画風を荒い手書きタッチ（ラフなスケッチ状のハッチング）に作り直し、
+  表示幅はデスクトップで 520px（v2 の紙面幅いっぱいから半分以下）に縮めた。
+  初期表示の二重読み込みを避けるため、<img> には src を付けず JS が選んだ1点だけを読む
+  （JS 無効時は <noscript> で1点目を表示する）。
+- 題字は横長・低背のネームプレート "THE OMAHA IWAKU"（実在紙の名称・題字は使わない）。
+- 言語分担は v3 で逆転: 英語は題字・見出し・セクション題・表の見出しなどの「題」の部分だけ、
+  本文・説明文・モーダルの本文・キャプションの説明部分は日本語に戻す。手紙の引用は従来どおり原文のまま。
+- フォントは全面セリフ体（明朝系システムスタックのみ、Web フォントなし）。ゴシック体は使わない。
+- クリックできる要素はボタンに見せない: 枠や塗りのあるボタン形状はやめ、
+  下線と太さと行の余白で示し、フォーカスはオフセット付きアウトラインで示す。
+- 銘柄の一覧は「通る」判定に絞る: data/forward_returns.csv の win_10y = "win" の銘柄だけを
+  最小限の項目で載せ、クリックでその場にモーダル（<dialog> + 最小限の JS）を開き、
+  判定の根拠・数値・手紙の引用を読めるようにする。従来の詳細ページ（IBM）はサンプルとして残す。
+
+デザインの根拠は docs/design-references.md、サイトの説明は docs/site.md。
+数値の正本は data/ の CSV であり、ここでは表示のために整形するだけである。
+レーダーチャートの残り2軸（PBR・純利益の観測年数）はモックアップ段階の
+仮の選択であり、docs/site.md に理由とともに明記してある。
+"""
+import argparse
+import calendar
+import csv
+import datetime
+import html
+import json
+import math
+import os
+import shutil
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+SITE_SRC = os.path.join(ROOT, "site")
+DETAIL_TICKER = "IBM"  # サンプルの銘柄詳細ページにする買付銘柄
+
+# 免責は法的なニュアンスを保つため日本語のまま維持する（英語優先の例外）。
+GUIDANCE = (
+    "本紙は情報提供・教育目的の研究モックアップであり、投資助言ではありません。"
+    "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
+)
+
+ASSET_NAMES = ("paper.webp", "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp")
+
+# 市場は固定しない（基本は日本）。表のコード見出し・価格の通貨・市場名は、
+# 読み込んだデータセットの記述に従う。日本株のデータファイルが data/ にあれば
+# そちらが既定表示になり、無ければ既存データ（米国市場）を一例として使う。
+MARKETS = {
+    "JP": {
+        "files": ("holdings_jp.csv", "forward_returns_jp.csv"),
+        "label_en": "Japan",
+        "code_label": "Code",
+        "currency": "JPY",
+    },
+    "US": {
+        "files": ("holdings.csv", "forward_returns.csv"),
+        "label_en": "United States",
+        "code_label": "Ticker",
+        "currency": "USD",
+    },
+}
+DEFAULT_MARKET = "JP"
+
+
+def pick_market():
+    """既定（日本）のデータが data/ に揃っていればそれを使い、無ければ既存データに落とす。"""
+    files = MARKETS[DEFAULT_MARKET]["files"]
+    if all(os.path.exists(os.path.join(DATA, f)) for f in files):
+        return DEFAULT_MARKET, MARKETS[DEFAULT_MARKET]
+    return "US", MARKETS["US"]
+
+
+def market_note(market_key, market):
+    """市場の扱いを面に明記する（本文は日本語）。データの無い市場は捏造しない。"""
+    if market_key == DEFAULT_MARKET:
+        return (
+            "この面の市場は日本である。コードは証券コード、価格の通貨は円（JPY）で、"
+            "表記はすべて読み込んだ日本株のデータに従う。"
+        )
+    return (
+        "本紙が対象とするのは基本として日本株である。ただし仕組みは市場を固定せず、"
+        "表のコード表記と価格の通貨は、読み込んだデータの市場に従う。"
+        "現行のモックアップには日本株のデータがリポジトリに無いため、米国市場のデータを"
+        "「他国データの一例」として読み込んでいる（コードはティッカー、通貨は米ドル）。"
+        "日本株のデータを data/ に置けば、既定の表示はそちらに切り替わる。"
+    )
+
+# 手紙に読める出来事・比喩の場面イラスト（人物は描かない）。根拠は data/quotes.csv と
+# data/mistakes.csv / docs/mistakes.md。表示は読み込みごとのランダム（最小限の JS）。
+SCENES = [
+    {
+        "src": "assets/scene-moat.webp",
+        "alt": "A castle on a hill ringed by a wide moat, rough hand-drawn black ink hatching",
+        "title": "The Castle and the Moat",
+        "note": (
+            "手紙が描く、持続する競争優位の姿そのもの。破れない堀に守られた経済的な城である"
+            "（手紙 1993年・1995年、基準 C02）。"
+        ),
+    },
+    {
+        "src": "assets/scene-mill.webp",
+        "alt": "Rows of silent looms inside a textile mill, rough hand-drawn black ink hatching",
+        "title": "The Mill That Closed in 1985",
+        "note": (
+            "バークシャーはもともと繊維業だった。18年の苦闘の末、その事業は1985年に閉鎖された"
+            "――手紙自身の台帳に残る最初の失敗である（手紙 1989年・2014年、記録 M01）。"
+        ),
+    },
+    {
+        "src": "assets/scene-shoes.webp",
+        "alt": "Shelves of finished shoes in a shoe stockroom, rough hand-drawn black ink hatching",
+        "title": "The Shoe Stockroom",
+        "note": (
+            "1993年にバークシャー株で買ったデクスター・シューは、数年で競争優位を失った"
+            "――手紙の中で最悪の取引と呼ばれる（手紙 2000年・2007年、記録 M09）。"
+        ),
+    },
+]
+
+
+def load_csv(name):
+    with open(os.path.join(DATA, name), newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def esc(s):
+    return html.escape("" if s is None else str(s), quote=True)
+
+
+def to_float(s):
+    if s is None:
+        return None
+    s = str(s).strip()
+    if not s:
+        return None
+    try:
+        v = float(s)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
+
+
+def fmt_num(v, digits=2):
+    """数値の表示規則（v5 でサイト全体に統一）: 3桁ごとの桁区切りを常時付け、
+    小数桁は呼び出し側が種類ごとに固定する（価格・倍率・比率は2桁）。"""
+    v = to_float(v)
+    return "—" if v is None else f"{v:,.{digits}f}"
+
+
+def fmt_pct(v):
+    """パーセント表示は小数1桁に固定し、桁区切りも付ける（ROE 等の符号なし）。"""
+    v = to_float(v)
+    return "—" if v is None else f"{v * 100:,.1f}%"
+
+
+def fmt_signed_pct(v):
+    """符号付きパーセントも小数1桁・桁区切りで fmt_pct と桁を揃える。"""
+    v = to_float(v)
+    return "—" if v is None else f"{v * 100:+,.1f}%"
+
+
+def fmt_int(v):
+    """件数・年数は整数（小数0桁）で、桁区切りを付ける。"""
+    v = to_float(v)
+    return "—" if v is None else f"{int(v):,}"
+
+
+def fmt_date(s):
+    """日付の表示はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ（v5）。
+    CSV の ISO 日付文字列を検証してそのままの形式で返し、欠けた値は「—」。"""
+    s = "" if s is None else str(s).strip()
+    if not s:
+        return "—"
+    try:
+        return datetime.date.fromisoformat(s).isoformat()
+    except ValueError:
+        return s
+
+
+def fmt_window(start, end):
+    """期間は両端とも fmt_date を通し、同じ形式・同じ区切りで並べる。"""
+    return f"{fmt_date(start)} – {fmt_date(end)}"
+
+
+def quotes_by_criterion(quotes):
+    by = {}
+    for q in quotes:
+        by.setdefault(q["criterion_id"], []).append(q)
+    for rows in by.values():
+        rows.sort(key=lambda q: int(q["year"]))
+    return by
+
+
+def basis_years(by, criterion_id):
+    years = sorted({int(q["year"]) for q in by.get(criterion_id, [])})
+    return ", ".join(str(y) for y in years)
+
+
+def quote_html(q):
+    # 出典リンクは1単位として割らない: リンク内の空白は nbsp にし、CSS でも
+    # nowrap を掛ける。"(original letter)" だけが次の行に落ちることを防ぐ（v5）。
+    return (
+        "<blockquote>"
+        f"<p>&ldquo;{esc(q['quote'])}&rdquo;</p>"
+        f"<footer>Berkshire Hathaway Letter {esc(q['year'])} — "
+        f'<a href="{esc(q["source_url"])}" class="source-link">'
+        "Source&nbsp;(original&nbsp;letter)</a></footer>"
+        "</blockquote>"
+    )
+
+
+def guidance_bar():
+    return f'<div class="guidance-bar" role="note">{esc(GUIDANCE)}</div>'
+
+
+def page_head(title, prefix=""):
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="ja">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{esc(title)}</title>\n"
+        f'<link rel="stylesheet" href="{prefix}style.css">\n</head>\n<body>\n'
+    )
+
+
+def masthead(today):
+    # 日付帯もサイト共通の ISO 形式 YYYY-MM-DD で出す（v5）。曜日は括弧書きの
+    # 付記であり、日付そのものの形式は他のすべての日付と同一にする。
+    date_en = f"{today.isoformat()} ({calendar.day_name[today.weekday()]})"
+    return f"""
+<header>
+  <div class="top-strip">
+    <span>Shareholder Letters Research</span>
+    <span>Mockup Edition</span>
+    <span>Omaha — Letters Desk</span>
+  </div>
+  <div class="masthead">
+    <h1>The Omaha Iwaku</h1>
+    <div class="masthead-sub">オマハ曰く</div>
+  </div>
+  <div class="date-strip">
+    <span>{esc(date_en)}</span>
+    <span class="slogan">The Evidence Is in the Letters</span>
+    <span>A Hands-On Mockup</span>
+  </div>
+</header>"""
+
+
+# ---------------------------------------------------------------- index
+
+def criteria_table(criteria, by):
+    kind_en = {"qualitative": "Qualitative", "quantitative": "Quantitative"}
+    rows = []
+    for c in criteria:
+        rows.append(
+            "<tr>"
+            f"<td>{esc(c['id'])}</td>"
+            f"<td>{esc(c['name_en'])}<span class=\"sub\">{esc(c['name_ja'])}</span></td>"
+            f"<td>{esc(kind_en.get(c['kind'], c['kind']))}</td>"
+            f"<td>{esc(c['metric_link'].replace(';', ', ') or '—')}</td>"
+            f"<td class=\"num\">{esc(basis_years(by, c['id']))}</td>"
+            "</tr>"
+        )
+    return (
+        '<div class="table-wrap"><table>'
+        "<caption>Table 1 — The Criteria Ledger (source of record: data/criteria.csv)</caption>"
+        "<thead><tr><th>ID</th><th>Criterion</th><th>Type</th><th>Linked Metrics</th><th class=\"num\">Letter Years</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
+    )
+
+
+def passing_stocks(holdings, forward_rows):
+    """「通る」判定で絞る: 10年窓は事前登録の判定で「通る」となった窓であり、
+    その窓でベンチマークを上回った（win_10y = "win"）銘柄だけを一覧に出す。"""
+    fwd = {r["ticker"]: r for r in forward_rows}
+    return [(h, fwd[h["ticker"]]) for h in holdings if fwd.get(h["ticker"], {}).get("win_10y") == "win"]
+
+
+def stock_dialog(h, f, by, market):
+    # 小数桁の規則（v5）: 価格は2桁、PER・PBR 等の倍率・比率も2桁に統一
+    # （v4 は PER・PBR だけ1桁で他と揃っていなかった）。%表示は1桁、件数は整数。
+    # 値の列はすべて日付か数値なので、右寄せ＋等幅数字（class="num"）で揃える。
+    metrics = [
+        ("Acquisition window", fmt_window(h["window_start"], h["window_end"])),
+        ("Entry price (recorded)", f"{fmt_num(f['entry_price'])} {market['currency']}"),
+        ("PER at acquisition", fmt_num(h["per"])),
+        ("PBR at acquisition", fmt_num(h["pbr"])),
+        ("ROE at acquisition", fmt_pct(h["roe"])),
+        ("Debt / equity", fmt_num(h["debt_to_equity"])),
+        ("Earnings variability (ni_cv)", fmt_num(h["ni_cv"])),
+        ("Loss years", fmt_int(h["loss_years"])),
+        ("10-year return", fmt_signed_pct(f["ret_10y"])),
+        ("10-year benchmark return", fmt_signed_pct(f["bench_10y"])),
+        ("10-year excess return", fmt_signed_pct(f["excess_10y"])),
+        ("10-year record closes", esc(fmt_date(f["exit_date_10y"]))),
+    ]
+    metric_rows = "".join(
+        f"<tr><td>{esc(k)}</td><td class=\"num\">{v}</td></tr>" for k, v in metrics
+    )
+    quotes = []
+    for cid in ("C04", "C05"):
+        picked = by.get(cid, [])[:1]
+        quotes.extend(quote_html(q) for q in picked)
+    return f"""
+<dialog class="stock-dialog" id="stock-{esc(h['ticker'].lower())}" aria-labelledby="dlg-{esc(h['ticker'].lower())}">
+  <button class="dialog-close" data-close type="button">Close</button>
+  <p class="kicker">Why This Stock — The Record</p>
+  <h3 id="dlg-{esc(h['ticker'].lower())}">{esc(h['ticker'])} — {esc(h['name'])}</h3>
+  <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
+  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
+  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
+  <div class="table-wrap"><table>
+    <caption>Record — {esc(h['ticker'])} (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
+    <tbody>{metric_rows}</tbody>
+  </table></div>
+  <p class="byline">The Letters Behind the Criteria</p>
+  {''.join(quotes)}
+</dialog>"""
+
+
+def dialogs_noscript():
+    # JS 無効時のフォールバック（v6）: <dialog> の内容は HTML に常在するので、
+    # 内容を複製せず、<noscript> 内の <style> で面内表示に切り替えるだけで
+    # 判定根拠・数値・引用の全文に届くようにする。閉じるボタンは JS が無いと
+    # 働かないので隠す。色は .stock-dialog の既存規則（テーマの2色）に従い、
+    # ここでは色の値を書かない。JS 有効時はこの <style> 自体が適用されない。
+    return """
+<noscript>
+  <p class="note">JavaScript が無効なため、通過銘柄の記録はモーダルではなく、この面に展開して表示する。</p>
+  <style>
+    .stock-dialog { display: block; position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 16px 0; }
+    .stock-dialog .dialog-close { display: none; }
+  </style>
+</noscript>"""
+
+
+def passing_table(passing, total_count, market):
+    rows = []
+    for h, f in passing:
+        rows.append(
+            "<tr>"
+            f'<td><button class="stock-open" type="button" data-dialog="stock-{esc(h["ticker"].lower())}">{esc(h["ticker"])}</button></td>'
+            f"<td>{esc(h['name'])}</td>"
+            f"<td class=\"num\">{esc(fmt_window(h['window_start'], h['window_end']))}</td>"
+            f'<td class="num">{fmt_num(f["entry_price"])}</td>'
+            f'<td class="num">{fmt_signed_pct(f["excess_10y"])}</td>'
+            "</tr>"
+        )
+    caption = (
+        "<caption>Table 2 — Stocks That Passed the Ten-Year Judgement "
+        f"({len(passing)} of {total_count} holdings; market: {market['label_en']}; "
+        f"source of record: data/{market['files'][1]})</caption>"
+    )
+    return (
+        '<div class="table-wrap"><table>'
+        + caption
+        + f"<thead><tr><th>{esc(market['code_label'])}</th><th>Company</th><th class=\"num\">Acquisition Window</th>"
+        f'<th class="num">Entry Price ({esc(market["currency"])})</th><th class="num">10-Year Excess</th></tr></thead>'
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
+    )
+
+
+def verdict_box(verdict_rows):
+    inc = {r["item"]: r for r in verdict_rows if r["scope"] == "included"}
+
+    def row(window, label):
+        r = inc[window]
+        return (
+            f"<tr><td>{label}</td>"
+            f"<td class=\"num\">{fmt_int(r['n_valid'])}</td>"
+            f"<td class=\"num\">{fmt_int(r['n_wins'])}</td>"
+            f'<td class="num">{fmt_signed_pct(r["median_excess"])}</td>'
+            f'<td class="verdict-word">{esc(r["state"])}</td></tr>'
+        )
+
+    # overall 行は state でなく label 列に全体ラベル（混在）が入る
+    overall = esc(inc["overall"]["label"] or inc["overall"]["state"])
+    return f"""
+<section class="verdict" aria-label="Simulation verdict">
+  <h2>The Simulation Verdict — Overall: {overall} (Mixed)</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Window</th><th class="num">Valid Cohorts</th><th class="num">Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
+    <tbody>{row("window5", "5 years")}{row("window10", "10 years")}</tbody>
+  </table></div>
+  <p>全体ラベルは「{overall}」である。5年窓は「通らない」、10年窓は「通る」。
+  本紙はその両方を載せ、都合のよい側だけを切り取ることはしない。有意性は主張しない。
+  コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
+  26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に
+  事前登録で固定し、その後変更していない。正本は data/prereg_simulation_verdict.csv、
+  読み方は docs/simulation-results.md。</p>
+</section>"""
+
+
+def scene_figure():
+    # D1 対策: 初期 HTML の <img> には src を付けない。JS がランダムに選んだ1点だけが
+    # 読み込まれ、最初に堀の絵が読まれてから差し替わる二重読み込みが起きない。
+    # JS が無効な環境では <noscript> の1点目がそのまま表示される。
+    s = SCENES[0]
+    return f"""
+  <figure class="scene">
+    <img id="scene-img" alt="{esc(s['alt'])}">
+    <noscript><img src="{esc(s['src'])}" alt="{esc(s['alt'])}"></noscript>
+    <figcaption>
+      <div class="scene-title" id="scene-title">{esc(s['title'])}</div>
+      <p class="scene-note" id="scene-note">{esc(s['note'])}</p>
+    </figcaption>
+  </figure>"""
+
+
+def index_script():
+    scenes_js = json.dumps(SCENES, ensure_ascii=False)
+    return f"""
+<script>
+var SCENES = {scenes_js};
+(function () {{
+  var pick = SCENES[Math.floor(Math.random() * SCENES.length)];
+  var img = document.getElementById("scene-img");
+  img.src = pick.src; img.alt = pick.alt;
+  document.getElementById("scene-title").textContent = pick.title;
+  document.getElementById("scene-note").textContent = pick.note;
+  document.querySelectorAll("[data-dialog]").forEach(function (btn) {{
+    btn.addEventListener("click", function () {{
+      document.getElementById(btn.getAttribute("data-dialog")).showModal();
+    }});
+  }});
+  document.querySelectorAll("[data-close]").forEach(function (btn) {{
+    btn.addEventListener("click", function () {{ btn.closest("dialog").close(); }});
+  }});
+}})();
+</script>"""
+
+
+def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
+                market_key, market):
+    by = quotes_by_criterion(quotes)
+    quote_blocks = []
+    for c in criteria:
+        picked = by.get(c["id"], [])[:2]
+        if not picked:
+            continue
+        quote_blocks.append(
+            f'<p class="byline">{esc(c["id"])} — {esc(c["name_en"])}</p>'
+            + "".join(quote_html(q) for q in picked)
+        )
+    passing = passing_stocks(holdings, forward_rows)
+    dialogs = "".join(stock_dialog(h, f, by, market) for h, f in passing)
+    detail = DETAIL_TICKER.lower()
+    return f"""{page_head("The Omaha Iwaku — A Research Paper Built from the Letters")}
+<div class="sheet">
+{masthead(today)}
+<main>
+  <p class="kicker">The Lead — A Research Paper in One Sheet</p>
+  <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
+  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準の台帳を作り • 過去の買付時点で記録された数値と並べ • バックテスト・シミュレーションの判定を、不利な側も含めて全文載せる、研究モックアップ紙</p>
+{scene_figure()}
+  <p class="byline">By The Letters Desk — Omaha / Repository</p>
+  <div class="cols">
+    <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトであり、ここでは新聞のモックアップとして提示する。手紙が述べていないことは、基準として採用しない。</p>
+    <p>台帳には現在14の基準が載る。数値で近似できるのはその一部にすぎず、多くの基準について手紙は閾値を定めていない――たとえばROEがどれだけ高ければよいかは述べていない。各基準には、その根拠となる手紙の一節を、原文の英語のまま、年と出典つきで添える。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。</p>
+    <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、データにある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、ティッカーから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
+    <p>基準を過去の銘柄に当てはめたシミュレーションでは、判定は窓によって分かれた。本紙はその結果を、下の判定ボックスに全文載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張しない。</p>
+    <p>この面は実際に触れるモックアップであり、仕様は今後詰める。銘柄ファイルのサンプルとして <a href="stocks/{detail}.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページと docs/site.md に明記してある。</p>
+  </div>
+
+  {verdict_box(verdict_rows)}
+
+  <div class="section-head">
+    <h2 class="section-title">Stocks That Passed</h2>
+    <p class="section-sub">短く形式的な一覧。data/{market['files'][1]} で win_10y = &ldquo;win&rdquo; と記録された保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格はデータに記録されたエントリー価格であり、この静的モックアップに実勢価格や前日終値は無い。ティッカーを選ぶと、その記録をこの面のまま読める。</p>
+    <p class="section-sub">{esc(market_note(market_key, market))}</p>
+  </div>
+  {passing_table(passing, len(holdings), market)}
+{dialogs}
+{dialogs_noscript()}
+  <div class="section-head">
+    <h2 class="section-title">The Criteria Ledger</h2>
+    <p class="section-sub">手紙から引いた基準。質的基準は数値で直接近似できない。「Letter Years」は data/quotes.csv の引用の年である。</p>
+  </div>
+  {criteria_table(criteria, by)}
+
+  <div class="section-head">
+    <h2 class="section-title">From the Letters Themselves</h2>
+    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は data/quotes.csv にある。</p>
+  </div>
+  <div class="quotes">{''.join(quote_blocks)}</div>
+
+  <footer class="colophon">
+    <p>発行: オマハ曰く研究デスク（モックアップ）。正本はリポジトリの data/*.csv。基準の説明は docs/criteria.md、シミュレーションは docs/simulation-results.md。デザインの根拠は docs/design-references.md、サイトの作り方は docs/site.md。</p>
+    <p>{esc(GUIDANCE)}</p>
+  </footer>
+</main>
+</div>
+{guidance_bar()}
+{index_script()}
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------- detail
+
+# 詳細ページの本文は日本語という分担（v3〜）に従い、data/holdings.csv の
+# 英語トークンは表示ラベルに置き換える。CSV のデータ自体は変更しない。
+# 未知のトークンは英語のまま素通しせず、固定の日本語フォールバックで出す
+# （本文に生の英語トークンが漏れるのを防ぐ）。CSV に新しいトークンが増えたら
+# テスト（test_detail_label_maps_cover_csv_tokens）が失敗して知らせるので、
+# そのときにこの対応表へ正しい訳語を足す。
+CONFIDENCE_JA = {"high": "高", "medium": "中", "low": "低"}
+METHOD_JA = {"xbrl": "XBRLデータ", "manual": "手作業"}
+UNKNOWN_LABEL_JA = "不明"
+
+# レーダーの軸: (表示名, 値の説明, 0..1 のスコア, 原データの表示)
+def radar_axes(h):
+    roe = to_float(h["roe"])
+    de = to_float(h["debt_to_equity"])
+    cv = to_float(h["ni_cv"])
+    per = to_float(h["per"])
+    pbr = to_float(h["pbr"])
+    years = to_float(h["ni_years"])
+
+    def clip(v):
+        return None if v is None else max(0.0, min(1.0, v))
+
+    return [
+        ("ROE", clip(None if roe is None else roe / 0.50), fmt_pct(h["roe"]), False),
+        ("Debt / Equity", clip(None if de is None else 1.0 - de / 3.0), fmt_num(h["debt_to_equity"]), False),
+        ("Earnings Stability", clip(None if cv is None else 1.0 - cv / 1.5), fmt_num(h["ni_cv"]), False),
+        ("PER", clip(None if per is None else 1.0 - per / 50.0), fmt_num(h["per"]), False),
+        ("PBR (provisional)", clip(None if pbr is None else 1.0 - pbr / 10.0), fmt_num(h["pbr"]), True),
+        ("Years Observed (provisional)", clip(None if years is None else years / 5.0), fmt_int(h["ni_years"]) + " yrs", True),
+    ]
+
+
+def radar_svg(h):
+    axes = radar_axes(h)
+    cx, cy = 260.0, 220.0
+    r_max = 135.0
+    pts, grid, labels = [], [], []
+    for ring in (0.25, 0.5, 0.75, 1.0):
+        ring_pts = []
+        for i in range(6):
+            ang = math.radians(-90 + 60 * i)
+            ring_pts.append(f"{cx + r_max * ring * math.cos(ang):.1f},{cy + r_max * ring * math.sin(ang):.1f}")
+        grid.append(f'<polygon class="radar-grid" points="{" ".join(ring_pts)}"/>')
+    for i, (name, score, raw, _provisional) in enumerate(axes):
+        ang = math.radians(-90 + 60 * i)
+        x2, y2 = cx + r_max * math.cos(ang), cy + r_max * math.sin(ang)
+        labels.append(f'<line class="radar-axis" x1="{cx}" y1="{cy}" x2="{x2:.1f}" y2="{y2:.1f}"/>')
+        s = 0.0 if score is None else score
+        px, py = cx + r_max * s * math.cos(ang), cy + r_max * s * math.sin(ang)
+        pts.append(f"{px:.1f},{py:.1f}")
+        lx, ly = cx + (r_max + 30) * math.cos(ang), cy + (r_max + 26) * math.sin(ang)
+        anchor = "middle" if abs(math.cos(ang)) < 0.3 else ("start" if math.cos(ang) > 0 else "end")
+        labels.append(
+            f'<text class="radar-label" x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}">{esc(name)}</text>'
+            f'<text class="radar-value" x="{lx:.1f}" y="{ly + 15:.1f}" text-anchor="{anchor}">{esc(raw)}</text>'
+        )
+        if score is not None:
+            labels.append(f'<circle class="radar-dot" cx="{px:.1f}" cy="{py:.1f}" r="3.5"/>')
+    return (
+        '<svg viewBox="0 0 520 440" width="520" height="440" role="img" '
+        'aria-label="Six-axis radar chart" style="max-width:100%;height:auto">'
+        + "".join(grid)
+        + f'<polygon class="radar-shape" points="{" ".join(pts)}"/>'
+        + "".join(labels)
+        + "</svg>"
+    )
+
+
+def build_detail(holding, criteria, quotes, today):
+    by = quotes_by_criterion(quotes)
+    related_ids = [
+        c["id"] for c in criteria
+        if {"roe", "debt_to_equity", "ni_cv", "loss_years", "per", "pbr"} & set(
+            filter(None, c["metric_link"].split(";"))
+        )
+    ]
+    related = []
+    names = {c["id"]: c["name_en"] for c in criteria}
+    for cid in related_ids:
+        picked = by.get(cid, [])[:2]
+        if picked:
+            related.append(
+                f'<p class="byline">{esc(cid)} — {esc(names[cid])}</p>'
+                + "".join(quote_html(q) for q in picked)
+            )
+    history_rows = []
+    for item in (holding["ni_history"] or "").split(";"):
+        if ":" in item:
+            y, v = item.rsplit(":", 1)
+            fv = to_float(v)
+            history_rows.append(
+                f"<tr><td class=\"num\">{esc(fmt_date(y))}</td>"
+                f'<td class="num">{"—" if fv is None else f"{fv / 1e9:,.2f}"}</td></tr>'
+            )
+    # 値の種類で寄せを分ける（v5）: 日付・数値の行は右寄せ＋等幅数字（num）、
+    # 文字列の行（信頼度・手法）だけ左寄せのままにする。
+    # 小数桁は第一面と同一規則: 価格・金額・倍率・比率は2桁、%は1桁、件数は整数。
+    metric_rows = [
+        ("Acquisition window", fmt_window(holding["window_start"], holding["window_end"]), True),
+        ("Reference fiscal year-end", fmt_date(holding["fy_end"]), True),
+        ("Average purchase price", fmt_num(holding["price_avg"]), True),
+        ("EPS (diluted)", fmt_num(holding["eps_diluted"]), True),
+        ("Book value per share", fmt_num(holding["bvps"]), True),
+        ("PER", fmt_num(holding["per"]), True),
+        ("PBR", fmt_num(holding["pbr"]), True),
+        ("ROE", fmt_pct(holding["roe"]), True),
+        ("Debt / equity", fmt_num(holding["debt_to_equity"]), True),
+        ("Earnings variability (ni_cv)", fmt_num(holding["ni_cv"]), True),
+        ("Loss years", fmt_int(holding["loss_years"]), True),
+        ("Years of net income observed", fmt_int(holding["ni_years"]) + " yrs", True),
+        ("Data confidence", CONFIDENCE_JA.get(holding["confidence"], UNKNOWN_LABEL_JA), False),
+        ("Method", METHOD_JA.get(holding["method"], UNKNOWN_LABEL_JA), False),
+    ]
+    metric_table = "".join(
+        f"<tr><td>{esc(k)}</td><td class=\"num\">{esc(v)}</td></tr>" if is_num
+        else f"<tr><td>{esc(k)}</td><td>{esc(v)}</td></tr>"
+        for k, v, is_num in metric_rows
+    )
+    return f"""{page_head(f"{holding['ticker']} — The Omaha Iwaku", prefix="../")}
+<div class="sheet">
+{masthead(today)}
+<main>
+  <p style="margin-top:12px"><a class="back-link" href="../index.html">&larr; Back to the Front Page</a></p>
+  <p class="kicker">Stock File — A Sample Page</p>
+  <h2 class="detail-headline">{esc(holding['ticker'])} — {esc(holding['name'])}</h2>
+  <p class="standfirst">バークシャーが買った時点で記録された数値の銘柄ファイル。過去の買付の記録であり、現在の評価ではなく、売買への見解は含まない。</p>
+
+  <div class="section-head">
+    <h2 class="section-title">The Six-Axis Radar (Mockup)</h2>
+    <p class="section-sub">数値で測れる4軸（ROE、負債/資本、利益の安定性、PER）に、仮の2軸（簿価側の価格としてのPBRと、実績の長さとしての観測年数）を足したもの。スコア換算の上限も仮であり、手紙は閾値を述べていない。軸の中の数値は記録された生の値である。</p>
+  </div>
+  <div class="radar-wrap">{radar_svg(holding)}</div>
+  <p class="note">この2つの仮の軸を選んだ理由は docs/site.md に記録してある。PBRは基準 C04 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
+
+  <div class="section-head">
+    <h2 class="section-title">Figures at Acquisition</h2>
+    <p class="section-sub">正本は data/holdings.csv の {esc(holding['ticker'])} 行。欠けた値は「—」とし、推測で埋めることはしない。</p>
+  </div>
+  <div class="table-wrap"><table>
+    <caption>Table — Acquisition-Time Metrics</caption>
+    <tbody>{metric_table}</tbody>
+  </table></div>
+  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>、価格は data/holdings.csv に記録された価格ソースによる。注記: {esc(holding['note'] or '—')}</p>
+
+  <div class="section-head">
+    <h2 class="section-title">Net Income History</h2>
+    <p class="section-sub">単位は10億ドル。data/holdings.csv の ni_history 欄に記録されたままの値。</p>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th class="num">Fiscal Period</th><th class="num">Net Income</th></tr></thead>
+    <tbody>{''.join(history_rows)}</tbody>
+  </table></div>
+
+  <div class="section-head">
+    <h2 class="section-title">The Related Criteria, in the Letters' Words</h2>
+    <p class="section-sub">この銘柄の数値に関係する基準（C04・C05・C06・C08）について、手紙の一節を最大2件ずつ。</p>
+  </div>
+  <div class="quotes">{''.join(related)}</div>
+
+  <footer class="colophon">
+    <p>{esc(GUIDANCE)}</p>
+  </footer>
+</main>
+</div>
+{guidance_bar()}
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------- main
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="静的サイトを生成する")
+    ap.add_argument("--out", default=os.path.join(ROOT, "dist"), help="出力先ディレクトリ")
+    ap.add_argument("--ticker", default=DETAIL_TICKER, help="詳細ページにするティッカー")
+    args = ap.parse_args(argv)
+
+    criteria = load_csv("criteria.csv")
+    quotes = load_csv("quotes.csv")
+    market_key, market = pick_market()
+    holdings = load_csv(market["files"][0])
+    forward_rows = load_csv(market["files"][1])
+    verdict = load_csv("prereg_simulation_verdict.csv")
+    today = datetime.date.today()
+
+    out = args.out
+    os.makedirs(os.path.join(out, "assets"), exist_ok=True)
+    os.makedirs(os.path.join(out, "stocks"), exist_ok=True)
+    shutil.copyfile(os.path.join(SITE_SRC, "style.css"), os.path.join(out, "style.css"))
+    for name in ASSET_NAMES:
+        shutil.copyfile(
+            os.path.join(SITE_SRC, "assets", name), os.path.join(out, "assets", name)
+        )
+
+    with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
+        f.write(build_index(criteria, quotes, holdings, forward_rows, verdict, today,
+                            market_key, market))
+
+    holding = next((h for h in holdings if h["ticker"] == args.ticker), None)
+    if holding is None and holdings:
+        holding = holdings[0]  # サンプル銘柄が無い市場では先頭の保有銘柄を詳細ページにする
+    if holding is None:
+        print(f"ティッカー {args.ticker} が {market['files'][0]} に無い", file=sys.stderr)
+        return 1
+    detail_path = os.path.join(out, "stocks", f"{holding['ticker'].lower()}.html")
+    with open(detail_path, "w", encoding="utf-8") as f:
+        f.write(build_detail(holding, criteria, quotes, today))
+
+    total = 0
+    for dirpath, _dirs, files in os.walk(out):
+        for name in sorted(files):
+            p = os.path.join(dirpath, name)
+            size = os.path.getsize(p)
+            total += size
+            print(f"{os.path.relpath(p, out)}: {size} bytes")
+    print(f"total: {total} bytes -> {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
