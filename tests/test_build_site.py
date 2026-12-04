@@ -1,4 +1,4 @@
-"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v4）のテスト。観点表。
+"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v5）のテスト。観点表。
 
 ビルド（正常系）
   正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
@@ -228,9 +228,10 @@ def test_stock_modals_carry_the_record(index_html):
         assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
         assert "data-close" in index_html  # 閉じる導線がある
         # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
+        # v5: %表示も桁区切り付き・小数1桁に統一したため、期待値も同規則で作る
         excess = float(fwd[ticker]["excess_10y"]) * 100
-        assert f"{excess:+.1f}%" in d, ticker
-        assert f"{excess:+.1f}%" in plain, ticker
+        assert f"{excess:+,.1f}%" in d, ticker
+        assert f"{excess:+,.1f}%" in plain, ticker
 
 
 # ---------- 判定の正直さ ----------
@@ -484,6 +485,80 @@ def test_v4_market_follows_data_not_hardcoded_country(index_html):
     seg = table_segment(index_html, "Table 2")
     assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
     assert "market: United States" in seg
+
+
+# ---------- v5（日付・数値の整列／イラストの紙への合成／モバイル改行の細部） ----------
+def test_v5_masthead_date_is_iso(index_html, detail_html):
+    # 日付はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ: 題字下の日付帯も
+    # 英語の月名表記（"Friday, 4 December 2026" 型）ではなく ISO で出す
+    import datetime
+    today = datetime.date.today().isoformat()
+    assert today in index_html and today in detail_html
+    for page in (index_html, detail_html):
+        assert not re.search(
+            r"\b(?:January|February|March|April|May|June|July|August|"
+            r"September|October|November|December) \d{4}\b", page)
+
+
+def test_v5_all_full_dates_are_iso(index_html, detail_html):
+    # 表・モーダル・詳細の完全な日付はすべて YYYY-MM-DD 形で出る
+    seg = table_segment(index_html, "Table 2")
+    for window in re.findall(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg):
+        assert window  # 買付期間が ISO 範囲で揃っている前提の確認
+    assert re.search(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg)
+    modal = re.search(r'<dialog[^>]*id="stock-ma".*?</dialog>', index_html, flags=re.S)
+    assert modal and re.search(r"10-year record closes</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
+                                modal.group(0))
+    assert re.search(r"Reference fiscal year-end</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
+                     detail_html)
+
+
+def test_v5_numeric_alignment_rules(index_html, detail_html, css):
+    # 等幅数字は body と表の両方に掛かり、数値列は class="num"（右寄せ）で揃う
+    assert css.count("font-variant-numeric: tabular-nums") >= 2
+    assert re.search(r"td\.num, th\.num \{ text-align: right", css)
+    seg = table_segment(index_html, "Table 2")
+    assert '<th class="num">Acquisition Window</th>' in seg
+    assert '<td class="num">' in seg
+    # 判定ボックスの件数も右寄せの数値列になっている
+    verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
+    assert '<td class="num">11</td>' in verdict and '<td class="num">7</td>' in verdict
+    # 小数桁の統一: モーダルの PER は価格・比率と同じ小数2桁で出る（v4 は1桁だった）
+    modal = re.search(r'<dialog[^>]*id="stock-ma".*?</dialog>', index_html, flags=re.S).group(0)
+    assert re.search(r"PER at acquisition</td><td class=\"num\">\d+\.\d{2}</td>", modal)
+    assert re.search(r"Entry price \(recorded\)</td><td class=\"num\">[\d,]+\.\d{2} USD</td>", modal)
+    # %表示は小数1桁で統一（超過成績・中央値）
+    assert re.search(r"\+\d[\d,]*\.\d%", seg)
+    assert re.search(r"ROE</td><td class=\"num\">\d+\.\d%</td>", detail_html)
+
+
+def test_v5_scene_images_are_white_ground_ink(css, built):
+    # イラストの地は純白に正規化され、CSS の multiply で紙テクスチャに合成される:
+    # 白×紙＝紙そのものになるため矩形の境界・色調の段差が出ない
+    PIL = pytest.importorskip("PIL.Image")
+    for name in SCENES:
+        im = PIL.open(built / "assets" / name).convert("RGB")
+        w, h = im.size
+        for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+            assert im.getpixel(xy) == (255, 255, 255), (name, xy)
+        r, g, b = im.getpixel((w // 2, h // 2))
+        assert r == g == b  # インクはグレースケール（色味を持たない）
+    scene = re.search(r"\.scene img\s*\{(?P<body>[^}]*)\}", css)
+    assert scene and "mix-blend-mode: multiply" in scene.group("body")
+
+
+def test_v5_mobile_line_break_fixes(index_html, css):
+    # 判定語は語の途中で割らない
+    word = re.search(r"\.verdict \.verdict-word\s*\{(?P<body>[^}]*)\}", css)
+    assert word and "white-space: nowrap" in word.group("body")
+    # 引用フッターの出典リンクは1単位（nbsp＋nowrap）で、"(original letter)"
+    # だけが次行に落ちない
+    assert "Source&nbsp;(original&nbsp;letter)" in index_html
+    link = re.search(r"blockquote footer \.source-link\s*\{(?P<body>[^}]*)\}", css)
+    assert link and "white-space: nowrap" in link.group("body")
+    # 和文の禁則処理は厳格モードで、本文系の要素に明示されている
+    assert "line-break: strict" in css
+    assert ".standfirst" in css and ".cols p" in css
 
 
 def test_clickables_do_not_look_like_buttons(css):

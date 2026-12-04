@@ -1,4 +1,24 @@
-"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v4）を生成する。
+"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v5）を生成する。
+
+v5 の要点（kako の修正指示 2026-12-04、v4 への判定を受けて）:
+- 日付と金額・数値の桁を全面で揃えた。日付はサイト全体で ISO 形式 YYYY-MM-DD の
+  1形式だけを使う（題字下の日付帯・買付期間・決算日・記録終了日・純利益履歴の
+  期間はすべて fmt_date / fmt_window を通す。手紙の「年」だけの引用年は日付では
+  なく出典の年次なので年のまま）。数値は桁区切り（3桁ごとのカンマ）を常時付け、
+  小数桁は種類ごとに固定する: 価格（通貨額）は2桁、倍率・比率（PER・PBR・
+  負債/資本・変動係数）は2桁、パーセント表示（ROE・リターン類）は符号の有無を
+  そろえたうえで1桁、件数・年数は0桁（整数）。数値列は右寄せにし、表では
+  font-variant-numeric: tabular-nums で桁を縦に揃える（CSS 側）。
+- 場面イラストは紙に刷ったように見せる: 生成画像の地色（ピーチ色の矩形）を
+  輝度基準で白地＋黒インクのグレースケールに変換し直したうえで（地は純白
+  255,255,255）、CSS の mix-blend-mode: multiply で下の紙テクスチャと合成する。
+  白は紙テクスチャそのままに透け、インクだけが紙色に染まるため、矩形の境界や
+  色調の段差は出ない。
+- モバイル（390px級）の改行の細部3点を直した: 判定ボックスの「通らない」等の
+  判定語は nowrap で語の途中で割らない。引用フッターの出典リンク
+  "Source (original letter)" はリンク全体を1単位として割らない（nbsp＋nowrap）。
+  本文・リード等の和文には line-break: strict（禁則処理の厳格モード）を適用し、
+  小書き仮名（ャ等）が行頭に来ないようにする。
 
 v4 の要点（kako の修正指示 2026-12-04、v3 への判定を受けて）:
 - 紙色をもう少しピンク寄りに: v3 #FFD1B6 と v2 #FF9E7D の中間域から #FFBE9D を選んだ
@@ -169,23 +189,45 @@ def to_float(s):
 
 
 def fmt_num(v, digits=2):
+    """数値の表示規則（v5 でサイト全体に統一）: 3桁ごとの桁区切りを常時付け、
+    小数桁は呼び出し側が種類ごとに固定する（価格・倍率・比率は2桁）。"""
     v = to_float(v)
     return "—" if v is None else f"{v:,.{digits}f}"
 
 
 def fmt_pct(v):
+    """パーセント表示は小数1桁に固定し、桁区切りも付ける（ROE 等の符号なし）。"""
     v = to_float(v)
-    return "—" if v is None else f"{v * 100:.1f}%"
+    return "—" if v is None else f"{v * 100:,.1f}%"
 
 
 def fmt_signed_pct(v):
+    """符号付きパーセントも小数1桁・桁区切りで fmt_pct と桁を揃える。"""
     v = to_float(v)
-    return "—" if v is None else f"{v * 100:+.1f}%"
+    return "—" if v is None else f"{v * 100:+,.1f}%"
 
 
 def fmt_int(v):
+    """件数・年数は整数（小数0桁）で、桁区切りを付ける。"""
     v = to_float(v)
-    return "—" if v is None else f"{int(v)}"
+    return "—" if v is None else f"{int(v):,}"
+
+
+def fmt_date(s):
+    """日付の表示はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ（v5）。
+    CSV の ISO 日付文字列を検証してそのままの形式で返し、欠けた値は「—」。"""
+    s = "" if s is None else str(s).strip()
+    if not s:
+        return "—"
+    try:
+        return datetime.date.fromisoformat(s).isoformat()
+    except ValueError:
+        return s
+
+
+def fmt_window(start, end):
+    """期間は両端とも fmt_date を通し、同じ形式・同じ区切りで並べる。"""
+    return f"{fmt_date(start)} – {fmt_date(end)}"
 
 
 def quotes_by_criterion(quotes):
@@ -203,11 +245,14 @@ def basis_years(by, criterion_id):
 
 
 def quote_html(q):
+    # 出典リンクは1単位として割らない: リンク内の空白は nbsp にし、CSS でも
+    # nowrap を掛ける。"(original letter)" だけが次の行に落ちることを防ぐ（v5）。
     return (
         "<blockquote>"
         f"<p>&ldquo;{esc(q['quote'])}&rdquo;</p>"
         f"<footer>Berkshire Hathaway Letter {esc(q['year'])} — "
-        f'<a href="{esc(q["source_url"])}">Source (original letter)</a></footer>'
+        f'<a href="{esc(q["source_url"])}" class="source-link">'
+        "Source&nbsp;(original&nbsp;letter)</a></footer>"
         "</blockquote>"
     )
 
@@ -227,10 +272,9 @@ def page_head(title, prefix=""):
 
 
 def masthead(today):
-    date_en = (
-        f"{calendar.day_name[today.weekday()]}, {today.day} "
-        f"{calendar.month_name[today.month]} {today.year}"
-    )
+    # 日付帯もサイト共通の ISO 形式 YYYY-MM-DD で出す（v5）。曜日は括弧書きの
+    # 付記であり、日付そのものの形式は他のすべての日付と同一にする。
+    date_en = f"{today.isoformat()} ({calendar.day_name[today.weekday()]})"
     return f"""
 <header>
   <div class="top-strip">
@@ -262,13 +306,13 @@ def criteria_table(criteria, by):
             f"<td>{esc(c['name_en'])}<span class=\"sub\">{esc(c['name_ja'])}</span></td>"
             f"<td>{esc(kind_en.get(c['kind'], c['kind']))}</td>"
             f"<td>{esc(c['metric_link'].replace(';', ', ') or '—')}</td>"
-            f"<td>{esc(basis_years(by, c['id']))}</td>"
+            f"<td class=\"num\">{esc(basis_years(by, c['id']))}</td>"
             "</tr>"
         )
     return (
         '<div class="table-wrap"><table>'
         "<caption>Table 1 — The Criteria Ledger (source of record: data/criteria.csv)</caption>"
-        "<thead><tr><th>ID</th><th>Criterion</th><th>Type</th><th>Linked Metrics</th><th>Letter Years</th></tr></thead>"
+        "<thead><tr><th>ID</th><th>Criterion</th><th>Type</th><th>Linked Metrics</th><th class=\"num\">Letter Years</th></tr></thead>"
         f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
 
@@ -281,11 +325,14 @@ def passing_stocks(holdings, forward_rows):
 
 
 def stock_dialog(h, f, by, market):
+    # 小数桁の規則（v5）: 価格は2桁、PER・PBR 等の倍率・比率も2桁に統一
+    # （v4 は PER・PBR だけ1桁で他と揃っていなかった）。%表示は1桁、件数は整数。
+    # 値の列はすべて日付か数値なので、右寄せ＋等幅数字（class="num"）で揃える。
     metrics = [
-        ("Acquisition window", f"{h['window_start']} – {h['window_end']}"),
+        ("Acquisition window", fmt_window(h["window_start"], h["window_end"])),
         ("Entry price (recorded)", f"{fmt_num(f['entry_price'])} {market['currency']}"),
-        ("PER at acquisition", fmt_num(h["per"], 1)),
-        ("PBR at acquisition", fmt_num(h["pbr"], 1)),
+        ("PER at acquisition", fmt_num(h["per"])),
+        ("PBR at acquisition", fmt_num(h["pbr"])),
         ("ROE at acquisition", fmt_pct(h["roe"])),
         ("Debt / equity", fmt_num(h["debt_to_equity"])),
         ("Earnings variability (ni_cv)", fmt_num(h["ni_cv"])),
@@ -293,10 +340,10 @@ def stock_dialog(h, f, by, market):
         ("10-year return", fmt_signed_pct(f["ret_10y"])),
         ("10-year benchmark return", fmt_signed_pct(f["bench_10y"])),
         ("10-year excess return", fmt_signed_pct(f["excess_10y"])),
-        ("10-year record closes", esc(f["exit_date_10y"])),
+        ("10-year record closes", esc(fmt_date(f["exit_date_10y"]))),
     ]
     metric_rows = "".join(
-        f"<tr><td>{esc(k)}</td><td>{v}</td></tr>" for k, v in metrics
+        f"<tr><td>{esc(k)}</td><td class=\"num\">{v}</td></tr>" for k, v in metrics
     )
     quotes = []
     for cid in ("C04", "C05"):
@@ -327,7 +374,7 @@ def passing_table(passing, total_count, market):
             "<tr>"
             f'<td><button class="stock-open" type="button" data-dialog="stock-{esc(h["ticker"].lower())}">{esc(h["ticker"])}</button></td>'
             f"<td>{esc(h['name'])}</td>"
-            f"<td>{esc(h['window_start'])} – {esc(h['window_end'])}</td>"
+            f"<td class=\"num\">{esc(fmt_window(h['window_start'], h['window_end']))}</td>"
             f'<td class="num">{fmt_num(f["entry_price"])}</td>'
             f'<td class="num">{fmt_signed_pct(f["excess_10y"])}</td>'
             "</tr>"
@@ -340,7 +387,7 @@ def passing_table(passing, total_count, market):
     return (
         '<div class="table-wrap"><table>'
         + caption
-        + f"<thead><tr><th>{esc(market['code_label'])}</th><th>Company</th><th>Acquisition Window</th>"
+        + f"<thead><tr><th>{esc(market['code_label'])}</th><th>Company</th><th class=\"num\">Acquisition Window</th>"
         f'<th class="num">Entry Price ({esc(market["currency"])})</th><th class="num">10-Year Excess</th></tr></thead>'
         f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
@@ -351,13 +398,11 @@ def verdict_box(verdict_rows):
 
     def row(window, label):
         r = inc[window]
-        median = to_float(r["median_excess"])
-        median_s = "—" if median is None else f"{median * 100:+.1f}%"
         return (
             f"<tr><td>{label}</td>"
-            f"<td>{esc(r['n_valid'])}</td>"
-            f"<td>{esc(r['n_wins'])}</td>"
-            f'<td class="num">{median_s}</td>'
+            f"<td class=\"num\">{fmt_int(r['n_valid'])}</td>"
+            f"<td class=\"num\">{fmt_int(r['n_wins'])}</td>"
+            f'<td class="num">{fmt_signed_pct(r["median_excess"])}</td>'
             f'<td class="verdict-word">{esc(r["state"])}</td></tr>'
         )
 
@@ -367,7 +412,7 @@ def verdict_box(verdict_rows):
 <section class="verdict" aria-label="Simulation verdict">
   <h2>The Simulation Verdict — Overall: {overall} (Mixed)</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Window</th><th>Valid Cohorts</th><th>Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
+    <thead><tr><th>Window</th><th class="num">Valid Cohorts</th><th class="num">Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
     <tbody>{row("window5", "5 years")}{row("window10", "10 years")}</tbody>
   </table></div>
   <p>全体ラベルは {overall}（混在）である。5年窓は「通らない」、10年窓は「通る」。
@@ -502,8 +547,8 @@ def radar_axes(h):
         ("ROE", clip(None if roe is None else roe / 0.50), fmt_pct(h["roe"]), False),
         ("Debt / Equity", clip(None if de is None else 1.0 - de / 3.0), fmt_num(h["debt_to_equity"]), False),
         ("Earnings Stability", clip(None if cv is None else 1.0 - cv / 1.5), fmt_num(h["ni_cv"]), False),
-        ("PER", clip(None if per is None else 1.0 - per / 50.0), fmt_num(h["per"], 1), False),
-        ("PBR (provisional)", clip(None if pbr is None else 1.0 - pbr / 10.0), fmt_num(h["pbr"], 1), True),
+        ("PER", clip(None if per is None else 1.0 - per / 50.0), fmt_num(h["per"]), False),
+        ("PBR (provisional)", clip(None if pbr is None else 1.0 - pbr / 10.0), fmt_num(h["pbr"]), True),
         ("Years Observed (provisional)", clip(None if years is None else years / 5.0), fmt_int(h["ni_years"]) + " yrs", True),
     ]
 
@@ -567,27 +612,32 @@ def build_detail(holding, criteria, quotes, today):
             y, v = item.rsplit(":", 1)
             fv = to_float(v)
             history_rows.append(
-                f"<tr><td>{esc(y)}</td>"
+                f"<tr><td class=\"num\">{esc(fmt_date(y))}</td>"
                 f'<td class="num">{"—" if fv is None else f"{fv / 1e9:,.2f}"}</td></tr>'
             )
+    # 値の種類で寄せを分ける（v5）: 日付・数値の行は右寄せ＋等幅数字（num）、
+    # 文字列の行（信頼度・手法）だけ左寄せのままにする。
+    # 小数桁は第一面と同一規則: 価格・金額・倍率・比率は2桁、%は1桁、件数は整数。
     metric_rows = [
-        ("Acquisition window", f"{holding['window_start']} – {holding['window_end']}"),
-        ("Reference fiscal year-end", holding["fy_end"]),
-        ("Average purchase price", fmt_num(holding["price_avg"])),
-        ("EPS (diluted)", fmt_num(holding["eps_diluted"])),
-        ("Book value per share", fmt_num(holding["bvps"])),
-        ("PER", fmt_num(holding["per"], 1)),
-        ("PBR", fmt_num(holding["pbr"], 1)),
-        ("ROE", fmt_pct(holding["roe"])),
-        ("Debt / equity", fmt_num(holding["debt_to_equity"])),
-        ("Earnings variability (ni_cv)", fmt_num(holding["ni_cv"])),
-        ("Loss years", fmt_int(holding["loss_years"])),
-        ("Years of net income observed", fmt_int(holding["ni_years"]) + " yrs"),
-        ("Data confidence", holding["confidence"]),
-        ("Method", holding["method"]),
+        ("Acquisition window", fmt_window(holding["window_start"], holding["window_end"]), True),
+        ("Reference fiscal year-end", fmt_date(holding["fy_end"]), True),
+        ("Average purchase price", fmt_num(holding["price_avg"]), True),
+        ("EPS (diluted)", fmt_num(holding["eps_diluted"]), True),
+        ("Book value per share", fmt_num(holding["bvps"]), True),
+        ("PER", fmt_num(holding["per"]), True),
+        ("PBR", fmt_num(holding["pbr"]), True),
+        ("ROE", fmt_pct(holding["roe"]), True),
+        ("Debt / equity", fmt_num(holding["debt_to_equity"]), True),
+        ("Earnings variability (ni_cv)", fmt_num(holding["ni_cv"]), True),
+        ("Loss years", fmt_int(holding["loss_years"]), True),
+        ("Years of net income observed", fmt_int(holding["ni_years"]) + " yrs", True),
+        ("Data confidence", holding["confidence"], False),
+        ("Method", holding["method"], False),
     ]
     metric_table = "".join(
-        f"<tr><td>{esc(k)}</td><td>{esc(v)}</td></tr>" for k, v in metric_rows
+        f"<tr><td>{esc(k)}</td><td class=\"num\">{esc(v)}</td></tr>" if is_num
+        else f"<tr><td>{esc(k)}</td><td>{esc(v)}</td></tr>"
+        for k, v, is_num in metric_rows
     )
     return f"""{page_head(f"{holding['ticker']} — The Omaha Iwaku", prefix="../")}
 <div class="sheet">
@@ -620,7 +670,7 @@ def build_detail(holding, criteria, quotes, today):
     <p class="section-sub">単位は10億ドル。data/holdings.csv の ni_history 欄に記録されたままの値。</p>
   </div>
   <div class="table-wrap"><table>
-    <thead><tr><th>Fiscal Period</th><th class="num">Net Income</th></tr></thead>
+    <thead><tr><th class="num">Fiscal Period</th><th class="num">Net Income</th></tr></thead>
     <tbody>{''.join(history_rows)}</tbody>
   </table></div>
 
