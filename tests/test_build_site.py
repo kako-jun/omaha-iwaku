@@ -1,4 +1,4 @@
-"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v2）のテスト。観点表。
+"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v3）のテスト。観点表。
 
 ビルド（正常系）
   正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
@@ -19,12 +19,12 @@
         取得時指標、手紙の引用（C04・C05 の原文）がその場で読める
 判定の正直さ
   正常: 判定ボックスに 5年「通らない」・10年「通る」・全体「混在」が揃って載り、
-        有意性を主張しない文言（英語）と未判定率の注記がある
+        有意性を主張しない文言と未判定率の注記がある
   異常: 都合のよい側（「通る」）だけが単独で載る形になっていない（「通らない」が同じ節内にある）
 規律（生成 HTML/CSS の機械チェック）
   異常: 絵文字（絵文字レンジの文字）が HTML/CSS に無い
   異常: 禁止コピー（買うべき / 狙い目 / おすすめ / お勧め / 買い時 / 今が買い / buy now 等）が無い
-  異常: 色はテーマの2色（--paper #FF9E7D / --ink #111111）だけ。16進数色・rgb()/hsl() は
+  異常: 色はテーマの2色（--paper #FFD1B6 / --ink #111111）だけ。16進数色・rgb()/hsl() は
         テーマ定義ブロックの外に出ず、色名（red / white 等）も使わない。HTML 側にも色指定は無い
   異常: 表は属性なしの素の <table> だけ。外部リソース読み込み（http(s) の link/img/script、
         CSS の @import / 外部 url()）は無い。引用の出典などの <a> 内容リンクは読み込みと区別する
@@ -259,15 +259,15 @@ def test_verdict_rows_match_csv(verdict_section):
 
 
 def test_verdict_no_significance_claim(verdict_section):
-    assert "No significance is claimed" in verdict_section
-    assert "no p-values are reported" in verdict_section
+    assert "有意性は主張しない" in verdict_section
+    assert "p値は報告しない" in verdict_section
     assert "26.5%" in verdict_section
 
 
 def test_verdict_favourable_side_not_alone(verdict_section):
     # 「通る」だけを掲げる形になっていないこと（同じ節内に不利側と全体ラベルがある）
     assert "通らない" in verdict_section and "混在" in verdict_section
-    assert "never the favourable side alone" in verdict_section
+    assert "都合のよい側だけを切り取ることはしない" in verdict_section
 
 
 # ---------- 規律 ----------
@@ -295,10 +295,10 @@ def test_forbidden_copy_absent(phrase, index_html, detail_html, css):
 
 def test_css_colors_only_theme_two(css):
     hexes = [(m.group(0).lower(), m.start()) for m in re.finditer(r"#[0-9A-Fa-f]{3,8}\b", css)]
-    assert {h for h, _ in hexes} == {"#ff9e7d", "#111111"}
+    assert {h for h, _ in hexes} == {"#ffd1b6", "#111111"}
     # 16進数色はすべて最初の :root テーマブロックの中だけにある
     theme = re.search(r":root\s*\{(?P<body>[^}]*)\}", css)
-    assert theme and "--paper: #FF9E7D" in theme.group(0) and "--ink: #111111" in theme.group(0)
+    assert theme and "--paper: #FFD1B6" in theme.group(0) and "--ink: #111111" in theme.group(0)
     for _, pos in hexes:
         assert theme.start() <= pos < theme.end()
     assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css)
@@ -388,7 +388,7 @@ def test_radar_svg_hexagon_with_six_axes(detail_html):
                   "PBR (provisional)", "Years Observed (provisional)"):
         assert f">{label}</text>" in svg, label
     # 仮の2軸であることの説明がページ側にもある
-    assert "two provisional axes" in detail_html
+    assert "仮の2軸" in detail_html
 
 
 # ---------- 常時表示の案内 ----------
@@ -403,3 +403,59 @@ def test_guidance_bar_is_fixed(css):
     m = re.search(r"\.guidance-bar\s*\{(?P<body>[^}]*)\}", css)
     assert m and "position: fixed" in m.group("body")
     assert "bottom: 0" in m.group("body")
+
+
+# ---------- v3 の分担（色・画風・言語・フォント・ボタンの見せ方） ----------
+def _luminance(hex_color):
+    rgb = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def test_paper_ink_contrast_at_least_7(css):
+    # v3 の紙色 #FFD1B6 は v2 #FF9E7D より明るいが、黒文字とのコントラストは 7:1 以上を保つ
+    paper = re.search(r"--paper:\s*(#[0-9A-Fa-f]{6})", css).group(1)
+    ink = re.search(r"--ink:\s*(#[0-9A-Fa-f]{6})", css).group(1)
+    ratio = (_luminance(paper) + 0.05) / (_luminance(ink) + 0.05)
+    assert ratio >= 7.0, ratio
+
+
+def test_css_uses_serif_only(css):
+    # v3: ゴシック体スタックは使わない（"sans" の語自体が CSS に現れない）
+    assert "sans" not in css.lower()
+    assert "--serif" in css
+
+
+def test_body_copy_is_japanese_titles_stay_english(index_html, detail_html):
+    # 本文（リード・モーダル本文・詳細の説明）は日本語、題・見出しは英語のまま
+    assert "手紙が実際に述べたこと" in index_html
+    assert "記録上の判定" in index_html  # モーダル本文
+    assert "バークシャーが買った時点で記録された数値の銘柄ファイル" in detail_html
+    assert "Nothing is admitted as a criterion" not in index_html
+    assert "The judgement on record" not in index_html
+    for marker in ("The Omaha Iwaku", "Stocks That Passed", "The Criteria Ledger"):
+        assert marker in index_html, marker
+
+
+def test_scene_display_width_is_about_half_of_v2(css):
+    m = re.search(r"\.scene img\s*\{(?P<body>[^}]*)\}", css)
+    assert m and "min(520px, 100%)" in m.group("body")
+
+
+def test_scene_img_has_no_initial_src(index_html):
+    # D1: 初期 HTML の場面 <img> は src を持たず、JS が選んだ1点だけが読み込まれる。
+    # JS 無効時は <noscript> の1点目（堀の城）が出る。
+    tag = re.search(r'<img id="scene-img"[^>]*>', index_html)
+    assert tag and "src=" not in tag.group(0)
+    assert "<noscript><img src=\"assets/scene-moat.webp\"" in index_html
+
+
+def test_clickables_do_not_look_like_buttons(css):
+    close = re.search(r"\.dialog-close\s*\{(?P<body>[^}]*)\}", css)
+    assert close and "border: none" in close.group("body")
+    assert "text-decoration: underline" in close.group("body")
+    opener = re.search(r"\.stock-open\s*\{(?P<body>[^}]*)\}", css)
+    assert opener and "border: none" in opener.group("body")
+    assert "background: none" in opener.group("body")
+    # フォーカス表示はボタンの箱ではなくオフセット付きアウトライン
+    assert ":focus-visible" in css and "outline-offset" in css
