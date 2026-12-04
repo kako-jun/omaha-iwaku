@@ -4,7 +4,9 @@
 使わず、data/forward_returns.csv と仕様（viewBox 520x250、余白 L48/R10/T14/B26、
 実日付比例の x、範囲の 6% パッド・全点同値なら 10、座標は小数1桁）から
 テスト側で独立に再計算する。関数を直接叩くのは境界系（CNT / ABS / NEG の合成行）のみ。
-重量は正確値を固定せず、予算上限と親コミット 0f18eda ビルドとの差分で担保する。
+重量は正確値を固定せず、予算上限と、親コミット 0f18eda のビルド成果物を
+チェックインしたスナップショット fixture（tests/fixtures/parent_dist/）との
+差分で担保する（git 履歴には依存しない）。
 
 観点とテストの対応:
   GEO-01..07 座標・点マーカー・直線のみ・軸と viewBox・最大最小ラベル
@@ -19,11 +21,9 @@
   REG-01..05  既存内容の無傷（親ビルドとの正規化比較）・noscript・決定性・裸の年
 """
 import datetime
-import io
 import re
 import subprocess
 import sys
-import tarfile
 from pathlib import Path
 
 import pytest
@@ -144,7 +144,7 @@ def circle_strings(fig):
 
 
 def value_labels(fig):
-    """[(y 属性文字列, テキスト), ...]（最大・最小の順で2件）。"""
+    """[(y 属性文字列, テキスト), ...]（最大・最小の順。全点同値なら最大の1件だけ）。"""
     return re.findall(
         r'<text class="chart-value" x="[^"]+" y="([^"]+)" text-anchor="end">([^<]+)</text>',
         fig,
@@ -413,6 +413,27 @@ def test_abs_point_dropping_rules():
     assert base  # 前提の合成行が組み立てられていること
 
 
+def test_abs_exit_date_not_after_entry_is_dropped():
+    # ABS-03 追加（レビュー指摘）: 終了日がエントリー日（window_end）より
+    # 後でないホライズンは点として落とす。手組みの合成行で期待値を固定する:
+    # entry 2020-03-31 に対し +1年を 2019-03-31（前年）・+3年を同日 2020-03-31
+    # にすると、残るのは entry と +5年（2025-03-31）・+10年（2030-03-31）だけ。
+    row = synth_row(exit_date_1y="2019-03-31", exit_date_3y="2020-03-31")
+    pts = build_site.return_chart_points(row)
+    assert [(d.isoformat(), n) for d, _v, n in pts] == [
+        ("2020-03-31", None), ("2025-03-31", 5), ("2030-03-31", 10),
+    ]
+    fig = build_site.return_chart_figure(row)
+    assert fig != ""
+    assert len(polyline_points(fig)) == 3
+    cap = caption_of(fig)
+    # 期間はエントリー年から末点年で、列挙は到達した +5年・+10年 のみ。
+    # 壊れたキャプション（"+None年" 等）にならないこと。
+    assert cap.startswith("2020年から2030年。"), cap[:30]
+    assert {int(n) for n in re.findall(r"\+(\d+)年", cap)} == {5, 10}
+    assert "None" not in cap
+
+
 @pytest.mark.parametrize("ticker", ["ALLY", "HPQ"])
 def test_cnt_exactly_three_points_draws(ticker):
     # CNT-01: ちょうど3点（entry＋1y＋3y）で描く。面に出ない銘柄でも実データで固定
@@ -520,7 +541,10 @@ def test_js_chart_loads_no_external_resource(figures_by_ticker, css):
 
 
 # ---------- WGT: 重量 ----------
-PARENT_COMMIT = "0f18eda"  # チャート追加前の親コミット
+# 親状態（チャート追加前のコミット 0f18eda）のビルド成果物は、git 履歴に
+# 依存しないよう tests/fixtures/parent_dist/ にスナップショットとして
+# チェックインしてある（2026-12-04 に当該コミットをビルドして保存したもの）。
+PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # docs/site.md 記録の per-file 増加分（bytes）。日付行などの日付依存差を
 # 吸収するため ±128 bytes の許容を持たせ、正確値の固定はしない。
 EXPECTED_DELTAS = {"index.html": 9136, "stocks/ibm.html": 1518, "style.css": 955}
@@ -528,24 +552,14 @@ EXPECTED_TOTAL_DELTA = 11609
 
 
 @pytest.fixture(scope="module")
-def parent_built(tmp_path_factory):
-    """親コミット 0f18eda を別 tmp に展開してビルドした成果物（WGT-02 / REG 用）。"""
-    dest = tmp_path_factory.mktemp("parent")
-    archive = subprocess.run(
-        ["git", "-C", str(ROOT), "archive", PARENT_COMMIT],
-        capture_output=True, timeout=120,
-    )
-    assert archive.returncode == 0, archive.stderr
-    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tf:
-        tf.extractall(dest)
-    out = dest / "dist-parent"
-    r = subprocess.run(
-        [sys.executable, str(dest / "scripts" / "build_site.py"),
-         "--out", str(out)],
-        cwd=dest, capture_output=True, text=True, timeout=120,
-    )
-    assert r.returncode == 0, r.stderr
-    return out
+def parent_built():
+    """親状態のスナップショット fixture のディレクトリ（WGT-02 / REG 用）。"""
+    for rel in ("index.html", "stocks/ibm.html", "style.css",
+                "assets/paper.webp", "assets/scene-moat.webp",
+                "assets/scene-mill.webp", "assets/scene-shoes.webp"):
+        p = PARENT_DIST / rel
+        assert p.is_file() and p.stat().st_size > 0, rel
+    return PARENT_DIST
 
 
 def dist_total(out_dir):
@@ -559,7 +573,7 @@ def test_wgt_total_within_budget(built):
 
 
 def test_wgt_growth_is_chart_only(built, parent_built):
-    # WGT-02: 増加分がチャート分だけで説明できる（親コミットビルドとの差分）
+    # WGT-02: 増加分がチャート分だけで説明できる（親状態スナップショットとの差分）
     for rel, expected in EXPECTED_DELTAS.items():
         delta = (built / rel).stat().st_size - (parent_built / rel).stat().st_size
         assert abs(delta - expected) <= 128, (rel, delta, expected)
@@ -625,7 +639,9 @@ def test_neg_flat_and_all_equal_series(figures_by_ticker):
     ys = [y for _x, y in polyline_points(fig)]
     assert len(set(ys)) == 1  # パッド代替値 10 で域が作られ、全頂点 y は同一で有限
     texts = [text for _y, text in value_labels(fig)]
-    assert texts == ["100", "100"]  # max=min=100 のラベルが2つ出る（仕様として許容）
+    # レビュー指摘による仕様変更: max=min=100 では同じ値・同じ高さのラベルが
+    # 重なるため、ラベルはちょうど1つだけ出す（2つ出る旧期待値から変更）
+    assert texts == ["100"]
 
 
 @pytest.mark.parametrize("ticker", ["MA", "CMCSA"])
@@ -642,13 +658,21 @@ def test_neg_padding_keeps_points_off_edges(figures_by_ticker, ticker):
 
 # ---------- REG: 既存内容の回帰 ----------
 def _normalized_without_chart(page):
-    """図セグメントを取り除き、空白を正規化したページ文字列（内容比較用）。"""
+    """図セグメントを取り除き、空白を正規化したページ文字列（内容比較用）。
+
+    スナップショット fixture はビルド日が凍結されているため、日付帯の
+    ビルド日（ISO 日付＋曜日）だけはプレースホルダに置いてから比べる。
+    それ以外の本文・表・引用は従来どおり一字単位で比べる。
+    """
     stripped = re.sub(r'<figure class="chart-figure">.*?</figure>', "", page, flags=re.S)
+    stripped = re.sub(
+        r"\d{4}-\d{2}-\d{2} \((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\)",
+        "<build-date>", stripped)
     return re.sub(r"\s+", " ", stripped)
 
 
 def test_reg_modal_content_unharmed(index_html, parent_built):
-    # REG-01: モーダルの既存内容（根拠・Record 表・引用）が親ビルドと同一
+    # REG-01: モーダルの既存内容（根拠・Record 表・引用）が親状態スナップショットと同一
     parent_index = (parent_built / "index.html").read_text(encoding="utf-8")
     current = dict(re.findall(
         r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
@@ -695,10 +719,48 @@ def test_reg_build_is_deterministic(built, tmp_path):
         assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
 
 
-def test_reg_bare_year_labels_are_not_full_dates(figures_by_ticker):
-    # REG-05（明示分）: 年ラベルは裸の4桁年であり、完全な日付表記ではない。
-    # ISO 走査の誤検出が無いことの本体は既存テスト群の全通過で担保する。
+# 既存テスト test_build_site.test_v5_all_full_dates_are_iso と同じ非 ISO
+# 完全日付パターン（同じ走査方法を再利用する。パターンの正例コントロール付き）。
+_NON_ISO_DATE_PATTERNS = [
+    r"(?:January|February|March|April|May|June|July|August|"
+    r"September|October|November|December)\s+\d{1,2},?\s+\d{4}\b",
+    r"\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|"
+    r"September|October|November|December)\s+\d{4}\b",
+    r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},\s+\d{4}\b",
+    r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2}\s+\d{4}\b",
+    r"\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{4}\b",
+    r"\b\d{4}/\d{1,2}/\d{1,2}\b",
+    r"\b\d{1,2}/\d{1,2}/\d{4}\b",
+    r"\d{4}年\d{1,2}月\d{1,2}日",
+    r"\b\d{4}\.\d{1,2}\.\d{1,2}\b",
+    r"\b\d{4}-\d{1}-\d{1,2}\b",
+    r"\b\d{4}-\d{2}-\d{1}\b",
+]
+
+
+def test_reg_bare_year_labels_are_not_full_dates(figures_by_ticker, index_html, detail_html):
+    # REG-05: 年ラベルは裸の4桁年であり、完全な日付表記ではない。
     for ticker, fig in figures_by_ticker.items():
         years = re.findall(r'<text class="chart-year"[^>]*>(\d{4})</text>', fig)
         assert len(years) == 2 and all(re.fullmatch(r"\d{4}", y) for y in years), ticker
         assert not re.search(r"\d{4}-\d{2}-\d{2}", fig), ticker
+    # 強化（レビュー指摘）: 設計の保証は「キャプション／裸の年がサイト全体の
+    # ISO 日付規律を壊さない」こと。図セグメントだけでなく、生成ページ全体
+    # （index・詳細）と全キャプションを、既存 ISO テストと同じ非 ISO 完全日付
+    # パターンで走査し、チャート由来の非 ISO 日付文字列が無いことを確認する。
+    for sample in ("December 4, 2026", "December 4 2026", "4 December 2026",
+                   "Dec 4 2026", "4 Dec 2026", "december 4, 2026"):
+        assert any(re.search(p, sample, flags=re.IGNORECASE)
+                   for p in _NON_ISO_DATE_PATTERNS), sample
+    captions = [caption_of(fig) for fig in figures_by_ticker.values()]
+    assert captions
+    for page_name, page in (("index", index_html), ("detail", detail_html),
+                            *[(f"caption:{i}", c) for i, c in enumerate(captions)]):
+        for pat in _NON_ISO_DATE_PATTERNS:
+            m = re.search(pat, page, flags=re.IGNORECASE)
+            assert m is None, (page_name, pat, m.group(0) if m else "")
+    # キャプションの期間表記は「YYYY年からYYYY年。」の裸の年だけであり、
+    # 年に月日が付いた完全日付の形にはなっていない
+    for cap in captions:
+        assert re.match(r"\d{4}年から\d{4}年。", cap), cap[:30]
+        assert not re.search(r"\d{4}年\d", cap), cap[:30]
