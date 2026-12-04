@@ -1,16 +1,17 @@
-/* The Omaha Iwaku — newspaper sheet styles (v2)
+/* The Omaha Iwaku — newspaper sheet styles (v3)
    Only the two theme colours below are used. No colour values anywhere else.
    Dimensions never go in the theme block (theme = colour only). */
 :root {
-  --paper: #FF9E7D;
+  --paper: #FFD1B6;
   --ink: #111111;
 }
 
-/* No web fonts: system font stacks only. */
+/* No web fonts: one local serif newspaper stack for everything (v3).
+   Body, tables, modal, captions and headings all use the same serif stack;
+   there is no second typeface anywhere on the sheet. */
 :root {
   --serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "YuMincho", "Yu Mincho",
     "Noto Serif JP", Georgia, serif;
-  --sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -43,7 +44,6 @@ body {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-family: var(--sans);
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -54,7 +54,6 @@ body {
 .masthead { text-align: center; padding: 6px 0 2px; }
 .masthead h1 {
   margin: 0;
-  font-family: var(--serif);
   font-weight: 900;
   font-size: clamp(30px, 5.4vw, 58px);
   letter-spacing: 0.1em;
@@ -63,7 +62,6 @@ body {
   text-transform: uppercase;
 }
 .masthead .masthead-sub {
-  font-family: var(--serif);
   font-size: 11px;
   letter-spacing: 0.5em;
   margin-top: 1px;
@@ -84,7 +82,6 @@ body {
 
 /* ---------- Headlines ---------- */
 .kicker {
-  font-family: var(--sans);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.28em;
@@ -92,7 +89,6 @@ body {
   margin: 14px 0 4px;
 }
 .lead-headline {
-  font-family: var(--sans);
   font-weight: 900;
   font-size: clamp(27px, 4.4vw, 47px);
   line-height: 1.05;
@@ -107,7 +103,6 @@ body {
   margin: 0 0 10px;
 }
 h2.section-title {
-  font-family: var(--serif);
   font-weight: 900;
   font-size: 22px;
   margin: 0 0 2px;
@@ -122,7 +117,6 @@ h2.section-title {
 .section-head .section-sub { font-size: 12px; margin: 0; line-height: 1.4; }
 
 .byline {
-  font-family: var(--sans);
   font-size: 10.5px;
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -139,16 +133,21 @@ h2.section-title {
   .masthead h1 { white-space: normal; }
 }
 
-/* ---------- Scene illustration ---------- */
+/* ---------- Scene illustration (v3: roughly half the v2 width) ---------- */
 .scene {
   border: 1px solid var(--ink);
   padding: 8px 8px 4px;
   margin: 12px 0 4px;
+  text-align: center;
 }
-.scene img { display: block; width: 100%; height: auto; }
+.scene img {
+  display: block;
+  width: min(520px, 100%);
+  height: auto;
+  margin: 0 auto;
+}
 .scene figcaption { text-align: center; padding-top: 6px; }
 .scene .scene-title {
-  font-family: var(--serif);
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -166,7 +165,6 @@ table {
 }
 caption {
   text-align: left;
-  font-family: var(--sans);
   font-size: 10.5px;
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -178,7 +176,7 @@ th, td {
   text-align: left;
   vertical-align: top;
 }
-thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-family: var(--sans); font-size: 11.5px; letter-spacing: 0.05em; }
+thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-size: 11.5px; letter-spacing: 0.05em; }
 tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td .sub { display: block; font-size: 11px; }
@@ -194,13 +192,23 @@ blockquote {
 }
 blockquote p { margin: 0; text-align: justify; }
 blockquote footer {
-  font-family: var(--sans);
   font-size: 10.5px;
   letter-spacing: 0.11em;
   text-transform: uppercase;
   margin-top: 3px;
 }
 a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Clickable text must read as newspaper text, never as a boxed control:
+   underlines and weight carry the cue, and focus shows as an offset
+   outline plus a heavier underline, not as a filled or bordered box. */
+a:focus-visible,
+.stock-open:focus-visible,
+.dialog-close:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  text-decoration-thickness: 2px;
+}
 
 /* ---------- Verdict box (reversed) ---------- */
 .verdict {
@@ -211,7 +219,6 @@ a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 }
 .verdict h2 {
   margin: 0 0 4px;
-  font-family: var(--sans);
   font-weight: 900;
   font-size: 21px;
   letter-spacing: 0.03em;
@@ -221,7 +228,7 @@ a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .verdict thead th { border-top: 2px solid var(--paper); border-bottom: 1px solid var(--paper); }
 .verdict tbody tr:last-child td { border-bottom: 2px solid var(--paper); }
 .verdict p { margin: 6px 0; text-align: justify; font-size: 13.5px; }
-.verdict .verdict-word { font-size: 17px; font-weight: 900; font-family: var(--sans); }
+.verdict .verdict-word { font-size: 17px; font-weight: 900; }
 
 /* ---------- Passing-stocks list and modal ---------- */
 .stock-open {
@@ -229,7 +236,8 @@ a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   font-weight: 700;
   background: none;
   border: none;
-  padding: 0;
+  padding: 3px 4px;
+  margin: -3px -4px;
   cursor: pointer;
   color: var(--ink);
   text-decoration: underline;
@@ -248,29 +256,30 @@ a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 }
 .stock-dialog::backdrop { background: var(--ink); opacity: 0.55; }
 .stock-dialog h3 {
-  font-family: var(--sans);
   font-weight: 900;
   font-size: 24px;
   margin: 2px 0 4px;
   line-height: 1.1;
 }
 .stock-dialog .dialog-close {
-  font-family: var(--sans);
+  font: inherit;
   font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   background: none;
-  border: 1px solid var(--ink);
+  border: none;
   color: var(--ink);
-  padding: 4px 10px;
+  padding: 4px 6px;
+  margin: -4px -6px -4px 0;
   cursor: pointer;
   float: right;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .stock-dialog p { font-size: 13.5px; line-height: 1.45; margin: 6px 0; text-align: justify; }
 
 /* ---------- Stock detail page ---------- */
 .detail-headline {
-  font-family: var(--sans);
   font-weight: 900;
   font-size: clamp(28px, 4.4vw, 46px);
   line-height: 1.05;
@@ -281,9 +290,9 @@ a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .radar-axis { stroke: var(--ink); stroke-width: 1; }
 .radar-shape { fill: var(--ink); fill-opacity: 0.22; stroke: var(--ink); stroke-width: 2; }
 .radar-dot { fill: var(--ink); }
-.radar-label { font-family: var(--sans); font-size: 12.5px; font-weight: 700; fill: var(--ink); }
-.radar-value { font-family: var(--sans); font-size: 11px; fill: var(--ink); }
-.back-link { font-family: var(--sans); font-size: 11.5px; letter-spacing: 0.13em; text-transform: uppercase; }
+.radar-label { font-family: var(--serif); font-size: 12.5px; font-weight: 700; fill: var(--ink); }
+.radar-value { font-family: var(--serif); font-size: 11px; fill: var(--ink); }
+.back-link { font-size: 11.5px; letter-spacing: 0.13em; text-transform: uppercase; }
 
 .note { font-size: 12.5px; text-align: justify; line-height: 1.45; }
 .hairline { border: none; border-top: 1px solid var(--ink); margin: 16px 0; }
@@ -297,7 +306,6 @@ a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   left: 0; right: 0; bottom: 0;
   background: var(--ink);
   color: var(--paper);
-  font-family: var(--sans);
   font-size: 12px;
   line-height: 1.4;
   padding: 6px 12px;

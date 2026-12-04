@@ -1,4 +1,4 @@
-"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v2）を生成する。
+"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v3）を生成する。
 
 使い方: uv run python3 scripts/build_site.py [--out DIR]
 標準ライブラリのみ。data/criteria.csv・data/quotes.csv・data/holdings.csv・
@@ -6,13 +6,23 @@ data/forward_returns.csv と data/prereg_simulation_verdict.csv を読み、
 site/style.css と site/assets/ の画像をコピーして、完全に静的なサイトを
 dist/（既定）へ書き出す。
 
-v2 の要点（kako の修正指示 2026-12-04、および銘柄の見せ方の追加仕様）:
-- 紙色はサーモン系のピンクオレンジ #FF9E7D（黒 #111111 とのコントラスト比 9.39:1）。
+v3 の要点（kako の修正指示 2026-12-04、v2 への判定を受けて）:
+- 紙色は v2 #FF9E7D より明るく、v1 #FFF1E5 よりはっきりピンク寄りの中間色 #FFD1B6
+  （指定範囲 #FFD9C4〜#FFC9AE のちょうど中点。黒 #111111 とのコントラスト比は実測 13.53:1）。
 - 紙テクスチャは 768px の継ぎ目なしタイル（端の段差を消す加工済み）で、繰り返しが目立たない。
+  平均色は新しい紙色に合わせて再調色してある（点ごとの変換なので継ぎ目の連続性は保たれる）。
 - 人物の風刺画は廃止。手紙に読める出来事・比喩の場面イラスト3点
   （堀のある城／閉鎖した繊維工場／靴の在庫室）を、読み込みごとに最小限の JS でランダム表示する。
+  v3 では画風を荒い手書きタッチ（ラフなスケッチ状のハッチング）に作り直し、
+  表示幅はデスクトップで 520px（v2 の紙面幅いっぱいから半分以下）に縮めた。
+  初期表示の二重読み込みを避けるため、<img> には src を付けず JS が選んだ1点だけを読む
+  （JS 無効時は <noscript> で1点目を表示する）。
 - 題字は横長・低背のネームプレート "THE OMAHA IWAKU"（実在紙の名称・題字は使わない）。
-- 文面は英語優先。日本語は免責など法的に微妙な文言と、データ由来の和名の併記に限る。
+- 言語分担は v3 で逆転: 英語は題字・見出し・セクション題・表の見出しなどの「題」の部分だけ、
+  本文・説明文・モーダルの本文・キャプションの説明部分は日本語に戻す。手紙の引用は従来どおり原文のまま。
+- フォントは全面セリフ体（明朝系システムスタックのみ、Web フォントなし）。ゴシック体は使わない。
+- クリックできる要素はボタンに見せない: 枠や塗りのあるボタン形状はやめ、
+  下線と太さと行の余白で示し、フォーカスはオフセット付きアウトラインで示す。
 - 銘柄の一覧は「通る」判定に絞る: data/forward_returns.csv の win_10y = "win" の銘柄だけを
   最小限の項目で載せ、クリックでその場にモーダル（<dialog> + 最小限の JS）を開き、
   判定の根拠・数値・手紙の引用を読めるようにする。従来の詳細ページ（IBM）はサンプルとして残す。
@@ -51,31 +61,29 @@ ASSET_NAMES = ("paper.webp", "scene-moat.webp", "scene-mill.webp", "scene-shoes.
 SCENES = [
     {
         "src": "assets/scene-moat.webp",
-        "alt": "A castle on a hill ringed by a wide moat, black ink hatching",
+        "alt": "A castle on a hill ringed by a wide moat, rough hand-drawn black ink hatching",
         "title": "The Castle and the Moat",
         "note": (
-            "The letters' own image for a durable competitive advantage: an economic "
-            "castle protected by an unbreachable moat (Letters 1993 and 1995; criterion C02)."
+            "手紙が描く、持続する競争優位の姿そのもの。破れない堀に守られた経済的な城である"
+            "（手紙 1993年・1995年、基準 C02）。"
         ),
     },
     {
         "src": "assets/scene-mill.webp",
-        "alt": "Rows of silent looms inside a textile mill, black ink hatching",
+        "alt": "Rows of silent looms inside a textile mill, rough hand-drawn black ink hatching",
         "title": "The Mill That Closed in 1985",
         "note": (
-            "Berkshire began as a textile business. After eighteen years of struggle the "
-            "operation was closed in 1985 — the first mistake in the letters' own ledger "
-            "(Letters 1989 and 2014; record M01)."
+            "バークシャーはもともと繊維業だった。18年の苦闘の末、その事業は1985年に閉鎖された"
+            "――手紙自身の台帳に残る最初の失敗である（手紙 1989年・2014年、記録 M01）。"
         ),
     },
     {
         "src": "assets/scene-shoes.webp",
-        "alt": "Shelves of finished shoes in a shoe stockroom, black ink hatching",
+        "alt": "Shelves of finished shoes in a shoe stockroom, rough hand-drawn black ink hatching",
         "title": "The Shoe Stockroom",
         "note": (
-            "Dexter Shoe, bought in 1993 with Berkshire shares, lost its competitive "
-            "advantage within a few years — called the worst deal in the letters "
-            "(Letters 2000 and 2007; record M09)."
+            "1993年にバークシャー株で買ったデクスター・シューは、数年で競争優位を失った"
+            "――手紙の中で最悪の取引と呼ばれる（手紙 2000年・2007年、記録 M09）。"
         ),
     },
 ]
@@ -154,7 +162,7 @@ def guidance_bar():
 def page_head(title, prefix=""):
     return (
         "<!DOCTYPE html>\n"
-        '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<html lang="ja">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{esc(title)}</title>\n"
         f'<link rel="stylesheet" href="{prefix}style.css">\n</head>\n<body>\n'
@@ -242,11 +250,10 @@ def stock_dialog(h, f, by):
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
   <h3 id="dlg-{esc(h['ticker'].lower())}">{esc(h['ticker'])} — {esc(h['name'])}</h3>
-  <p>The judgement on record: in the ten-year window — the window the pre-registered
-  verdict marks as passing — this holding finished ahead of its benchmark
-  (win_10y = &ldquo;win&rdquo; in data/forward_returns.csv). The figures below are the
-  acquisition-time record from data/holdings.csv and the ten-year outcome record.
-  They are history, presented as the grounds for the listing, and nothing more.</p>
+  <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
+  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
+  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
   <div class="table-wrap"><table>
     <caption>Record — {esc(h['ticker'])} (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
     <tbody>{metric_rows}</tbody>
@@ -306,22 +313,24 @@ def verdict_box(verdict_rows):
     <thead><tr><th>Window</th><th>Valid Cohorts</th><th>Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
     <tbody>{row("window5", "5 years")}{row("window10", "10 years")}</tbody>
   </table></div>
-  <p>The overall label is {overall} (mixed): the five-year window does not pass
-  (「通らない」) and the ten-year window passes (「通る」), and this paper prints both,
-  never the favourable side alone. No significance is claimed: the cohorts overlap
-  and are not independent, and no p-values are reported. The median unjudged rate is
-  26.5%, so survivorship bias could move the conclusion. The design and thresholds
-  were fixed by pre-registration before the results were seen, and were not changed
-  afterwards. Source of record: data/prereg_simulation_verdict.csv; reading guide:
-  docs/simulation-results.md.</p>
+  <p>全体ラベルは {overall}（混在）である。5年窓は「通らない」、10年窓は「通る」。
+  本紙はその両方を載せ、都合のよい側だけを切り取ることはしない。有意性は主張しない。
+  コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
+  26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に
+  事前登録で固定し、その後変更していない。正本は data/prereg_simulation_verdict.csv、
+  読み方は docs/simulation-results.md。</p>
 </section>"""
 
 
 def scene_figure():
+    # D1 対策: 初期 HTML の <img> には src を付けない。JS がランダムに選んだ1点だけが
+    # 読み込まれ、最初に堀の絵が読まれてから差し替わる二重読み込みが起きない。
+    # JS が無効な環境では <noscript> の1点目がそのまま表示される。
     s = SCENES[0]
     return f"""
   <figure class="scene">
-    <img id="scene-img" src="{esc(s['src'])}" alt="{esc(s['alt'])}">
+    <img id="scene-img" alt="{esc(s['alt'])}">
+    <noscript><img src="{esc(s['src'])}" alt="{esc(s['alt'])}"></noscript>
     <figcaption>
       <div class="scene-title" id="scene-title">{esc(s['title'])}</div>
       <p class="scene-note" id="scene-note">{esc(s['note'])}</p>
@@ -372,39 +381,39 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today):
 <main>
   <p class="kicker">The Lead — A Research Paper in One Sheet</p>
   <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
-  <p class="standfirst">A mockup research paper that builds a ledger of the Buffett criteria from the words of the Berkshire Hathaway shareholder letters alone • sets them beside the acquisition-time figures of past holdings • and prints the full verdict of the back-test simulation, unfavourable side included</p>
+  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準の台帳を作り • 過去の買付時点で記録された数値と並べ • バックテスト・シミュレーションの判定を、不利な側も含めて全文載せる、研究モックアップ紙</p>
 {scene_figure()}
   <p class="byline">By The Letters Desk — Omaha / Repository</p>
   <div class="cols">
-    <p>The Omaha Iwaku is a research project, presented here as a newspaper mockup, that builds the &ldquo;Buffett criteria&rdquo; out of two records only: what the letters actually said, and the figures recorded when Berkshire bought. Nothing is admitted as a criterion unless the letters state it.</p>
-    <p>The ledger now holds 14 criteria. Only some can be approximated by numbers at all, and for many the letters fix no threshold — they do not say, for example, what ROE is high enough. Each criterion carries the letter passages behind it, quoted in the original English with year and source, and each quotation is mechanically verified to appear verbatim in the letter text.</p>
-    <p>The stocks table on this page is deliberately short. It lists only the holdings that passed the ten-year judgement on record; every other holding in the data is left off the list, and the grounds for each listed name can be read on the spot, in the pop-up record opened from its ticker. The figures are acquisition-time history, not a present-day assessment of any company.</p>
-    <p>When the criteria were applied to past stocks in simulation, the verdict split by window. This paper prints that result whole, in the verdict box below, and does not cut out the favourable side. It claims neither that the criteria beat the market nor that there is no tendency.</p>
-    <p>This page is a hands-on mockup; the specification will be settled later. A sample stock file is kept for <a href="stocks/{detail}.html">IBM</a>. Two of the radar chart's six axes there are provisional choices, marked as such on that page and in docs/site.md.</p>
+    <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトであり、ここでは新聞のモックアップとして提示する。手紙が述べていないことは、基準として採用しない。</p>
+    <p>台帳には現在14の基準が載る。数値で近似できるのはその一部にすぎず、多くの基準について手紙は閾値を定めていない――たとえばROEがどれだけ高ければよいかは述べていない。各基準には、その根拠となる手紙の一節を、原文の英語のまま、年と出典つきで添える。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。</p>
+    <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、データにある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、ティッカーから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
+    <p>基準を過去の銘柄に当てはめたシミュレーションでは、判定は窓によって分かれた。本紙はその結果を、下の判定ボックスに全文載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張しない。</p>
+    <p>この面は実際に触れるモックアップであり、仕様は今後詰める。銘柄ファイルのサンプルとして <a href="stocks/{detail}.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページと docs/site.md に明記してある。</p>
   </div>
 
   {verdict_box(verdict_rows)}
 
   <div class="section-head">
     <h2 class="section-title">Stocks That Passed</h2>
-    <p class="section-sub">A short, formal list. Only holdings recorded as win_10y = &ldquo;win&rdquo; in data/forward_returns.csv — ahead of benchmark over the ten-year window, the window the verdict marks as passing — are listed. Prices are the entry prices recorded in the data; this static mockup carries no live or previous-day closing prices. Select a ticker to read its record, here on this page.</p>
+    <p class="section-sub">短く形式的な一覧。data/forward_returns.csv で win_10y = &ldquo;win&rdquo; と記録された保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格はデータに記録されたエントリー価格であり、この静的モックアップに実勢価格や前日終値は無い。ティッカーを選ぶと、その記録をこの面のまま読める。</p>
   </div>
   {passing_table(passing, len(holdings))}
 {dialogs}
   <div class="section-head">
     <h2 class="section-title">The Criteria Ledger</h2>
-    <p class="section-sub">The criteria drawn from the letters. Qualitative criteria cannot be approximated by numbers directly. &ldquo;Letter Years&rdquo; are the years of the quotations in data/quotes.csv.</p>
+    <p class="section-sub">手紙から引いた基準。質的基準は数値で直接近似できない。「Letter Years」は data/quotes.csv の引用の年である。</p>
   </div>
   {criteria_table(criteria, by)}
 
   <div class="section-head">
     <h2 class="section-title">From the Letters Themselves</h2>
-    <p class="section-sub">The original letter passages behind each criterion, in English as written. Quotations are chosen independently for each criterion and are not reused across criteria. The full set is in data/quotes.csv.</p>
+    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は data/quotes.csv にある。</p>
   </div>
   <div class="quotes">{''.join(quote_blocks)}</div>
 
   <footer class="colophon">
-    <p>Published by the Omaha Iwaku research desk (mockup). Sources of record: the repository's data/*.csv files; the criteria are explained in docs/criteria.md and the simulation in docs/simulation-results.md. Design evidence: docs/design-references.md; how this site is built: docs/site.md.</p>
+    <p>発行: オマハ曰く研究デスク（モックアップ）。正本はリポジトリの data/*.csv。基準の説明は docs/criteria.md、シミュレーションは docs/simulation-results.md。デザインの根拠は docs/design-references.md、サイトの作り方は docs/site.md。</p>
     <p>{esc(GUIDANCE)}</p>
   </footer>
 </main>
@@ -528,28 +537,28 @@ def build_detail(holding, criteria, quotes, today):
   <p style="margin-top:12px"><a class="back-link" href="../index.html">&larr; Back to the Front Page</a></p>
   <p class="kicker">Stock File — A Sample Page</p>
   <h2 class="detail-headline">{esc(holding['ticker'])} — {esc(holding['name'])}</h2>
-  <p class="standfirst">A stock file of the figures recorded when Berkshire bought, set out at acquisition time. This is a record of a past purchase; it is not a present-day assessment and it carries no view on buying or selling.</p>
+  <p class="standfirst">バークシャーが買った時点で記録された数値の銘柄ファイル。過去の買付の記録であり、現在の評価ではなく、売買への見解は含まない。</p>
 
   <div class="section-head">
     <h2 class="section-title">The Six-Axis Radar (Mockup)</h2>
-    <p class="section-sub">Four axes that numbers can measure (ROE, debt/equity, earnings stability, PER) plus two provisional axes (PBR, as the book-value side of price, and years of earnings observed, as the length of the track record). The score ceilings are also provisional: the letters state no thresholds. The figures inside the axes are the raw recorded values.</p>
+    <p class="section-sub">数値で測れる4軸（ROE、負債/資本、利益の安定性、PER）に、仮の2軸（簿価側の価格としてのPBRと、実績の長さとしての観測年数）を足したもの。スコア換算の上限も仮であり、手紙は閾値を述べていない。軸の中の数値は記録された生の値である。</p>
   </div>
   <div class="radar-wrap">{radar_svg(holding)}</div>
-  <p class="note">Why these two provisional axes: docs/site.md records the reasoning. PBR appears beside PER in criterion C04's linked metrics, so price is read from both the earnings side and the book side. Years observed approximates what C06 asks for — earning power shown as a past record, not a forecast — by the length of that record.</p>
+  <p class="note">この2つの仮の軸を選んだ理由は docs/site.md に記録してある。PBRは基準 C04 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
 
   <div class="section-head">
     <h2 class="section-title">Figures at Acquisition</h2>
-    <p class="section-sub">Source of record: the {esc(holding['ticker'])} row of data/holdings.csv. Missing values are shown as &ldquo;—&rdquo; and are never filled in by guesswork.</p>
+    <p class="section-sub">正本は data/holdings.csv の {esc(holding['ticker'])} 行。欠けた値は「—」とし、推測で埋めることはしない。</p>
   </div>
   <div class="table-wrap"><table>
     <caption>Table — Acquisition-Time Metrics</caption>
     <tbody>{metric_table}</tbody>
   </table></div>
-  <p class="note">Sources: the purchase filing at the <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>, the financials at their <a href="{esc(holding['financials_source_url'])}">financial data source</a>, and prices at the price source recorded in data/holdings.csv. Note: {esc(holding['note'] or '—')}</p>
+  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>、価格は data/holdings.csv に記録された価格ソースによる。注記: {esc(holding['note'] or '—')}</p>
 
   <div class="section-head">
     <h2 class="section-title">Net Income History</h2>
-    <p class="section-sub">In billions of dollars, exactly as recorded in the ni_history field of data/holdings.csv.</p>
+    <p class="section-sub">単位は10億ドル。data/holdings.csv の ni_history 欄に記録されたままの値。</p>
   </div>
   <div class="table-wrap"><table>
     <thead><tr><th>Fiscal Period</th><th class="num">Net Income</th></tr></thead>
@@ -558,7 +567,7 @@ def build_detail(holding, criteria, quotes, today):
 
   <div class="section-head">
     <h2 class="section-title">The Related Criteria, in the Letters' Words</h2>
-    <p class="section-sub">Up to two letter passages each for the criteria linked to this stock's figures (C04, C05, C06, C08).</p>
+    <p class="section-sub">この銘柄の数値に関係する基準（C04・C05・C06・C08）について、手紙の一節を最大2件ずつ。</p>
   </div>
   <div class="quotes">{''.join(related)}</div>
 
