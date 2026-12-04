@@ -644,6 +644,23 @@ def test_neg_flat_and_all_equal_series(figures_by_ticker):
     assert texts == ["100"]
 
 
+def test_neg_extremes_rounding_to_same_label_emit_one_label():
+    # NEG-03 追加（レビュー指摘）: 浮動小数としては最大・最小が異なるが、
+    # ,.0f 整形後の表示ラベルが同じになる系列でも、ラベルは1つだけ出す。
+    # 手組みの期待値: entry 100、+1年 100×(1+0.004)=100.4、+3年
+    # 100×(1-0.004)=99.6、+5年 100×(1+0.002)=100.2（+10年は到達なし）。
+    # 最大 100.4 と最小 99.6 はどちらも整数表示では "100" になるので、
+    # 値ラベルは "100" がちょうど1つだけのはず（手計算で固定した期待値）。
+    row = synth_row(ret_1y="0.004", ret_3y="-0.004", ret_5y="0.002",
+                    ret_10y="", exit_date_10y="")
+    fig = build_site.return_chart_figure(row)
+    assert fig != ""
+    assert "nan" not in fig.lower() and "inf" not in fig.lower()
+    assert len(polyline_points(fig)) == 4  # entry + 到達した3ホライズン
+    texts = [text for _y, text in value_labels(fig)]
+    assert texts == ["100"]
+
+
 @pytest.mark.parametrize("ticker", ["MA", "CMCSA"])
 def test_neg_padding_keeps_points_off_edges(figures_by_ticker, ticker):
     # NEG-04: 最大・最小の観測点が域の端に張り付かない（6% パッドの存在）

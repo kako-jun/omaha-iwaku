@@ -418,13 +418,18 @@ def return_chart_figure(f):
     dots = "".join(
         f'<circle class="chart-dot" cx="{x}" cy="{y}" r="3"/>' for x, y in coords
     )
-    # 全点同値（最大＝最小）のときは同じ値・同じ高さのラベルが重なるので1つだけ出す
+    # 表示ラベル（,.0f 整形後）が最大・最小で同じときは1つだけ出す:
+    # 全点同値の場合はもちろん、浮動小数では異なっても整形後に同じ表示に
+    # なる場合（例: 100.4 と 99.6 はどちらも "100"）も、同じ文言のラベルが
+    # 2つ並ぶのを避ける。判定は生の値でなく整形後のラベルで行う。
+    max_label = f"{max(values):,.0f}"
+    min_label = f"{min(values):,.0f}"
     value_labels = [
-        f'<text class="chart-value" x="{left - 5:.1f}" y="{y_hi}" text-anchor="end">{max(values):,.0f}</text>'
+        f'<text class="chart-value" x="{left - 5:.1f}" y="{y_hi}" text-anchor="end">{max_label}</text>'
     ]
-    if min(values) != max(values):
+    if min_label != max_label:
         value_labels.append(
-            f'<text class="chart-value" x="{left - 5:.1f}" y="{y_lo}" text-anchor="end">{min(values):,.0f}</text>'
+            f'<text class="chart-value" x="{left - 5:.1f}" y="{y_lo}" text-anchor="end">{min_label}</text>'
         )
     # 期間とホライズン列挙は位置（points[0] / points[1:]）でなく、
     # ホライズン None のエントリー点を特定してそこから導く。
