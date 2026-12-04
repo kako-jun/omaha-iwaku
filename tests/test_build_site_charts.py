@@ -1,0 +1,704 @@
+"""銘柄チャート（累積リターン指数）のテスト。観点表 charts-test-design.md の実装。
+
+幾何・キャプション系（GEO / CAP）の期待値は、実装の return_chart_points を
+使わず、data/forward_returns.csv と仕様（viewBox 520x250、余白 L48/R10/T14/B26、
+実日付比例の x、範囲の 6% パッド・全点同値なら 10、座標は小数1桁）から
+テスト側で独立に再計算する。関数を直接叩くのは境界系（CNT / ABS / NEG の合成行）のみ。
+重量は正確値を固定せず、予算上限と親コミット 0f18eda ビルドとの差分で担保する。
+
+観点とテストの対応:
+  GEO-01..07 座標・点マーカー・直線のみ・軸と viewBox・最大最小ラベル
+  CAP-01..05 キャプションの期間・必須要素・ホライズン列挙・first/last_trade_date 不在・図の題
+  PRES-01..03 モーダル/詳細への配置と位置
+  ABS-01..03  2点・0点銘柄に出ない（関数/ページ）、点が落ちる条件
+  CNT-01..04  3点ルールの境界と全銘柄の点数内訳
+  COL-01..02  CSS と生成 SVG に新色を持ち込まない
+  JS-01..02   JS 追加なし・外部リソース読み込みなし
+  WGT-01..03  総量予算・親コミットとの差分・図1点のサイズ
+  NEG-01..04  100割れ・全点負・平坦/同値系列・パッドの存在
+  REG-01..05  既存内容の無傷（親ビルドとの正規化比較）・noscript・決定性・裸の年
+"""
+import datetime
+import io
+import re
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+
+import pytest
+
+import build_site  # tests/conftest.py が scripts/ を sys.path に入れる
+
+# 既存の module-scope フィクスチャ（実ビルド成果物）を再利用する
+from test_build_site import (  # noqa: F401
+    TOTAL_BUDGET,
+    built,
+    css,
+    detail_html,
+    index_html,
+    read_csv,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+HORIZONS = (1, 3, 5, 10)
+TOL = 0.1  # 座標の比較許容差（小数1桁丸め1単位分＋余裕）
+
+# 仕様の定数（docs/site.md「銘柄チャート」節）
+LEFT, RIGHT, TOP, BOTTOM = 48.0, 10.0, 14.0, 26.0
+WIDTH, HEIGHT = 520.0, 250.0
+PLOT_W, PLOT_H = WIDTH - LEFT - RIGHT, HEIGHT - TOP - BOTTOM
+BASE_Y = TOP + PLOT_H  # 224.0
+
+
+# ---------- 独立再計算（実装関数を使わない） ----------
+def fwd_rows():
+    return {r["ticker"]: r for r in read_csv("forward_returns.csv")}
+
+
+def spec_points(row):
+    """CSV の1行から仕様どおりに [(date, 指数値, ホライズン or None), ...] を作る。"""
+    if not (row.get("entry_price") or "").strip():
+        return []
+    try:
+        entry = datetime.date.fromisoformat((row.get("window_end") or "").strip())
+    except ValueError:
+        return []
+    pts = [(entry, 100.0, None)]
+    for n in HORIZONS:
+        raw = (row.get(f"ret_{n}y") or "").strip()
+        if not raw:
+            continue
+        try:
+            ret = float(raw)
+            d = datetime.date.fromisoformat((row.get(f"exit_date_{n}y") or "").strip())
+        except ValueError:
+            continue
+        pts.append((d, 100.0 * (1.0 + ret), n))
+    return sorted(pts, key=lambda p: p[0])
+
+
+def spec_coords(points):
+    """仕様の座標変換: 実日付比例の x、6% パッド（同値なら 10）の y。"""
+    t0 = points[0][0].toordinal()
+    t1 = points[-1][0].toordinal()
+    span = max(1, t1 - t0)
+    values = [v for _d, v, _n in points]
+    lo, hi = min(values), max(values)
+    pad = (hi - lo) * 0.06 if hi > lo else 10.0
+    lo, hi = lo - pad, hi + pad
+    return [
+        (LEFT + PLOT_W * (d.toordinal() - t0) / span,
+         TOP + PLOT_H * (hi - v) / (hi - lo))
+        for d, v, _n in points
+    ]
+
+
+def passing_tickers():
+    return sorted(t for t, r in fwd_rows().items() if r["win_10y"] == "win")
+
+
+# ---------- 図の切り出し ----------
+def dialog_segment(page, ticker):
+    m = re.search(
+        r'<dialog[^>]*id="stock-%s"[^>]*>(.*?)</dialog>' % ticker.lower(),
+        page, flags=re.S,
+    )
+    assert m, ticker
+    return m.group(1)
+
+
+def figure_segments(segment):
+    return re.findall(r'<figure class="chart-figure">.*?</figure>', segment, flags=re.S)
+
+
+@pytest.fixture(scope="module")
+def figures_by_ticker(index_html, detail_html):
+    """面に出る7図（通過6モーダル＋IBM詳細）をティッカー -> 図セグメントで返す。"""
+    out = {}
+    for ticker in passing_tickers():
+        figs = figure_segments(dialog_segment(index_html, ticker))
+        assert len(figs) == 1, ticker
+        out[ticker] = figs[0]
+    figs = figure_segments(detail_html)
+    assert len(figs) == 1, "IBM 詳細ページの図は1つだけのはず"
+    out["IBM"] = figs[0]
+    return out
+
+
+def polyline_points(fig):
+    m = re.search(r'<polyline class="chart-line" points="([^"]+)"/>', fig)
+    assert m, "chart-line の polyline が無い"
+    return [tuple(float(c) for c in pair.split(",")) for pair in m.group(1).split()]
+
+
+def polyline_point_strings(fig):
+    m = re.search(r'<polyline class="chart-line" points="([^"]+)"/>', fig)
+    assert m
+    return m.group(1).split()
+
+
+def circle_strings(fig):
+    return re.findall(
+        r'<circle class="chart-dot" cx="([^"]+)" cy="([^"]+)" r="3"/>', fig)
+
+
+def value_labels(fig):
+    """[(y 属性文字列, テキスト), ...]（最大・最小の順で2件）。"""
+    return re.findall(
+        r'<text class="chart-value" x="[^"]+" y="([^"]+)" text-anchor="end">([^<]+)</text>',
+        fig,
+    )
+
+
+def caption_of(fig):
+    m = re.search(r'<p class="chart-caption">(.*?)</p>', fig, flags=re.S)
+    assert m, "chart-caption が無い"
+    return m.group(1)
+
+
+def assert_coords_match(fig, row):
+    """polyline の全座標が独立再計算と ±0.1 以内で一致することを assert する。"""
+    pts = spec_points(row)
+    expected = spec_coords(pts)
+    actual = polyline_points(fig)
+    assert len(actual) == len(expected), (len(actual), len(expected))
+    for (ax, ay), (ex, ey) in zip(actual, expected):
+        assert abs(ax - ex) <= TOL and abs(ay - ey) <= TOL, ((ax, ay), (ex, ey))
+    return pts, actual
+
+
+# ---------- GEO: 幾何 ----------
+def test_geo_ma_polyline_matches_independent_recompute(index_html, figures_by_ticker):
+    # GEO-01: 強上昇系列 MA の全5点が独立再計算と一致する
+    row = fwd_rows()["MA"]
+    _pts, actual = assert_coords_match(figures_by_ticker["MA"], row)
+    xs = [x for x, _y in actual]
+    assert xs == sorted(xs) and len(set(xs)) == len(xs)  # x は単調増加
+    assert abs(xs[-1] - (WIDTH - RIGHT)) <= TOL  # 末点は右端 510.0
+    assert actual[-1][1] == min(y for _x, y in actual)  # 末点が最大値＝最上
+
+
+def test_geo_cmcsa_negative_midpoint_not_inverted(figures_by_ticker):
+    # GEO-02: 負の途中点を含む CMCSA でも y の上下が反転しない
+    row = fwd_rows()["CMCSA"]
+    pts, actual = assert_coords_match(figures_by_ticker["CMCSA"], row)
+    by_horizon = {n: xy for (_d, _v, n), xy in zip(pts, actual)}
+    # +5年点（指数 75.8448）が全点中最も下（最大 y）で、初点より下にある
+    assert by_horizon[5][1] == max(y for _x, y in actual)
+    assert by_horizon[5][1] > actual[0][1]
+    # 指数が小さい点ほど y が大きい（順序の保存）
+    by_value = sorted(zip([v for _d, v, _n in pts], [y for _x, y in actual]))
+    ys = [y for _v, y in by_value]
+    assert ys == sorted(ys, reverse=True)
+
+
+@pytest.mark.parametrize("ticker", ["MA", "CMCSA"])
+def test_geo_x_is_real_date_proportional(figures_by_ticker, ticker):
+    # GEO-03: x は等間隔でなく実日付比例（区間幅の比が実日数比と一致）
+    row = fwd_rows()[ticker]
+    pts = spec_points(row)
+    actual = polyline_points(figures_by_ticker[ticker])
+    xs = [x for x, _y in actual]
+    ords = [d.toordinal() for d, _v, _n in pts]
+    for i in range(len(xs) - 2):
+        dx_ratio = (xs[i + 1] - xs[i]) / (xs[i + 2] - xs[i + 1])
+        dd_ratio = (ords[i + 1] - ords[i]) / (ords[i + 2] - ords[i + 1])
+        assert abs(dx_ratio - dd_ratio) <= 0.01, (ticker, i, dx_ratio, dd_ratio)
+    # 等間隔配置（2点目 = 48 + 462/4 = 163.5）にはなっていない
+    assert abs(xs[1] - (LEFT + PLOT_W / 4)) > 20
+
+
+def test_geo_dots_match_vertices(figures_by_ticker):
+    # GEO-04: 点マーカーが polyline 頂点と 1:1 で同位置・同数（全7図）
+    assert len(figures_by_ticker) == 7
+    for ticker, fig in figures_by_ticker.items():
+        vertices = polyline_point_strings(fig)
+        dots = circle_strings(fig)
+        assert len(vertices) == 5, ticker
+        assert len(dots) == len(vertices), ticker
+        for (cx, cy), vertex in zip(dots, vertices):
+            assert f"{cx},{cy}" == vertex, ticker  # 文字列レベルで一致
+
+
+def test_geo_only_straight_polyline_elements(figures_by_ticker):
+    # GEO-05: 図形要素は polyline のみ。path 等の曲線要素や中間点の追加が無い
+    allowed = {"figure", "div", "svg", "line", "text", "polyline", "circle",
+               "figcaption", "p"}
+    rows = fwd_rows()
+    for ticker, fig in figures_by_ticker.items():
+        tags = set(re.findall(r"<([a-zA-Z][a-zA-Z0-9]*)\b", fig))
+        assert tags <= allowed, (ticker, tags - allowed)
+        assert "<path" not in fig and "<spline" not in fig
+        assert len(polyline_points(fig)) == len(spec_points(rows[ticker])), ticker
+
+
+def test_geo_axes_and_viewbox(figures_by_ticker):
+    # GEO-06: viewBox と軸線2本が仕様どおり（全7図）
+    for ticker, fig in figures_by_ticker.items():
+        assert 'viewBox="0 0 520 250"' in fig, ticker
+        axes = re.findall(
+            r'<line class="chart-axis" x1="([^"]+)" y1="([^"]+)" '
+            r'x2="([^"]+)" y2="([^"]+)"/>', fig)
+        assert len(axes) == 2, ticker
+        assert ("48.0", "14.0", "48.0", "224.0") in axes, ticker  # 縦軸
+        assert ("48.0", "224.0", "510.0", "224.0") in axes, ticker  # 横軸
+
+
+@pytest.mark.parametrize("ticker", ["MA", "CMCSA", "JNJ", "IBM"])
+def test_geo_value_labels_are_observed_extremes(figures_by_ticker, ticker):
+    # GEO-07: 最大・最小ラベルは観測値そのもので、対応点の y 高さに置かれる
+    row = fwd_rows()[ticker]
+    fig = figures_by_ticker[ticker]
+    pts = spec_points(row)
+    coords = spec_coords(pts)
+    values = [v for _d, v, _n in pts]
+    labels = {text: float(y) for y, text in value_labels(fig)}
+    exp_max = f"{max(values):,.0f}"
+    exp_min = f"{min(values):,.0f}"
+    assert set(labels) == {exp_max, exp_min}, (ticker, labels)
+    y_at_max = coords[values.index(max(values))][1]
+    y_at_min = coords[values.index(min(values))][1]
+    assert abs(labels[exp_max] - y_at_max) <= TOL, ticker
+    assert abs(labels[exp_min] - y_at_min) <= TOL, ticker
+
+
+# ---------- CAP: キャプションと題 ----------
+def test_cap_period_matches_drawn_endpoints(figures_by_ticker):
+    # CAP-01: キャプションの期間が実際に描いた初点・末点の年と一致する（全7図）
+    rows = fwd_rows()
+    for ticker, fig in figures_by_ticker.items():
+        pts = spec_points(rows[ticker])
+        head = f"{pts[0][0].year}年から{pts[-1][0].year}年。"
+        assert caption_of(fig).startswith(head), (ticker, caption_of(fig)[:30])
+
+
+def test_cap_contains_honesty_elements(figures_by_ticker):
+    # CAP-02: 正直さの必須要素 (a)(b)(d)(e) と (c) の骨格が全キャプションに入る
+    elements = [
+        "買付窓の平均価格を100とした累積リターンの指数",  # (a)
+        "配当再投資を前提とする調整後終値ベース",  # (b)
+        "その間は直線で結んだ参考図",  # (d)
+        "区間の途中の値動きはデータに無い",  # (e)
+    ]
+    for ticker, fig in figures_by_ticker.items():
+        cap = caption_of(fig)
+        for e in elements:
+            assert e in cap, (ticker, e)
+        # (c) 観測時点の限定（ホライズン列挙そのものは CAP-03 で検証）
+        assert "観測は買付窓の末尾と、到達した" in cap, ticker
+        assert "の時点のみであり" in cap, ticker
+
+
+def test_cap_horizons_list_only_reached(figures_by_ticker):
+    # CAP-03: ホライズン列挙は到達分だけ（全7図）
+    rows = fwd_rows()
+    for ticker, fig in figures_by_ticker.items():
+        listed = {int(n) for n in re.findall(r"\+(\d+)年", caption_of(fig))}
+        reached = {n for _d, _v, n in spec_points(rows[ticker]) if n is not None}
+        assert listed == reached, (ticker, listed, reached)
+
+
+def test_cap_no_first_last_trade_date_in_figure(figures_by_ticker):
+    # CAP-04: first_trade_date / last_trade_date が図セグメントのどこにも無い
+    rows = fwd_rows()
+    for ticker, fig in figures_by_ticker.items():
+        assert "first_trade_date" not in fig, ticker
+        assert "last_trade_date" not in fig, ticker
+        for field in ("first_trade_date", "last_trade_date"):
+            value = (rows[ticker].get(field) or "").strip()
+            if value:
+                assert value not in fig, (ticker, field, value)
+
+
+def test_cap_title_is_not_a_price_title(figures_by_ticker):
+    # CAP-05: 図の題は価格推移と誤認させない
+    for ticker, fig in figures_by_ticker.items():
+        m = re.search(r'<div class="chart-title">([^<]+)</div>', fig)
+        assert m and m.group(1) == "Cumulative Return — Indexed", ticker
+        assert "Price" not in m.group(1) and "価格" not in m.group(1), ticker
+
+
+# ---------- PRES: 配置 ----------
+def test_pres_all_passing_modals_have_one_chart(index_html):
+    # PRES-01: 通過6銘柄のモーダル全てに図がちょうど1つ（5点）、面全体でも6つだけ
+    assert passing_tickers() == ["AAPL", "CMCSA", "JNJ", "MA", "V", "VRSN"]
+    for ticker in passing_tickers():
+        seg = dialog_segment(index_html, ticker)
+        figs = figure_segments(seg)
+        assert len(figs) == 1, ticker
+        assert len(polyline_points(figs[0])) == 5, ticker
+        assert len(circle_strings(figs[0])) == 5, ticker
+    assert index_html.count('<figure class="chart-figure">') == 6
+
+
+def test_pres_detail_page_chart_position(detail_html):
+    # PRES-02: IBM 詳細の図は指標表の後・「Net Income History」節の前
+    figs = figure_segments(detail_html)
+    assert len(figs) == 1
+    assert len(polyline_points(figs[0])) == 5
+    fig_pos = detail_html.index('<figure class="chart-figure">')
+    table = re.search(r"Figures at Acquisition.*?</table>", detail_html, flags=re.S)
+    assert table and table.end() < fig_pos  # 指標表（と注記）の後
+    assert fig_pos < detail_html.index("Net Income History")
+
+
+def test_pres_modal_chart_position(index_html):
+    # PRES-03: モーダル内では Record 表の後・手紙引用の byline の前
+    for ticker in passing_tickers():
+        seg = dialog_segment(index_html, ticker)
+        fig_pos = seg.index('<figure class="chart-figure">')
+        assert seg.index(f"Record — {ticker}") < fig_pos, ticker
+        assert seg.index("</table>") < fig_pos, ticker
+        assert fig_pos < seg.index("The Letters Behind the Criteria"), ticker
+
+
+# ---------- ABS / CNT: 出さない条件と3点ルールの境界 ----------
+def synth_row(**over):
+    """合成行: 2020-03-31 を買付窓末尾とする全ホライズン到達の行。"""
+    row = {
+        "ticker": "TEST", "window_end": "2020-03-31", "entry_price": "10.0",
+        "ret_1y": "0.1", "exit_date_1y": "2021-03-31",
+        "ret_3y": "0.2", "exit_date_3y": "2023-03-31",
+        "ret_5y": "0.3", "exit_date_5y": "2025-03-31",
+        "ret_10y": "0.5", "exit_date_10y": "2030-03-31",
+    }
+    row.update(over)
+    return row
+
+
+@pytest.mark.parametrize("ticker", ["DPZ", "POOL", "USG", "BNI"])
+def test_abs_sparse_rows_produce_no_figure(ticker):
+    # ABS-01: 2点（DPZ/POOL）・0点（USG/BNI）の実 CSV 行では図も代替文言も出ない
+    fig = build_site.return_chart_figure(fwd_rows()[ticker])
+    assert fig == ""
+    assert "chart-figure" not in fig and "Cumulative Return" not in fig
+
+
+@pytest.mark.parametrize("ticker", ["DPZ", "POOL"])
+def test_cnt_two_points_produce_no_figure(ticker):
+    # CNT-02: ちょうど2点（entry＋1y）では描かない（ABS-01 とは別の境界ケース）
+    row = fwd_rows()[ticker]
+    assert len(build_site.return_chart_points(row)) == 2
+    assert build_site.return_chart_figure(row) == ""
+
+
+def test_abs_sparse_tickers_have_no_figure_anywhere(index_html, detail_html):
+    # ABS-02: 2点・0点銘柄は生成ページのどこにも現れず、図総数も過不足ない
+    for ticker in ("DPZ", "POOL", "USG", "BNI"):
+        for page in (index_html, detail_html):
+            assert f">{ticker}<" not in page, ticker
+            assert f'id="stock-{ticker.lower()}"' not in page, ticker
+    assert index_html.count('<figure class="chart-figure">') == 6
+    assert detail_html.count('<figure class="chart-figure">') == 1
+
+
+def test_abs_point_dropping_rules():
+    # ABS-03: 点が落ちる条件（部分欠損はその点だけ、基盤の欠損は全体）
+    base = synth_row()
+    # (a) ret あり・exit_date 空/不正 → その点だけ落ちる
+    for bad_exit in ("", "not-a-date", "2021-13-40"):
+        pts = build_site.return_chart_points(synth_row(exit_date_1y=bad_exit))
+        assert [n for _d, _v, n in pts] == [None, 3, 5, 10], bad_exit
+    # (b) exit_date あり・ret 空 → その点だけ落ちる
+    pts = build_site.return_chart_points(synth_row(ret_3y=""))
+    assert [n for _d, _v, n in pts] == [None, 1, 5, 10]
+    # (c) entry_price 空 → 全体で空リスト
+    assert build_site.return_chart_points(synth_row(entry_price="")) == []
+    # (d) window_end 不正 → 空リスト
+    assert build_site.return_chart_points(synth_row(window_end="bogus")) == []
+    # (e) 行が None → 例外なしで空
+    assert build_site.return_chart_points(None) == []
+    assert build_site.return_chart_figure(None) == ""
+    assert base  # 前提の合成行が組み立てられていること
+
+
+@pytest.mark.parametrize("ticker", ["ALLY", "HPQ"])
+def test_cnt_exactly_three_points_draws(ticker):
+    # CNT-01: ちょうど3点（entry＋1y＋3y）で描く。面に出ない銘柄でも実データで固定
+    row = fwd_rows()[ticker]
+    assert len(build_site.return_chart_points(row)) == 3
+    fig = build_site.return_chart_figure(row)
+    assert fig != "" and '<figure class="chart-figure">' in fig
+    assert len(polyline_points(fig)) == 3
+    assert len(circle_strings(fig)) == 3
+    cap = caption_of(fig)
+    assert {int(n) for n in re.findall(r"\+(\d+)年", cap)} == {1, 3}
+    assert cap.startswith("2022年から2025年。"), cap[:30]
+
+
+@pytest.mark.parametrize("n_horizons", [0, 1, 2, 3, 4])
+def test_cnt_boundary_by_reached_horizon_count(n_horizons):
+    # CNT-03: 到達ホライズン 0..4 本で、点数 1/2 のときだけ描かない
+    over = {}
+    for i, n in enumerate(HORIZONS):
+        if i >= n_horizons:
+            over[f"ret_{n}y"] = ""
+            over[f"exit_date_{n}y"] = ""
+    row = synth_row(**over)
+    pts = build_site.return_chart_points(row)
+    assert len(pts) == 1 + n_horizons  # entry のみの1点でも例外・ゼロ除算なし
+    fig = build_site.return_chart_figure(row)
+    if len(pts) < 3:
+        assert fig == ""
+    else:
+        assert fig != ""
+        assert len(polyline_points(fig)) == len(pts)
+
+
+def test_cnt_point_counts_match_docs_breakdown():
+    # CNT-04: 全銘柄の点数が CSV 独立計算と一致し、docs の内訳とも一致する
+    rows = fwd_rows()
+    by_count = {}
+    for ticker, row in rows.items():
+        expected = len(spec_points(row))
+        actual = len(build_site.return_chart_points(row))
+        assert actual == expected, ticker
+        by_count.setdefault(actual, set()).add(ticker)
+    assert by_count[5] == {"MA", "V", "VRSN", "AAPL", "JNJ", "CMCSA", "IBM",
+                           "DVA", "VZ", "CHTR", "DAL", "COP"}
+    assert len(by_count[4]) == 6
+    assert by_count[3] == {"ALLY", "HPQ", "LEN", "NVR", "CB"}
+    assert by_count[2] == {"DPZ", "POOL"}
+    assert by_count[0] == {"USG", "BNI"}
+
+
+# ---------- COL: 色の規律 ----------
+def chart_css_section(css):
+    m = re.search(
+        r"/\* ---------- Cumulative return chart.*?/\* ----------",
+        css, flags=re.S,
+    )
+    assert m, "CSS にチャート節が無い"
+    return m.group(0)
+
+
+def test_col_chart_css_uses_only_ink(css):
+    # COL-01: チャート用 CSS の色指定は var(--ink) のみ。新色の持ち込みなし
+    section = chart_css_section(css)
+    assert not re.search(r"#[0-9A-Fa-f]{3,8}\b", section)
+    assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", section)
+    named = re.findall(
+        r":\s*(red|blue|green|white|black|gray|grey|pink|yellow|orange|purple|brown)\b",
+        section,
+    )
+    assert named == []
+    # 色に関わる宣言は var(--ink) か fill: none（色ではない）だけ
+    for prop, value in re.findall(
+            r"(stroke|fill|color|background|border)\s*:\s*([^;]+);", section):
+        v = value.strip()
+        assert v == "none" or "var(--ink)" in v, (prop, v)
+
+
+def test_col_svg_has_no_color_attributes(figures_by_ticker):
+    # COL-02: 生成 SVG 側に色指定が混入しない（色は CSS クラス経由のみ）
+    for ticker, fig in figures_by_ticker.items():
+        assert "stroke=" not in fig and "fill=" not in fig, ticker
+        assert not re.search(r"#[0-9A-Fa-f]{3,8}\b", fig), ticker
+        assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", fig), ticker
+        styles = re.findall(r'style="([^"]*)"', fig)
+        assert styles == ["max-width:100%;height:auto"], (ticker, styles)
+
+
+# ---------- JS: スクリプトと外部リソース ----------
+def test_js_chart_adds_no_script(index_html, detail_html):
+    # JS-01: チャートは JS を追加していない（script は従来の1つだけ・chart 言及なし）
+    assert index_html.lower().count("<script") == 1
+    assert "<script" not in detail_html.lower()
+    script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
+    assert "chart" not in script.lower()
+    assert "<canvas" not in index_html and "<canvas" not in detail_html
+
+
+def test_js_chart_loads_no_external_resource(figures_by_ticker, css):
+    # JS-02: 図もチャート CSS も外部リソースを読み込まない
+    for ticker, fig in figures_by_ticker.items():
+        for bad in ("<img", "<use", "<image", "href", "http://", "https://"):
+            assert bad not in fig, (ticker, bad)
+    section = chart_css_section(css)
+    assert "url(" not in section and "@import" not in section
+
+
+# ---------- WGT: 重量 ----------
+PARENT_COMMIT = "0f18eda"  # チャート追加前の親コミット
+# docs/site.md 記録の per-file 増加分（bytes）。日付行などの日付依存差を
+# 吸収するため ±128 bytes の許容を持たせ、正確値の固定はしない。
+EXPECTED_DELTAS = {"index.html": 9136, "stocks/ibm.html": 1518, "style.css": 955}
+EXPECTED_TOTAL_DELTA = 11609
+
+
+@pytest.fixture(scope="module")
+def parent_built(tmp_path_factory):
+    """親コミット 0f18eda を別 tmp に展開してビルドした成果物（WGT-02 / REG 用）。"""
+    dest = tmp_path_factory.mktemp("parent")
+    archive = subprocess.run(
+        ["git", "-C", str(ROOT), "archive", PARENT_COMMIT],
+        capture_output=True, timeout=120,
+    )
+    assert archive.returncode == 0, archive.stderr
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tf:
+        tf.extractall(dest)
+    out = dest / "dist-parent"
+    r = subprocess.run(
+        [sys.executable, str(dest / "scripts" / "build_site.py"),
+         "--out", str(out)],
+        cwd=dest, capture_output=True, text=True, timeout=120,
+    )
+    assert r.returncode == 0, r.stderr
+    return out
+
+
+def dist_total(out_dir):
+    return sum(p.stat().st_size for p in out_dir.rglob("*") if p.is_file())
+
+
+def test_wgt_total_within_budget(built):
+    # WGT-01: dist 総量が既存予算（260KB）内に収まる。正確値は固定しない
+    total = dist_total(built)
+    assert 0 < total <= TOTAL_BUDGET, total
+
+
+def test_wgt_growth_is_chart_only(built, parent_built):
+    # WGT-02: 増加分がチャート分だけで説明できる（親コミットビルドとの差分）
+    for rel, expected in EXPECTED_DELTAS.items():
+        delta = (built / rel).stat().st_size - (parent_built / rel).stat().st_size
+        assert abs(delta - expected) <= 128, (rel, delta, expected)
+        assert delta <= 10 * 1024, (rel, delta)  # 差分上限（肥大化の検出）
+    total_delta = dist_total(built) - dist_total(parent_built)
+    assert abs(total_delta - EXPECTED_TOTAL_DELTA) <= 256, total_delta
+    # 画像4点はバイト不変
+    for name in ("paper.webp", "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp"):
+        assert (built / "assets" / name).read_bytes() == \
+            (parent_built / "assets" / name).read_bytes(), name
+
+
+def test_wgt_single_figure_size(figures_by_ticker):
+    # WGT-03: 図1点は概ね 1.5KB 級（上限 2KB）。座標は小数1桁整形のまま
+    for ticker, fig in figures_by_ticker.items():
+        size = len(fig.encode("utf-8"))
+        assert size <= 2 * 1024, (ticker, size)
+        tokens = []
+        for pair in polyline_point_strings(fig):
+            tokens.extend(pair.split(","))
+        for cx, cy in circle_strings(fig):
+            tokens.extend([cx, cy])
+        assert tokens, ticker
+        for tok in tokens:
+            assert re.fullmatch(r"-?\d+\.\d", tok), (ticker, tok)
+
+
+# ---------- NEG: 負・平坦な系列 ----------
+def test_neg_cmcsa_below_100_stays_inside_axis(figures_by_ticker):
+    # NEG-01: 100を割り込む点が軸内に収まり、最小ラベルがその値になる
+    fig = figures_by_ticker["CMCSA"]
+    pts, actual = assert_coords_match(fig, fwd_rows()["CMCSA"])
+    for _x, y in actual:
+        assert TOP <= y <= BASE_Y
+    by_horizon = {n: xy for (_d, _v, n), xy in zip(pts, actual)}
+    assert by_horizon[5][1] == max(y for _x, y in actual)  # 最下だが軸内
+    labels = {text: float(y) for y, text in value_labels(fig)}
+    assert "76" in labels  # 75.8448 の整形値
+    assert abs(labels["76"] - by_horizon[5][1]) <= TOL
+
+
+def test_neg_all_negative_series_draws():
+    # NEG-02: 全ホライズン負の合成行でも描ける。最大ラベルは初点の 100
+    row = synth_row(ret_1y="-0.5", ret_3y="-0.6", ret_5y="-0.4", ret_10y="-0.2")
+    fig = build_site.return_chart_figure(row)
+    assert fig != ""
+    assert "nan" not in fig.lower() and "inf" not in fig.lower()
+    for _x, y in polyline_points(fig):
+        assert TOP <= y <= BASE_Y
+    texts = {text for _y, text in value_labels(fig)}
+    assert texts == {"100", "40"}  # 最大=初点 100、最小=100×(1-0.6)=40
+
+
+def test_neg_flat_and_all_equal_series(figures_by_ticker):
+    # NEG-03: JNJ の初期点は潰れていない。全点同値の合成行でも例外なく描ける
+    jnj = polyline_points(figures_by_ticker["JNJ"])
+    first_three_y = [y for _x, y in jnj[:3]]
+    assert len(set(first_three_y)) == 3, first_three_y  # 207.7 / 202.9 / 212.8
+    row = synth_row(ret_1y="0", ret_3y="0", ret_5y="0", ret_10y="0")
+    fig = build_site.return_chart_figure(row)
+    assert fig != ""
+    assert "nan" not in fig.lower() and "inf" not in fig.lower()
+    ys = [y for _x, y in polyline_points(fig)]
+    assert len(set(ys)) == 1  # パッド代替値 10 で域が作られ、全頂点 y は同一で有限
+    texts = [text for _y, text in value_labels(fig)]
+    assert texts == ["100", "100"]  # max=min=100 のラベルが2つ出る（仕様として許容）
+
+
+@pytest.mark.parametrize("ticker", ["MA", "CMCSA"])
+def test_neg_padding_keeps_points_off_edges(figures_by_ticker, ticker):
+    # NEG-04: 最大・最小の観測点が域の端に張り付かない（6% パッドの存在）
+    row = fwd_rows()[ticker]
+    pts, actual = assert_coords_match(figures_by_ticker[ticker], row)
+    values = [v for _d, v, _n in pts]
+    y_at_max = actual[values.index(max(values))][1]
+    y_at_min = actual[values.index(min(values))][1]
+    assert y_at_max > TOP, ticker
+    assert y_at_min < BASE_Y, ticker
+
+
+# ---------- REG: 既存内容の回帰 ----------
+def _normalized_without_chart(page):
+    """図セグメントを取り除き、空白を正規化したページ文字列（内容比較用）。"""
+    stripped = re.sub(r'<figure class="chart-figure">.*?</figure>', "", page, flags=re.S)
+    return re.sub(r"\s+", " ", stripped)
+
+
+def test_reg_modal_content_unharmed(index_html, parent_built):
+    # REG-01: モーダルの既存内容（根拠・Record 表・引用）が親ビルドと同一
+    parent_index = (parent_built / "index.html").read_text(encoding="utf-8")
+    current = dict(re.findall(
+        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
+    parent = dict(re.findall(
+        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', parent_index, flags=re.S))
+    assert set(current) == set(parent)  # dialog 総数・対応ティッカー不変
+    for ticker, seg in current.items():
+        assert _normalized_without_chart(seg) == _normalized_without_chart(parent[ticker]), \
+            ticker
+
+
+def test_reg_detail_content_unharmed(detail_html, parent_built):
+    # REG-02: 詳細ページの既存内容（指標表・純利益履歴・レーダー・引用）が無傷
+    parent_detail = (parent_built / "stocks" / "ibm.html").read_text(encoding="utf-8")
+    assert _normalized_without_chart(detail_html) == \
+        _normalized_without_chart(parent_detail)
+    shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', detail_html)
+    assert shape and len(shape.group(1).split()) == 6  # レーダーは6頂点のまま
+
+
+def test_reg_noscript_has_no_chart_duplicate(index_html):
+    # REG-03: noscript 側に図の複製や専用分岐が増えていない
+    blocks = re.findall(r"<noscript>(.*?)</noscript>", index_html, flags=re.S)
+    assert blocks
+    for b in blocks:
+        assert "chart-figure" not in b
+    in_dialogs = sum(
+        dialog_segment(index_html, t).count('<figure class="chart-figure">')
+        for t in passing_tickers()
+    )
+    assert in_dialogs == index_html.count('<figure class="chart-figure">') == 6
+
+
+def test_reg_build_is_deterministic(built, tmp_path):
+    # REG-04: 同一日内の2ビルドで図を含むページがバイト一致する
+    out2 = tmp_path / "dist2"
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "build_site.py"),
+         "--out", str(out2)],
+        cwd=ROOT, capture_output=True, text=True, timeout=120,
+    )
+    assert r.returncode == 0, r.stderr
+    for rel in ("index.html", "stocks/ibm.html"):
+        assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
+
+
+def test_reg_bare_year_labels_are_not_full_dates(figures_by_ticker):
+    # REG-05（明示分）: 年ラベルは裸の4桁年であり、完全な日付表記ではない。
+    # ISO 走査の誤検出が無いことの本体は既存テスト群の全通過で担保する。
+    for ticker, fig in figures_by_ticker.items():
+        years = re.findall(r'<text class="chart-year"[^>]*>(\d{4})</text>', fig)
+        assert len(years) == 2 and all(re.fullmatch(r"\d{4}", y) for y in years), ticker
+        assert not re.search(r"\d{4}-\d{2}-\d{2}", fig), ticker
