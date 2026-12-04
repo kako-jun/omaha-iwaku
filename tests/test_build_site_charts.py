@@ -12,6 +12,7 @@
   GEO-01..09 座標・点マーカー・直線のみ・軸と viewBox・最大最小ラベル・
                値ラベルの左余白フィット・年ラベルの位置
   SIZE-01..02 CSS の表示幅上限（固定でなく上限）・ラベルの実効フォントサイズ
+               （SIZE-02 の表示幅はテスト側の定数でなく CSS の実宣言からパース）
   CAP-01..05 キャプションの期間・必須要素・ホライズン列挙・first/last_trade_date 不在・図の題
   PRES-01..03 モーダル/詳細への配置と位置
   ABS-01..03  2点・0点銘柄に出ない（関数/ページ）、点が落ちる条件
@@ -269,12 +270,15 @@ def test_geo_value_labels_are_observed_extremes(figures_by_ticker, ticker):
     assert abs(labels[exp_min] - y_at_min) <= TOL, ticker
 
 
-def test_geo_value_labels_fit_left_margin(figures_by_ticker):
+def test_geo_value_labels_fit_left_margin_by_estimated_width(figures_by_ticker):
     # GEO-08（GEO-07 の拡張）: 値ラベルは全図で x = LEFT-5 = 35.0（右端揃え）に
     # 置かれ、最長ラベルでも左端が viewBox の外へはみ出さない。
+    # ただし左端の判定は推定幅ベースであり、ブラウザ描画による実測ではない:
     # 最長は MA の「1,544」で、docs/site.md の算定では 11px の --num で
-    # 約 25px 幅。左端の推定位置 = 35.0 - 25 ≒ 10.0 で、0 以上に収まる。
-    longest_width = 25.0  # 「1,544」の推定幅（docs/site.md の算定根拠）
+    # 約 25px 幅と推定する。左端の推定位置 = 35.0 - 25 ≒ 10.0 で、0 以上に
+    # 収まることだけを保証する（実際の字幅はフォント依存であり、ここでは
+    # 描画して測っていない）。
+    longest_width = 25.0  # 「1,544」の推定幅（ハードコードの推定値。描画実測ではない）
     for ticker, fig in figures_by_ticker.items():
         labels = value_labels(fig)
         assert labels, ticker
@@ -282,7 +286,7 @@ def test_geo_value_labels_fit_left_margin(figures_by_ticker):
             assert float(x) == LEFT - 5 == 35.0, (ticker, x)
     ma_texts = [text for _x, _y, text in value_labels(figures_by_ticker["MA"])]
     assert "1,544" in ma_texts, ma_texts  # 最長ラベルが MA に実在すること
-    assert (LEFT - 5) - longest_width >= 0  # 左端 ≒ 10.0 でクリップしない
+    assert (LEFT - 5) - longest_width >= 0  # 推定左端 ≒ 10.0 でクリップしない（推定ベース）
 
 
 def test_geo_year_labels_sit_below_axis_within_viewbox(figures_by_ticker):
@@ -557,14 +561,21 @@ def test_col_svg_has_no_color_attributes(figures_by_ticker):
 
 
 # ---------- SIZE: 表示サイズ ----------
-# CSS の表示幅上限（px）。viewBox 幅 WIDTH に対する表示倍率の分子になる。
-DISPLAY_MAX_WIDTH = 300.0
-
-
 def css_rule(css, selector):
     m = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
     assert m, selector
     return m.group(1)
+
+
+def css_display_max_width(css):
+    """表示幅上限（px）を site/style.css の .chart-figure svg 規則の実宣言
+    （width: min(300px, 100%)）からパースする。テスト側に 300.0 を複写した
+    定数ではなく CSS の実宣言を使うので、CSS 側の上限が変われば SIZE-02 の
+    実効サイズ計算も連動して変わる（viewBox 幅 WIDTH に対する表示倍率の分子）。"""
+    rule = css_rule(css, ".chart-figure svg")
+    m = re.search(r"width:\s*min\(([\d.]+)px,\s*100%\)", rule)
+    assert m, rule
+    return float(m.group(1))
 
 
 def test_size_svg_display_width_is_capped_not_fixed(css):
@@ -578,12 +589,16 @@ def test_size_svg_display_width_is_capped_not_fixed(css):
 
 
 def test_size_label_effective_font_size_stays_readable(css):
-    # SIZE-02: 年・値ラベルは 11px のまま、表示倍率（300/320）を掛けた
-    # 実効サイズが 10.3125px で、判読の下限 9px を仕様定数から満たす。
+    # SIZE-02: 年・値ラベルは 11px のまま、表示倍率を掛けた実効サイズが
+    # 10.3125px で、判読の下限 9px を満たす。表示倍率は、CSS の
+    # .chart-figure svg 規則の実宣言からパースした表示幅上限（300px）を
+    # viewBox 幅 WIDTH（320）で割ったもので、テスト側の定数の複写ではない。
+    display_max_width = css_display_max_width(css)
+    assert display_max_width == 300.0
     rule = css_rule(css, ".chart-year, .chart-value")
     m = re.search(r"font-size:\s*([\d.]+)px", rule)
     assert m and float(m.group(1)) == 11.0
-    effective = float(m.group(1)) * DISPLAY_MAX_WIDTH / WIDTH
+    effective = float(m.group(1)) * display_max_width / WIDTH
     assert effective == 10.3125
     assert effective >= 9.0
 
