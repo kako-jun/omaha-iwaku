@@ -108,6 +108,26 @@ GUIDANCE = (
     "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
 )
 
+COUNTER_ID = "omaha-iwaku-c61dd68b"  # Nostalgic Counter の ID（site/counter.js と一致させる）
+JST = datetime.timezone(datetime.timedelta(hours=9))
+
+
+def jst_build_date():
+    """バージョン表記に使うビルド日（日本時間）。"""
+    return datetime.datetime.now(JST).date()
+
+
+def site_foot(build_date, prefix=""):
+    """ページ最下部の1行: 左=訪問カウンタ（JS が値を得られたときだけ表示）、右=バージョン。"""
+    return (
+        '<div class="site-foot">\n'
+        '  <span id="visit-counter" hidden><span id="visit-count"></span> views</span>\n'
+        f'  <span class="build-version">v{build_date.isoformat()}</span>\n'
+        '</div>\n'
+        f'<script src="{prefix}counter.js"></script>'
+    )
+
+
 ASSET_NAMES = ("paper.webp", "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp")
 
 # 市場は固定しない（基本は日本）。表のコード見出し・価格の通貨・市場名は、
@@ -619,7 +639,8 @@ var SCENES = {scenes_js};
 
 
 def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
-                market_key, market):
+                market_key, market, build_date=None):
+    build_date = build_date or jst_build_date()
     by = quotes_by_criterion(quotes)
     quote_blocks = []
     for c in criteria:
@@ -677,6 +698,7 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
     <p>{esc(GUIDANCE)}</p>
   </footer>
 </main>
+{site_foot(build_date)}
 </div>
 {guidance_bar()}
 {index_script()}
@@ -755,7 +777,8 @@ def radar_svg(h):
     )
 
 
-def build_detail(holding, criteria, quotes, today, forward_row=None):
+def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=None):
+    build_date = build_date or jst_build_date()
     by = quotes_by_criterion(quotes)
     related_ids = [
         c["id"] for c in criteria
@@ -851,6 +874,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None):
     <p>{esc(GUIDANCE)}</p>
   </footer>
 </main>
+{site_foot(build_date, "../")}
 </div>
 {guidance_bar()}
 </body>
@@ -864,6 +888,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="静的サイトを生成する")
     ap.add_argument("--out", default=os.path.join(ROOT, "dist"), help="出力先ディレクトリ")
     ap.add_argument("--ticker", default=DETAIL_TICKER, help="詳細ページにするティッカー")
+    ap.add_argument("--build-date", type=datetime.date.fromisoformat, default=None,
+                    help="バージョン表記の日付 YYYY-MM-DD（省略時は日本時間の今日）")
     args = ap.parse_args(argv)
 
     criteria = load_csv("criteria.csv")
@@ -878,6 +904,7 @@ def main(argv=None):
     os.makedirs(os.path.join(out, "assets"), exist_ok=True)
     os.makedirs(os.path.join(out, "stocks"), exist_ok=True)
     shutil.copyfile(os.path.join(SITE_SRC, "style.css"), os.path.join(out, "style.css"))
+    shutil.copyfile(os.path.join(SITE_SRC, "counter.js"), os.path.join(out, "counter.js"))
     for name in ASSET_NAMES:
         shutil.copyfile(
             os.path.join(SITE_SRC, "assets", name), os.path.join(out, "assets", name)
@@ -885,7 +912,7 @@ def main(argv=None):
 
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(build_index(criteria, quotes, holdings, forward_rows, verdict, today,
-                            market_key, market))
+                            market_key, market, args.build_date))
 
     holding = next((h for h in holdings if h["ticker"] == args.ticker), None)
     if holding is None and holdings:
@@ -896,7 +923,7 @@ def main(argv=None):
     detail_path = os.path.join(out, "stocks", f"{holding['ticker'].lower()}.html")
     forward_row = next((r for r in forward_rows if r["ticker"] == holding["ticker"]), None)
     with open(detail_path, "w", encoding="utf-8") as f:
-        f.write(build_detail(holding, criteria, quotes, today, forward_row))
+        f.write(build_detail(holding, criteria, quotes, today, forward_row, args.build_date))
 
     total = 0
     for dirpath, _dirs, files in os.walk(out):
