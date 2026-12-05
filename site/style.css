@@ -417,6 +417,17 @@ a:focus-visible,
 .colophon { border-top: 3px solid var(--ink); margin-top: 22px; padding-top: 7px; font-size: 12px; }
 .colophon p { margin: 3px 0; text-align: justify; }
 
+/* Last line of the sheet: visit counter on the left, build version on the right. */
+.site-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.site-foot [hidden] { display: none; }
+
 .guidance-bar {
   position: fixed;
   left: 0; right: 0; bottom: 0;

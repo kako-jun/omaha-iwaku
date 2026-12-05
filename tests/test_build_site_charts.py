@@ -621,8 +621,9 @@ def test_size_label_effective_font_size_stays_readable(css, figures_by_ticker):
 # ---------- JS: スクリプトと外部リソース ----------
 def test_js_chart_adds_no_script(index_html, detail_html):
     # JS-01: チャートは JS を追加していない（script は従来の1つだけ・chart 言及なし）
-    assert index_html.lower().count("<script") == 1
-    assert "<script" not in detail_html.lower()
+    # （Issue #24 以降: 外部ファイル counter.js の <script src> は別に両ページにある）
+    assert len(re.findall(r"<script>", index_html)) == 1
+    assert "<script>" not in detail_html
     script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
     assert "chart" not in script.lower()
     assert "<canvas" not in index_html and "<canvas" not in detail_html
@@ -644,8 +645,9 @@ def test_js_chart_loads_no_external_resource(figures_by_ticker, css):
 PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # docs/site.md 記録の per-file 増加分（bytes）。日付行などの日付依存差を
 # 吸収するため ±128 bytes の許容を持たせ、正確値の固定はしない。
-EXPECTED_DELTAS = {"index.html": 9110, "stocks/ibm.html": 1514, "style.css": 1067}
-EXPECTED_TOTAL_DELTA = 11691
+# チャート分 + Issue #24 の最下部1行（.site-foot と counter.js 587 bytes）の増加を含む。
+EXPECTED_DELTAS = {"index.html": 9305, "stocks/ibm.html": 1712, "style.css": 1336}
+EXPECTED_TOTAL_DELTA = 12940
 
 
 @pytest.fixture(scope="module")
@@ -779,6 +781,10 @@ def _normalized_without_chart(page):
     それ以外の本文・表・引用は従来どおり一字単位で比べる。
     """
     stripped = re.sub(r'<figure class="chart-figure">.*?</figure>', "", page, flags=re.S)
+    # Issue #24 の最下部1行（カウンタ・バージョン・counter.js の読み込み）も内容比較の対象外
+    stripped = re.sub(
+        r'<div class="site-foot">.*?</div>\s*<script src="[^"]*counter\.js"></script>',
+        "", stripped, flags=re.S)
     stripped = re.sub(
         r"\d{4}-\d{2}-\d{2} \((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\)",
         "<build-date>", stripped)

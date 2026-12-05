@@ -11,7 +11,7 @@ uv run python3 scripts/build_site.py            # dist/ へ生成
 uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 ```
 
-- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`stocks/ibm.html`、`style.css`、`assets/paper.webp`、場面イラスト3点（`assets/scene-moat.webp`、`assets/scene-mill.webp`、`assets/scene-shoes.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は第一面に最小限の1ブロックだけある: 場面イラストの読み込みごとのランダム選択と、銘柄モーダル（`<dialog>`）の開閉のみで、外部読み込みはしない。詳細ページには JS は無い。モーダルの内容は JS 無効時にも読める: `<dialog>` の内容は HTML に常在するため、`<noscript>` 内の `<style>` で面内表示に切り替えて全文を展開する（内容の複製はしない。JS が働かない閉じるボタンだけを隠す）。
+- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`stocks/ibm.html`、`style.css`、`counter.js`（`site/counter.js` のコピー）、`assets/paper.webp`、場面イラスト3点（`assets/scene-moat.webp`、`assets/scene-mill.webp`、`assets/scene-shoes.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は2種類だけ。(1) 第一面のインライン1ブロック: 場面イラストの読み込みごとのランダム選択と、銘柄モーダル（`<dialog>`）の開閉のみ。(2) 両ページ共通の外部ファイル `counter.js`（訪問カウンタ。下の「訪問カウンタとバージョン」）。外部ネットワークへの読み込みはカウンタ API の1か所だけで、それ以外は読み込まない。詳細ページの JS は `counter.js` のみ。モーダルの内容は JS 無効時にも読める: `<dialog>` の内容は HTML に常在するため、`<noscript>` 内の `<style>` で面内表示に切り替えて全文を展開する（内容の複製はしない。JS が働かない閉じるボタンだけを隠す）。
 - プレビューは、生成した `index.html` をブラウザで直接開くだけでよい（相対パスだけで組んである）。ローカルサーバを使う場合は `python3 -m http.server -d dist 8000` でもよい。
 
 ## Cloudflare Pages へのデプロイ設定（想定）
@@ -79,6 +79,12 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 - 出す条件（3点ルール）: 観測点が3つ以上（エントリー＋到達ホライズン2つ以上）の銘柄にだけ出す。2点では1本の傾きにしかならず、チャートと呼ぶとデータを過大に見せるためである。設置場所は、通過銘柄のモーダル（`<dialog>` 内）と銘柄詳細ページ。
 - 現行データでの内訳: 5点（全ホライズン到達）が12銘柄（通過銘柄 MA・V・VRSN・AAPL・JNJ・CMCSA と、IBM・DVA・VZ・CHTR・DAL・COP）、4点が6銘柄（SIRI・AMZN・KR・OXY・CVX・TMUS）、3点が5銘柄（ALLY・HPQ・LEN・NVR・CB）。出さないのは、2点の DPZ・POOL と、エントリー価格自体が無く0点の USG・BNI。面に出るのは通過銘柄6銘柄のモーダル（いずれも5点、期間は CMCSA 2004–2014 年から AAPL 2016–2026 年まで）と、詳細ページの IBM（5点、2011–2021 年）である。
 - 正直な表記のルール: キャプション（日本語）には、買付窓の平均価格を100とした累積リターンの指数であること、配当再投資・調整後終値ベースであること、観測が買付窓の末尾と到達した +1年/+3年/+5年/+10年 の時点のみであること、その間を直線で結んだ参考図であること、実際に描いた期間（最初と最後の年）を必ず書く。`first_trade_date` / `last_trade_date` は取得した系列の範囲を示すだけで値では無いので、軸の範囲にも注記にも使わない。図の題（英語）は "Cumulative Return — Indexed" とし、価格の推移であるかのような題は付けない。
+
+## 訪問カウンタとバージョン
+
+- 両ページの最下部（`<footer class="colophon">` より下）に1行を置く（`.site-foot`。通常の文書フローで、本文に重ならない。390px 幅でも1行）。左が訪問カウンタ、右がバージョン。色はテーマの `--ink` / `--paper` だけで、新しい色や寸法はテーマに入れない。
+- カウンタ: Nostalgic Counter、ID は `omaha-iwaku-c61dd68b`。`site/counter.js` がページ表示のたびに `https://api.nostalgic.llll-ll.com/visit?action=increment&id=omaha-iwaku-c61dd68b&format=text` を `fetch`（`cache: 'no-store'`）し、本文が `/^\d+$/` に合うときだけ `Number(count).toLocaleString()` を左に出す。要素 `#visit-counter` は `hidden` が初期値で、失敗・不正値・オフライン・JS 無効では何も出さず、例外も出さない。mise と同じ作り。
+- バージョン: 右に `vYYYY-MM-DD`。`build_site.py` が生成時に日本時間（JST）のビルド日を HTML に直接埋める（fetch しない。同日の複数ビルドは同じ表記）。`--build-date YYYY-MM-DD` で日付を差し替えられる（テスト用）。手動更新は不要。
 
 ## ページ重量（実測）
 

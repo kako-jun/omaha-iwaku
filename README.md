@@ -49,8 +49,8 @@
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
 | [docs/design-references.md](docs/design-references.md) | 英国タブロイド紙面と FT のピンク紙のデザイン調査（実物の観察記録。Issue #12） |
 | [docs/site.md](docs/site.md) | 新聞紙面モックアップのビルド・プレビュー・デプロイ方法とデザイン根拠の要約（Issue #12） |
-| [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は第一面のランダム表示とモーダル開閉の最小限のみ） |
-| [site/](site/) | サイトの素材（`style.css` と `assets/` の紙テクスチャ・場面イラスト3点。生成物は `dist/` で gitignore 済み） |
+| [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は第一面のランダム表示・モーダル開閉と、訪問カウンタの最小限のみ） |
+| [site/](site/) | サイトの素材（`style.css`・`counter.js` と `assets/` の紙テクスチャ・場面イラスト3点。生成物は `dist/` で gitignore 済み） |
 
 ## 使い方
 

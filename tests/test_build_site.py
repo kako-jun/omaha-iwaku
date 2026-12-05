@@ -28,8 +28,13 @@
         テーマ定義ブロックの外に出ず、色名（red / white 等）も使わない。HTML 側にも色指定は無い
   異常: 表は属性なしの素の <table> だけ。外部リソース読み込み（http(s) の link/img/script、
         CSS の @import / 外部 url()）は無い。引用の出典などの <a> 内容リンクは読み込みと区別する
-  異常: <script> は第一面に1つだけ（場面イラストのランダム選択とモーダルの開閉のみ・外部読み込みなし）、
-        詳細ページには無い
+  異常: インライン <script> は第一面に1つだけ（場面イラストのランダム選択とモーダルの開閉のみ・
+        外部読み込みなし）。詳細ページのインライン JS は無い。両ページが読む外部ファイルは counter.js だけ
+訪問カウンタとバージョン（Issue #24）
+  正常: 両ページの最下部（colophon より下）に左=カウンタ（初期 hidden）・右=vYYYY-MM-DD の1行がある。
+        --build-date で日付を差し替えられ、省略時は JST の日付形式
+  異常: counter.js のカウンタ ID・API URL が正しく、取得失敗は握りつぶす。ID は docs/site.md と一致
+  異常: 外部ネットワーク読み込みは counter.js の API 1か所だけ。HTML に色指定・絵文字は無い
 重量予算
   境界: 紙テクスチャ paper.webp は 15KB（15*1024）以下（鏡像タイリングで継ぎ目なし）
   境界: 場面イラストは各 85KB（85*1024）以下。読み込みごとに表示されるのは1点だけ
@@ -355,9 +360,12 @@ def test_anchor_links_are_content_links(index_html):
 
 
 def test_script_is_minimal_and_local(index_html, detail_html):
-    # v2 の JS は第一面の1ブロックだけ: 場面イラストのランダム選択とモーダル開閉のみ
-    assert index_html.lower().count("<script") == 1
-    assert "<script" not in detail_html.lower()
+    # インライン JS は第一面の1ブロックだけ: 場面イラストのランダム選択とモーダル開閉のみ。
+    # 外部ファイルは両ページとも counter.js（訪問カウンタ）だけ。
+    assert len(re.findall(r"<script>", index_html)) == 1
+    assert "<script>" not in detail_html
+    assert re.findall(r'<script src="([^"]+)">', index_html) == ["counter.js"]
+    assert re.findall(r'<script src="([^"]+)">', detail_html) == ["../counter.js"]
     script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
     assert "SCENES" in script and "showModal" in script
     assert "http" not in script  # 外部読み込みなし
@@ -714,3 +722,65 @@ def test_clickables_do_not_look_like_buttons(css):
     assert "background: none" in opener.group("body")
     # フォーカス表示はボタンの箱ではなくオフセット付きアウトライン
     assert ":focus-visible" in css and "outline-offset" in css
+
+
+# ---------- 訪問カウンタとバージョン（Issue #24） ----------
+COUNTER_ID = "omaha-iwaku-c61dd68b"
+COUNTER_URL = (
+    "https://api.nostalgic.llll-ll.com/visit?action=increment"
+    f"&id={COUNTER_ID}&format=text"
+)
+
+
+@pytest.mark.parametrize("which", ["index", "detail"])
+def test_footer_has_counter_and_version(which, index_html, detail_html):
+    page = {"index": index_html, "detail": detail_html}[which]
+    m = re.search(
+        r'<div class="site-foot">\s*'
+        r'<span id="visit-counter" hidden><span id="visit-count"></span> views</span>\s*'
+        r'<span class="build-version">(v\d{4}-\d{2}-\d{2})</span>\s*</div>',
+        page,
+    )
+    assert m, which
+    # 既存の colophon より下、ページ最下部（案内帯の前）にある
+    assert page.index("</footer>") < m.start() < page.index('class="guidance-bar"')
+
+
+def test_version_is_build_date_override(tmp_path):
+    out = tmp_path / "d"
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--out", str(out), "--build-date", "2031-02-03"],
+        cwd=ROOT, capture_output=True, text=True, timeout=120,
+    )
+    assert r.returncode == 0, r.stderr
+    for rel in ("index.html", "stocks/ibm.html"):
+        assert '<span class="build-version">v2031-02-03</span>' in (out / rel).read_text(encoding="utf-8")
+
+
+def test_default_version_is_jst_date(index_html):
+    import datetime
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
+    ok = {(now + datetime.timedelta(days=d)).date().isoformat() for d in (-1, 0)}  # 日跨ぎの余裕
+    v = re.search(r'class="build-version">v(\d{4}-\d{2}-\d{2})<', index_html).group(1)
+    assert v in ok
+
+
+def test_counter_js_id_url_and_silent_failure(built):
+    js = (built / "counter.js").read_text(encoding="utf-8")
+    assert js == (ROOT / "site" / "counter.js").read_text(encoding="utf-8")
+    assert COUNTER_URL in js
+    assert "cache: 'no-store'" in js
+    assert "/^\\d+$/" in js and "toLocaleString()" in js
+    assert "catch" in js and "response.ok" in js
+    # 外部読み込みはこの API 1か所だけ
+    assert re.findall(r"https?://[^'\"\s]+", js) == [COUNTER_URL]
+
+
+def test_counter_id_documented(built):
+    assert COUNTER_ID in (ROOT / "docs" / "site.md").read_text(encoding="utf-8")
+
+
+def test_site_foot_uses_theme_colors_only(css):
+    block = re.search(r"\.site-foot \{.*?\}", css, flags=re.S).group(0)
+    assert "#" not in block and "rgb" not in block
+    assert "[hidden]" in css and "display: none" in css
