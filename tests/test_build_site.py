@@ -2,7 +2,8 @@
 
 ビルド（正常系）
   正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
-        assets/paper.webp と場面イラスト3点（scene-moat / scene-mill / scene-shoes）が揃い、
+        assets/paper.webp と場面イラスト6点（scene-moat / scene-mill / scene-shoes /
+        scene-rail / scene-candy / scene-market）が揃い、
         第一面の主要セクション（題字・判定ボックス・通過銘柄一覧・基準の台帳・原文引用・奥付）が全部ある
   境界: 2回ビルドすると生成物（HTML/CSS/画像）がバイト単位で一致する（同一日内での決定性。
         イラストのランダム選択は実行時 JS で、生成物自体は決定的）
@@ -69,14 +70,20 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "build_site.py"
 
 GUIDANCE = (
-    "本紙は情報提供・教育目的の研究モックアップであり、投資助言ではありません。"
+    "本紙は情報提供・教育目的の研究紙であり、投資助言ではありません。"
     "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
 )
 
 PAPER_BUDGET = 15 * 1024  # docs/design-references.md のタイル上限の目安 15KB
 SCENE_BUDGET = 85 * 1024  # 場面イラスト1点の予算（v1 の人物画 227KB から大幅削減）
-SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp")
-TOTAL_BUDGET = 260 * 1024  # dist 総量の予算（実測はテスト内で算出して検証）
+SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
+          "scene-rail.webp", "scene-candy.webp", "scene-market.webp")
+# dist 総量の予算（v7: 場面イラストが3点→6点に増えた分を反映。dist 総量は
+# 全アセットの所持コストで、1回の表示で読み込むのはランダムに選ばれた1点だけ。
+# ただし最重イラストが 70,292→82,090 bytes に増えたため、表示重量の最大は
+# v6 の約132KB から約147KB に増えている。実測 486,761 bytes に対して余裕は
+# 約4.8KB（約1%）しかない薄い予算で、増やすときは表示重量と合わせて見直す）
+TOTAL_BUDGET = 480 * 1024
 
 
 def read_csv(name):
@@ -223,7 +230,7 @@ def test_passing_table_lists_only_passing_stocks(index_html):
     assert tbody_row_count(seg) == len(passing)
     for h in holdings:
         if h["ticker"] in passing:
-            assert f'data-dialog="stock-{h["ticker"].lower()}"' in seg, h["ticker"]
+            assert f'data-dialog="stock-us-{h["ticker"].lower()}"' in seg, h["ticker"]
         else:
             assert f'>{h["ticker"]}<' not in seg, h["ticker"]
 
@@ -231,13 +238,13 @@ def test_passing_table_lists_only_passing_stocks(index_html):
 def test_stock_modals_carry_the_record(index_html):
     fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
     found = dict(re.findall(
-        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
+        r'<dialog[^>]*id="stock-us-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
     assert set(found) == {t.lower() for t in passing_tickers()}
     plain = html_mod.unescape(index_html)
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d  # 見出しにティッカーと銘柄名
-        assert "win_10y" in d  # 判定根拠のフィールド名が明示されている
+        assert "記録上の判定" in d and "「通る」" in d  # 判定根拠が読者向けの言葉で明示されている
         assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
         assert "data-close" in index_html  # 閉じる導線がある
         # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
@@ -491,10 +498,12 @@ def test_v4_mobile_header_rules(css):
 
 def test_v4_market_follows_data_not_hardcoded_country(index_html):
     # 市場は固定しない（基本は日本）: repo に日本株データが無い現状では、
-    # 米国データを「他国データの一例」として明記し、通貨はデータ側の記述に従う
+    # 基本は日本市場を対象とし、現在は米国市場の記録を掲載している旨を
+    # 読者向けの言葉で明記し、通貨はデータ側の記述に従う
     assert not (ROOT / "data" / "holdings_jp.csv").exists()  # 前提: 日本株データは未投入
-    assert "基本として日本株" in index_html
-    assert "他国データの一例" in index_html
+    assert "基本として日本市場" in index_html
+    assert "米国市場の記録" in index_html
+    assert "Stocks That Passed — United States" in index_html
     seg = table_segment(index_html, "Table 2")
     assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
     assert "market: United States" in seg
@@ -519,7 +528,7 @@ def test_v5_all_full_dates_are_iso(index_html, detail_html):
     for window in re.findall(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg):
         assert window  # 買付期間が ISO 範囲で揃っている前提の確認
     assert re.search(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg)
-    modal = re.search(r'<dialog[^>]*id="stock-ma".*?</dialog>', index_html, flags=re.S)
+    modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S)
     assert modal and re.search(r"10-year record closes</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
                                 modal.group(0))
     assert re.search(r"Reference fiscal year-end</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
@@ -569,7 +578,7 @@ def test_v5_numeric_alignment_rules(index_html, detail_html, css):
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
     assert '<td class="num">11</td>' in verdict and '<td class="num">7</td>' in verdict
     # 小数桁の統一: モーダルの PER は価格・比率と同じ小数2桁で出る（v4 は1桁だった）
-    modal = re.search(r'<dialog[^>]*id="stock-ma".*?</dialog>', index_html, flags=re.S).group(0)
+    modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S).group(0)
     assert re.search(r"PER at acquisition</td><td class=\"num\">\d+\.\d{2}</td>", modal)
     assert re.search(r"Entry price \(recorded\)</td><td class=\"num\">[\d,]+\.\d{2} USD</td>", modal)
     # %表示は小数1桁で統一（超過成績・中央値）
@@ -643,12 +652,12 @@ def test_no_js_modal_content_is_reachable(index_html):
     # 期待する集合は一覧テストと同じく passing_tickers()（CSV 由来）から作る
     fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
     found = dict(re.findall(
-        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
+        r'<dialog[^>]*id="stock-us-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
     assert set(found) == {t.lower() for t in passing_tickers()}
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d, ticker  # 見出し（ティッカーと銘柄名）
-        assert "win_10y" in d, ticker  # 判定根拠のフィールド名
+        assert "記録上の判定" in d, ticker  # 判定根拠（読者向けの言葉で）
         assert "<blockquote>" in d, ticker  # 手紙の引用
         excess = float(fwd[ticker]["excess_10y"]) * 100
         assert f"{excess:+,.1f}%" in d, ticker  # 10年超過成績
@@ -714,3 +723,118 @@ def test_clickables_do_not_look_like_buttons(css):
     assert "background: none" in opener.group("body")
     # フォーカス表示はボタンの箱ではなくオフセット付きアウトライン
     assert ":focus-visible" in css and "outline-offset" in css
+
+
+# ---------- v7（市場の縦積み／本文の本番化／backdrop クリックで閉じる） ----------
+def _reader_text(page):
+    """読者が目にする・聞くテキストを取り出す。タグと style は落とすが、
+    <script> の中身は残す: 場面イラストの title/note は script 内の SCENES が
+    唯一の出所で、JS が textContent で読者面に出すため、検査対象に含める。
+    リンク先・画像ファイルの URL そのもの（href/src の値、SEC のアーカイブ
+    URL 等）は本文の説明ではないため値だけを落とす。alt の文はスクリーン
+    リーダーが読むので残す。"""
+    # 注意: script の中身を残す都合で JS コード自体も検査文字列に混ざる。
+    # 現行の禁止パターン（読者向けの語・パス）とは衝突しないが、将来 JS 側に
+    # それらを含む文字列やコメントを書くと誤検出する点は承知のうえの設計。
+    body = re.sub(r"<style\b.*?</style>", " ", page, flags=re.S)
+    body = re.sub(r'\b(?:href|src)="[^"]*"', " ", body)
+    alts = " ".join(re.findall(r'\balt="([^"]*)"', body))
+    return html_mod.unescape(re.sub(r"<[^>]+>", " ", body)) + " " + alts
+
+
+@pytest.mark.parametrize("which", ["index", "detail"])
+def test_no_mock_or_repo_paths_in_reader_text(which, index_html, detail_html):
+    # 読者向け面に「モック／mockup」と、ファイルパス・リポジトリ都合の説明
+    # （data/・docs/・.csv）が現れないこと（本番の新聞記事として読める文面）
+    text = _reader_text({"index": index_html, "detail": detail_html}[which])
+    assert "モック" not in text
+    assert "mockup" not in text.lower()
+    assert "data/" not in text
+    assert "docs/" not in text
+    assert ".csv" not in text
+
+
+def test_market_sections_stacked_with_anchor_band(index_html):
+    # データが存在する市場（現状は米国だけ）が、市場の見出し付きセクションとして
+    # 描かれ、上部の索引帯からアンカーで辿れること
+    assert 'id="market-us"' in index_html
+    assert 'href="#market-us"' in index_html
+    assert "Stocks That Passed — United States" in index_html
+    # 索引帯はリードの下・判定ボックスの前にある
+    assert index_html.index('href="#market-us"') < index_html.index('class="verdict"')
+    assert index_html.index('class="verdict"') < index_html.index('id="market-us"')
+    # セクション内に対象市場の表が入っている
+    section = re.search(r'<section class="market-section" id="market-us">.*?</section>',
+                        index_html, flags=re.S)
+    assert section and "Entry Price (USD)" in section.group(0)
+
+
+def test_dialog_ids_are_unique_per_market(index_html):
+    # ダイアログ id と data-dialog は市場キーを含んで一意で、対応が取れていること
+    dialog_ids = re.findall(r'<dialog[^>]*id="([^"]+)"', index_html)
+    assert dialog_ids and len(dialog_ids) == len(set(dialog_ids))
+    assert all(d.startswith("stock-us-") for d in dialog_ids)
+    targets = re.findall(r'data-dialog="([^"]+)"', index_html)
+    assert sorted(targets) == sorted(dialog_ids)
+
+
+def test_two_markets_stack_jp_first_and_dialog_ids_do_not_collide(tmp_path):
+    # v7 の中核: JP と US の両市場にデータがある場合、節は JP→US の順に縦積みされ、
+    # 同一ティッカーが両市場にあってもダイアログ id が衝突しないこと。
+    # available_markets() の順序は、両市場のファイルが揃った一時ディレクトリで担保する。
+    import datetime
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_site_mod", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    for name in ("holdings_jp.csv", "forward_returns_jp.csv",
+                 "holdings.csv", "forward_returns.csv"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    mod.DATA = str(tmp_path)
+    assert [k for k, _m in mod.available_markets()] == ["JP", "US"]
+
+    def holding():
+        return {"ticker": "XXX", "name": "Example Co", "window_start": "2010-01-01",
+                "window_end": "2010-03-31", "per": "10", "pbr": "1", "roe": "0.2",
+                "debt_to_equity": "0.5", "ni_cv": "0.3", "loss_years": "0"}
+
+    def forward():
+        return {"ticker": "XXX", "win_10y": "win", "entry_price": "100",
+                "ret_10y": "0.5", "bench_10y": "0.2", "excess_10y": "0.3",
+                "exit_date_10y": "2020-03-31"}
+
+    verdict = [
+        {"item": "overall", "scope": "included", "state": "", "label": "混在",
+         "n_valid": "6", "n_wins": "4", "median_excess": "0.1"},
+        {"item": "window5", "scope": "included", "state": "通らない", "label": "",
+         "n_valid": "11", "n_wins": "7", "median_excess": "0.029"},
+        {"item": "window10", "scope": "included", "state": "通る", "label": "",
+         "n_valid": "6", "n_wins": "4", "median_excess": "0.163"},
+    ]
+    datasets = [
+        ("JP", mod.MARKETS["JP"], [holding()], [forward()]),
+        ("US", mod.MARKETS["US"], [holding()], [forward()]),
+    ]
+    page = mod.build_index(read_csv("criteria.csv"), read_csv("quotes.csv"),
+                           datasets, verdict, datetime.date(2026, 12, 5))
+    assert page.index('id="market-jp"') < page.index('id="market-us"')
+    assert 'id="stock-jp-xxx"' in page and 'id="stock-us-xxx"' in page
+    assert 'data-dialog="stock-jp-xxx"' in page and 'data-dialog="stock-us-xxx"' in page
+    dialog_ids = re.findall(r'<dialog[^>]*id="([^"]+)"', page)
+    assert len(dialog_ids) == len(set(dialog_ids))
+
+
+def test_dialog_backdrop_click_closes(index_html):
+    # <dialog> の枠外（backdrop）クリックで閉じる処理がスクリプトに入っていること:
+    # pointerdown の開始点と click 点の両方が矩形外のときだけ close する
+    # （内側でドラッグを始めて外で離した場合は閉じない）
+    script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
+    assert "getBoundingClientRect" in script
+    assert 'addEventListener("pointerdown"' in script
+    assert 'addEventListener("click"' in script
+    assert "downOutside" in script
+    assert "dlg.close()" in script
+    # 肝心の結合条件そのもの: 開始点（downOutside）と click 点の両方が矩形外の
+    # ときだけ閉じる。この条件が外れると（ドラッグ誤閉防止が消えると）落ちる
+    assert "downOutside && isOutside(e)" in script

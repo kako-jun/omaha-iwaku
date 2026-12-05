@@ -1,4 +1,15 @@
-"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面モックアップ v6）を生成する。
+"""data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面 v7）を生成する。
+
+v7 の要点:
+- 読者向け文面の本番化: 生成HTMLから「モックアップ／mockup」の語と
+  data/*.csv・docs/*.md 等のファイルパス・リポジトリ都合の説明を全廃し、
+  出典は言葉で表す（テスト test_no_mock_or_repo_paths_in_reader_text で担保）。
+- 市場は縦積み: データが存在する市場だけを JP→US の順に通過銘柄の節として
+  並べ（available_markets）、各節に見出しとアンカー、上部に索引帯を置く。
+  ダイアログ id は市場キーを含めて一意化する。
+- 銘柄ダイアログは枠外（backdrop）クリックでも閉じる（ドラッグ誤閉防止つき）。
+- 場面イラストは同画風で3点追加し計6点（鉄道／キャンディ店／市場の店先）。
+- 上下センタリングと最下部の縦線は CSS 側（style.css の v7 注記）。
 
 v6 の要点:
 - 数値セルは「デフォルトで等幅数字」のセリフ体スタック --num を使う（CSS 側）。
@@ -96,11 +107,15 @@ DETAIL_TICKER = "IBM"  # サンプルの銘柄詳細ページにする買付銘�
 
 # 免責は法的なニュアンスを保つため日本語のまま維持する（英語優先の例外）。
 GUIDANCE = (
-    "本紙は情報提供・教育目的の研究モックアップであり、投資助言ではありません。"
+    "本紙は情報提供・教育目的の研究紙であり、投資助言ではありません。"
     "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
 )
 
-ASSET_NAMES = ("paper.webp", "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp")
+ASSET_NAMES = (
+    "paper.webp",
+    "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
+    "scene-rail.webp", "scene-candy.webp", "scene-market.webp",
+)
 
 # 市場は固定しない（基本は日本）。表のコード見出し・価格の通貨・市場名は、
 # 読み込んだデータセットの記述に従う。日本株のデータファイルが data/ にあれば
@@ -122,11 +137,27 @@ MARKETS = {
 DEFAULT_MARKET = "JP"
 
 
+def available_markets():
+    """データファイルが揃っている市場を、MARKETS の定義順（JP→US）で全部返す。
+
+    存在しない市場のデータは捏造しない。通過銘柄セクションはこの一覧の
+    市場ごとに縦積みする。
+    """
+    found = []
+    for key, market in MARKETS.items():
+        if all(os.path.exists(os.path.join(DATA, f)) for f in market["files"]):
+            found.append((key, market))
+    return found
+
+
 def pick_market():
-    """既定（日本）のデータが data/ に揃っていればそれを使い、無ければ既存データに落とす。"""
-    files = MARKETS[DEFAULT_MARKET]["files"]
-    if all(os.path.exists(os.path.join(DATA, f)) for f in files):
-        return DEFAULT_MARKET, MARKETS[DEFAULT_MARKET]
+    """詳細ページ等の既定市場: 既定（日本）を優先し、無ければ最初に見つかった市場。"""
+    found = available_markets()
+    for key, market in found:
+        if key == DEFAULT_MARKET:
+            return key, market
+    if found:
+        return found[0]
     return "US", MARKETS["US"]
 
 
@@ -134,15 +165,13 @@ def market_note(market_key, market):
     """市場の扱いを面に明記する（本文は日本語）。データの無い市場は捏造しない。"""
     if market_key == DEFAULT_MARKET:
         return (
-            "この面の市場は日本である。コードは証券コード、価格の通貨は円（JPY）で、"
-            "表記はすべて読み込んだ日本株のデータに従う。"
+            "この節の市場は日本である。コードは証券コード、価格の通貨は円（JPY）で、"
+            "表記はすべて日本市場の保有と結果の記録に従う。"
         )
     return (
-        "本紙が対象とするのは基本として日本株である。ただし仕組みは市場を固定せず、"
-        "表のコード表記と価格の通貨は、読み込んだデータの市場に従う。"
-        "現行のモックアップには日本株のデータがリポジトリに無いため、米国市場のデータを"
-        "「他国データの一例」として読み込んでいる（コードはティッカー、通貨は米ドル）。"
-        "日本株のデータを data/ に置けば、既定の表示はそちらに切り替わる。"
+        "本紙は基本として日本市場を対象としている。この節に掲載するのは米国市場の記録で、"
+        "コードはティッカー、価格の通貨は米ドル（USD）であり、"
+        "表記はすべて米国市場の保有と結果の記録に従う。"
     )
 
 # 手紙に読める出来事・比喩の場面イラスト（人物は描かない）。根拠は data/quotes.csv と
@@ -173,6 +202,33 @@ SCENES = [
         "note": (
             "1993年にバークシャー株で買ったデクスター・シューは、数年で競争優位を失った"
             "――手紙の中で最悪の取引と呼ばれる（手紙 2000年・2007年、記録 M09）。"
+        ),
+    },
+    {
+        "src": "assets/scene-rail.webp",
+        "alt": "A long freight train crossing open plains, rough hand-drawn black ink hatching",
+        "title": "The Railroad Across the Plains",
+        "note": (
+            "2009年に買収を決めた鉄道 BNSF は、バークシャーが買った最大の事業である。"
+            "その買収を発表した手紙と、取得後の鉄道の記録が手紙に残る（手紙 2009年・2010年）。"
+        ),
+    },
+    {
+        "src": "assets/scene-candy.webp",
+        "alt": "Shelves of boxed candies in a confectioner's shop, rough hand-drawn black ink hatching",
+        "title": "The Candy Shelves",
+        "note": (
+            "1972年に買ったシーズ・キャンディは、資本をほとんど足さずに、値上げの余地を"
+            "活かして稼ぎ続けた――手紙が繰り返し引く店である（手紙 1991年・2014年、基準 C10・C11）。"
+        ),
+    },
+    {
+        "src": "assets/scene-market.webp",
+        "alt": "A shopfront door swinging in the wind at a market stall, rough hand-drawn black ink hatching",
+        "title": "Mr. Market's Door",
+        "note": (
+            "市場の店主は気分で値札を変え、扉は気まぐれに揺れる。手紙は彼を「仕える相手であって、"
+            "導く相手ではない」と書く（手紙 1987年、基準 C14）。"
         ),
     },
 ]
@@ -291,7 +347,7 @@ def masthead(today):
 <header>
   <div class="top-strip">
     <span>Shareholder Letters Research</span>
-    <span>Mockup Edition</span>
+    <span>Research Edition</span>
     <span>Omaha — Letters Desk</span>
   </div>
   <div class="masthead">
@@ -301,7 +357,7 @@ def masthead(today):
   <div class="date-strip">
     <span>{esc(date_en)}</span>
     <span class="slogan">The Evidence Is in the Letters</span>
-    <span>A Hands-On Mockup</span>
+    <span>Built from the Letters</span>
   </div>
 </header>"""
 
@@ -323,7 +379,7 @@ def criteria_table(criteria, by):
         )
     return (
         '<div class="table-wrap"><table>'
-        "<caption>Table 1 — The Criteria Ledger (source of record: data/criteria.csv)</caption>"
+        "<caption>Table 1 — The Criteria Ledger （出典：株主への手紙と保有の記録）</caption>"
         "<thead><tr><th>ID</th><th>Criterion</th><th>Type</th><th>Linked Metrics</th><th class=\"num\">Letter Years</th></tr></thead>"
         f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
@@ -336,7 +392,7 @@ def passing_stocks(holdings, forward_rows):
     return [(h, fwd[h["ticker"]]) for h in holdings if fwd.get(h["ticker"], {}).get("win_10y") == "win"]
 
 
-def stock_dialog(h, f, by, market):
+def stock_dialog(h, f, by, market, market_key):
     # 小数桁の規則（v5）: 価格は2桁、PER・PBR 等の倍率・比率も2桁に統一
     # （v4 は PER・PBR だけ1桁で他と揃っていなかった）。%表示は1桁、件数は整数。
     # 値の列はすべて日付か数値なので、右寄せ＋等幅数字（class="num"）で揃える。
@@ -361,17 +417,18 @@ def stock_dialog(h, f, by, market):
     for cid in ("C04", "C05"):
         picked = by.get(cid, [])[:1]
         quotes.extend(quote_html(q) for q in picked)
+    dialog_id = f"stock-{market_key.lower()}-{h['ticker'].lower()}"
     return f"""
-<dialog class="stock-dialog" id="stock-{esc(h['ticker'].lower())}" aria-labelledby="dlg-{esc(h['ticker'].lower())}">
+<dialog class="stock-dialog" id="{esc(dialog_id)}" aria-labelledby="dlg-{esc(dialog_id)}">
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
-  <h3 id="dlg-{esc(h['ticker'].lower())}">{esc(h['ticker'])} — {esc(h['name'])}</h3>
+  <h3 id="dlg-{esc(dialog_id)}">{esc(h['ticker'])} — {esc(h['name'])}</h3>
   <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
-  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
-  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  ベンチマークを上回って終えた。記録上の判定で「通る」とされたことが、掲載の根拠である。
+  以下の数値は保有の記録に残る買付時点の数値と、10年の結果の記録である。
   歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
   <div class="table-wrap"><table>
-    <caption>Record — {esc(h['ticker'])} (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
+    <caption>Record — {esc(h['ticker'])} （出典：保有の記録と10年の結果の記録）</caption>
     <tbody>{metric_rows}</tbody>
   </table></div>
   <p class="byline">The Letters Behind the Criteria</p>
@@ -395,12 +452,12 @@ def dialogs_noscript():
 </noscript>"""
 
 
-def passing_table(passing, total_count, market):
+def passing_table(passing, total_count, market, market_key):
     rows = []
     for h, f in passing:
         rows.append(
             "<tr>"
-            f'<td><button class="stock-open" type="button" data-dialog="stock-{esc(h["ticker"].lower())}">{esc(h["ticker"])}</button></td>'
+            f'<td><button class="stock-open" type="button" data-dialog="stock-{esc(market_key.lower())}-{esc(h["ticker"].lower())}">{esc(h["ticker"])}</button></td>'
             f"<td>{esc(h['name'])}</td>"
             f"<td class=\"num\">{esc(fmt_window(h['window_start'], h['window_end']))}</td>"
             f'<td class="num">{fmt_num(f["entry_price"])}</td>'
@@ -410,7 +467,7 @@ def passing_table(passing, total_count, market):
     caption = (
         "<caption>Table 2 — Stocks That Passed the Ten-Year Judgement "
         f"({len(passing)} of {total_count} holdings; market: {market['label_en']}; "
-        f"source of record: data/{market['files'][1]})</caption>"
+        "出典：保有と結果の記録)</caption>"
     )
     return (
         '<div class="table-wrap"><table>'
@@ -447,8 +504,8 @@ def verdict_box(verdict_rows):
   本紙はその両方を載せ、都合のよい側だけを切り取ることはしない。有意性は主張しない。
   コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
   26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に
-  事前登録で固定し、その後変更していない。正本は data/prereg_simulation_verdict.csv、
-  読み方は docs/simulation-results.md。</p>
+  事前登録で固定し、その後変更していない。出典は事前登録の判定記録であり、
+  その読み方はシミュレーション結果の記録に記されている。</p>
 </section>"""
 
 
@@ -487,12 +544,55 @@ var SCENES = {scenes_js};
   document.querySelectorAll("[data-close]").forEach(function (btn) {{
     btn.addEventListener("click", function () {{ btn.closest("dialog").close(); }});
   }});
+  // backdrop click to close: close only when both the pointerdown start point
+  // and the click point fall outside the dialog rect, so a drag that starts
+  // inside and is released outside does not close it by mistake.
+  document.querySelectorAll("dialog").forEach(function (dlg) {{
+    var downOutside = false;
+    function isOutside(e) {{
+      var r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    }}
+    dlg.addEventListener("pointerdown", function (e) {{ downOutside = isOutside(e); }});
+    dlg.addEventListener("click", function (e) {{
+      if (downOutside && isOutside(e)) {{ dlg.close(); }}
+    }});
+  }});
 }})();
 </script>"""
 
 
-def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
-                market_key, market):
+def market_section(market_key, market, holdings, forward_rows, by):
+    """通過銘柄セクションを市場ごとに1つ描く（見出しで市場を明示し、
+    ダイアログ id と data-dialog には市場キーを含めて市場間で一意にする）。"""
+    passing = passing_stocks(holdings, forward_rows)
+    dialogs = "".join(
+        stock_dialog(h, f, by, market, market_key) for h, f in passing
+    )
+    return f"""
+  <section class="market-section" id="market-{esc(market_key.lower())}">
+  <div class="section-head">
+    <h2 class="section-title">Stocks That Passed — {esc(market['label_en'])}</h2>
+    <p class="section-sub">短く形式的な一覧。記録上の判定で「通る」とされた保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格は記録に残るエントリー価格であり、実勢価格や前日終値は掲載しない。コードを選ぶと、その記録をこの面のまま読める。</p>
+    <p class="section-sub">{esc(market_note(market_key, market))}</p>
+  </div>
+  {passing_table(passing, len(holdings), market, market_key)}
+{dialogs}
+  </section>"""
+
+
+def market_index_band(market_datasets):
+    """各市場セクションへのアンカー索引帯（新聞のテキストリンク様式）。"""
+    links = " • ".join(
+        f'<a href="#market-{esc(key.lower())}">Stocks That Passed — {esc(market["label_en"])}</a>'
+        for key, market, _holdings, _forward in market_datasets
+    )
+    return f'  <p class="market-index">Markets in This Issue: {links}</p>'
+
+
+def build_index(criteria, quotes, market_datasets, verdict_rows, today):
+    """market_datasets は (市場キー, 市場定義, 保有行, 結果行) の一覧。
+    データが存在する市場だけを JP→US の順で縦積みする。"""
     by = quotes_by_criterion(quotes)
     quote_blocks = []
     for c in criteria:
@@ -503,8 +603,10 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
             f'<p class="byline">{esc(c["id"])} — {esc(c["name_en"])}</p>'
             + "".join(quote_html(q) for q in picked)
         )
-    passing = passing_stocks(holdings, forward_rows)
-    dialogs = "".join(stock_dialog(h, f, by, market) for h, f in passing)
+    sections = "".join(
+        market_section(key, market, holdings, forward_rows, by)
+        for key, market, holdings, forward_rows in market_datasets
+    )
     detail = DETAIL_TICKER.lower()
     return f"""{page_head("The Omaha Iwaku — A Research Paper Built from the Letters")}
 <div class="sheet">
@@ -512,41 +614,35 @@ def build_index(criteria, quotes, holdings, forward_rows, verdict_rows, today,
 <main>
   <p class="kicker">The Lead — A Research Paper in One Sheet</p>
   <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
-  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準の台帳を作り • 過去の買付時点で記録された数値と並べ • バックテスト・シミュレーションの判定を、不利な側も含めて全文載せる、研究モックアップ紙</p>
+  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準の台帳を作り • 過去の買付時点で記録された数値と並べ • バックテスト・シミュレーションの判定を、不利な側も含めて全文載せる研究紙</p>
 {scene_figure()}
-  <p class="byline">By The Letters Desk — Omaha / Repository</p>
+  <p class="byline">By The Letters Desk — Omaha</p>
   <div class="cols">
-    <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトであり、ここでは新聞のモックアップとして提示する。手紙が述べていないことは、基準として採用しない。</p>
+    <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトである。手紙が述べていないことは、基準として採用しない。</p>
     <p>台帳には現在14の基準が載る。数値で近似できるのはその一部にすぎず、多くの基準について手紙は閾値を定めていない――たとえばROEがどれだけ高ければよいかは述べていない。各基準には、その根拠となる手紙の一節を、原文の英語のまま、年と出典つきで添える。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。</p>
-    <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、データにある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、ティッカーから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
+    <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、記録にある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、コードから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
     <p>基準を過去の銘柄に当てはめたシミュレーションでは、判定は窓によって分かれた。本紙はその結果を、下の判定ボックスに全文載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張しない。</p>
-    <p>この面は実際に触れるモックアップであり、仕様は今後詰める。銘柄ファイルのサンプルとして <a href="stocks/{detail}.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページと docs/site.md に明記してある。</p>
+    <p>銘柄ファイルの例として <a href="stocks/{detail}.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページに明記してある。</p>
   </div>
+{market_index_band(market_datasets)}
 
   {verdict_box(verdict_rows)}
-
-  <div class="section-head">
-    <h2 class="section-title">Stocks That Passed</h2>
-    <p class="section-sub">短く形式的な一覧。data/{market['files'][1]} で win_10y = &ldquo;win&rdquo; と記録された保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格はデータに記録されたエントリー価格であり、この静的モックアップに実勢価格や前日終値は無い。ティッカーを選ぶと、その記録をこの面のまま読める。</p>
-    <p class="section-sub">{esc(market_note(market_key, market))}</p>
-  </div>
-  {passing_table(passing, len(holdings), market)}
-{dialogs}
+{sections}
 {dialogs_noscript()}
   <div class="section-head">
     <h2 class="section-title">The Criteria Ledger</h2>
-    <p class="section-sub">手紙から引いた基準。質的基準は数値で直接近似できない。「Letter Years」は data/quotes.csv の引用の年である。</p>
+    <p class="section-sub">手紙から引いた基準。質的基準は数値で直接近似できない。「Letter Years」は引用した手紙の年である。</p>
   </div>
   {criteria_table(criteria, by)}
 
   <div class="section-head">
     <h2 class="section-title">From the Letters Themselves</h2>
-    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は data/quotes.csv にある。</p>
+    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は手紙の引用の記録に収めている。</p>
   </div>
   <div class="quotes">{''.join(quote_blocks)}</div>
 
   <footer class="colophon">
-    <p>発行: オマハ曰く研究デスク（モックアップ）。正本はリポジトリの data/*.csv。基準の説明は docs/criteria.md、シミュレーションは docs/simulation-results.md。デザインの根拠は docs/design-references.md、サイトの作り方は docs/site.md。</p>
+    <p>発行: オマハ曰く研究デスク。掲載内容の出典は、株主への手紙の原文と、保有・基準・判定の記録である。基準は手紙の引用に基づき、シミュレーションの結果は事前登録の判定記録に基づく。</p>
     <p>{esc(GUIDANCE)}</p>
   </footer>
 </main>
@@ -688,25 +784,25 @@ def build_detail(holding, criteria, quotes, today):
   <p class="standfirst">バークシャーが買った時点で記録された数値の銘柄ファイル。過去の買付の記録であり、現在の評価ではなく、売買への見解は含まない。</p>
 
   <div class="section-head">
-    <h2 class="section-title">The Six-Axis Radar (Mockup)</h2>
+    <h2 class="section-title">The Six-Axis Radar</h2>
     <p class="section-sub">数値で測れる4軸（ROE、負債/資本、利益の安定性、PER）に、仮の2軸（簿価側の価格としてのPBRと、実績の長さとしての観測年数）を足したもの。スコア換算の上限も仮であり、手紙は閾値を述べていない。軸の中の数値は記録された生の値である。</p>
   </div>
   <div class="radar-wrap">{radar_svg(holding)}</div>
-  <p class="note">この2つの仮の軸を選んだ理由は docs/site.md に記録してある。PBRは基準 C04 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
+  <p class="note">この2つの仮の軸は、次の考え方で選んだ。PBRは基準 C04 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
 
   <div class="section-head">
     <h2 class="section-title">Figures at Acquisition</h2>
-    <p class="section-sub">正本は data/holdings.csv の {esc(holding['ticker'])} 行。欠けた値は「—」とし、推測で埋めることはしない。</p>
+    <p class="section-sub">出典は保有の記録における {esc(holding['ticker'])} の行である。欠けた値は「—」とし、推測で埋めることはしない。</p>
   </div>
   <div class="table-wrap"><table>
     <caption>Table — Acquisition-Time Metrics</caption>
     <tbody>{metric_table}</tbody>
   </table></div>
-  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>、価格は data/holdings.csv に記録された価格ソースによる。注記: {esc(holding['note'] or '—')}</p>
+  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>、価格は保有の記録に記された価格の出典による。注記: {esc(holding['note'] or '—')}</p>
 
   <div class="section-head">
     <h2 class="section-title">Net Income History</h2>
-    <p class="section-sub">単位は10億ドル。data/holdings.csv の ni_history 欄に記録されたままの値。</p>
+    <p class="section-sub">単位は10億ドル。保有の記録の純利益履歴に記録されたままの値。</p>
   </div>
   <div class="table-wrap"><table>
     <thead><tr><th class="num">Fiscal Period</th><th class="num">Net Income</th></tr></thead>
@@ -740,9 +836,17 @@ def main(argv=None):
 
     criteria = load_csv("criteria.csv")
     quotes = load_csv("quotes.csv")
+    # データが存在する市場を全部集め、通過銘柄セクションを市場ごとに縦積みする
+    market_datasets = [
+        (key, market, load_csv(market["files"][0]), load_csv(market["files"][1]))
+        for key, market in available_markets()
+    ]
+    # 詳細ページは従来どおり1件: 既定市場のデータを優先する pick ロジックで選ぶ
     market_key, market = pick_market()
-    holdings = load_csv(market["files"][0])
-    forward_rows = load_csv(market["files"][1])
+    holdings = next(
+        (rows for key, _m, rows, _f in market_datasets if key == market_key),
+        load_csv(market["files"][0]),
+    )
     verdict = load_csv("prereg_simulation_verdict.csv")
     today = datetime.date.today()
 
@@ -756,8 +860,7 @@ def main(argv=None):
         )
 
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(build_index(criteria, quotes, holdings, forward_rows, verdict, today,
-                            market_key, market))
+        f.write(build_index(criteria, quotes, market_datasets, verdict, today))
 
     holding = next((h for h in holdings if h["ticker"] == args.ticker), None)
     if holding is None and holdings:
