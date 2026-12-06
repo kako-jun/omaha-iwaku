@@ -909,3 +909,30 @@ def test_site_foot_uses_theme_colors_only(css):
     block = re.search(r"\.site-foot \{.*?\}", css, flags=re.S).group(0)
     assert "#" not in block and "rgb" not in block
     assert "[hidden]" in css and "display: none" in css
+
+
+# ---------- 最下部の余白（Issue #27） ----------
+@pytest.mark.parametrize("which", ["index", "detail"])
+def test_guidance_clear_twin_ends_the_sheet(which, index_html, detail_html):
+    # 固定バーと同じ文を持つ不可視の双子が、.site-foot より下・シートの
+    # 末尾（案内帯より前）にちょうど1つある
+    page = {"index": index_html, "detail": detail_html}[which]
+    m = re.search(
+        r'<div class="guidance-clear" aria-hidden="true">(.*?)</div>', page, flags=re.S)
+    assert m, which
+    assert html_mod.unescape(m.group(1)) == GUIDANCE
+    assert page.count('class="guidance-clear"') == 1
+    assert page.index('class="site-foot"') < m.start() < page.index('class="guidance-bar"')
+
+
+def test_sheet_bottom_clearance_is_the_twin_not_padding(css):
+    # .sheet の下パディングにバー用の余白（56px の calc）は残っていない
+    assert "56px" not in css
+    sheet = re.search(r"\.sheet \{(?P<body>[^}]*)\}", css).group("body")
+    assert "display: flex" in sheet and "flex-direction: column" in sheet
+    # 短いページでフッタブロックを底へ付けるための auto マージン
+    assert re.search(r"\.sheet > main \{[^}]*margin-bottom: auto", css)
+    # 双子はバーとタイポグラフィを共有し、シート全幅に広がる
+    assert re.search(r"\.guidance-bar, \.guidance-clear \{", css)
+    twin = re.search(r"^\.guidance-clear \{(?P<body>[^}]*)\}", css, flags=re.M).group("body")
+    assert "visibility: hidden" in twin and "margin: 0 -22px" in twin
