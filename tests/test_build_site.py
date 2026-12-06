@@ -740,15 +740,44 @@ def test_v11_multi_pane_structure(index_html, css):
     assert index_html.count('class="table-panes panes-criteria"') == n_criteria_panes
     assert index_html.count('class="table-panes panes-passing"') == n_passing_panes
     assert index_html.count("<colgroup>") == 2 * expected_panes
-    for head, total in (("Table 1", len(read_csv("criteria.csv"))),
-                        ("Table 2", len(passing_tickers()))):
+    # 基準台帳（Table 1）: 2表に割れ、両半分の行数の合計が台帳と一致し、
+    # 後半のキャプションには「続き」の明示がある
+    tables = re.findall(
+        r"<table><caption>[^<]*Table 1.*?</table>", index_html, flags=re.S)
+    assert len(tables) == 2, "Table 1"
+    counts = [tbody_row_count(t) for t in tables]
+    assert sum(counts) == len(read_csv("criteria.csv")) \
+        and all(c > 0 for c in counts), counts
+    assert "続き" in tables[1].split("</caption>")[0], "Table 1"
+    # 通過銘柄表（Table 2）は市場ごとに1組ずつ出て、キャプションに市場名
+    # （market: Japan / United States）が入る。米国ファイル前提の
+    # passing_tickers() で一括りにせず、市場ごとにその市場の台帳から
+    # 通過数を組み立てて照合する（上のペイン数の期待値と同じ方針）。
+    # 4行以上の市場だけが2表に割れ、3行以下の市場は1表のままになる
+    # （生成側 pane_tables の条件に対応）
+    for holdings_name, forward_name, label_en in (
+            ("holdings_jp.csv", "forward_returns_jp.csv", "Japan"),
+            ("holdings.csv", "forward_returns.csv", "United States")):
+        if not all((ROOT / "data" / n).is_file()
+                   for n in (holdings_name, forward_name)):
+            continue
+        fwd = {r["ticker"]: r for r in read_csv(forward_name)}
+        total = sum(1 for h in read_csv(holdings_name)
+                    if fwd.get(h["ticker"], {}).get("win_10y") == "win")
         tables = re.findall(
-            r"<table><caption>[^<]*" + head + r".*?</table>", index_html, flags=re.S)
-        assert len(tables) == 2, head
-        counts = [tbody_row_count(t) for t in tables]
-        assert sum(counts) == total and all(c > 0 for c in counts), (head, counts)
-        # 後半のキャプションには「続き」の明示がある
-        assert "続き" in tables[1].split("</caption>")[0], head
+            r"<table><caption>[^<]*Table 2[^<]*market: "
+            + re.escape(label_en) + r"[^<]*</caption>.*?</table>",
+            index_html, flags=re.S)
+        if total > 3:
+            assert len(tables) == 2, label_en
+            counts = [tbody_row_count(t) for t in tables]
+            assert sum(counts) == total and all(c > 0 for c in counts), \
+                (label_en, counts)
+            # 後半のキャプションには「続き」の明示がある
+            assert "続き" in tables[1].split("</caption>")[0], label_en
+        else:
+            assert len(tables) == 1, label_en
+            assert tbody_row_count(tables[0]) == total, label_en
     # PC幅でのみペイン化し、狭い幅では各半分が完全な表として縦に並ぶ
     blocks = css.split("@media")
     wide = next(b for b in blocks if b.startswith(" (min-width: 901px)"))
