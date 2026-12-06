@@ -911,6 +911,14 @@ def test_site_foot_uses_theme_colors_only(css):
     assert "[hidden]" in css and "display: none" in css
 
 
+def test_build_version_stays_right_without_counter(css):
+    # Issue #30: カウンタは取得成功時のみ表示される。カウンタが無い行でも
+    # バージョンが左へ寄らないよう、.build-version 自身が右寄せを担う
+    # （space-between だけでは単独アイテムが左端に来てしまう）。
+    block = re.search(r"\.build-version \{.*?\}", css, flags=re.S).group(0)
+    assert "margin-left: auto" in block
+
+
 # ---------- 最下部の余白（Issue #27） ----------
 @pytest.mark.parametrize("which", ["index", "detail"])
 def test_guidance_clear_twin_ends_the_sheet(which, index_html, detail_html):

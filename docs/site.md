@@ -96,10 +96,10 @@ v7 の「最下部」の仕組み（下パディング calc(28px + 56px) でバ�
 
 ## 訪問カウンタとバージョン
 
-- 両ページの最下部（`<footer class="colophon">` より下）に1行を置く（`.site-foot`。通常の文書フローで、本文に重ならない。390px 幅でも1行）。左が訪問カウンタ、右がバージョン。色はテーマの `--ink` / `--paper` だけで、新しい色や寸法はテーマに入れない。
+- 両ページの最下部（`<footer class="colophon">` より下）に1行を置く（`.site-foot`。通常の文書フローで、本文に重ならない。390px 幅でも1行）。左が訪問カウンタ、右がバージョン。バージョンはカウンタが表示されないときも常に右下に固定する（`.build-version` の `margin-left: auto`。`space-between` だけではカウンタ不在時に左へ寄ってしまう。Issue #30）。色はテーマの `--ink` / `--paper` だけで、新しい色や寸法はテーマに入れない。
 - カウンタ: Nostalgic Counter、ID は `omaha-iwaku-c61dd68b`。`site/counter.js` がページ表示のたびに `https://api.nostalgic.llll-ll.com/visit?action=increment&id=omaha-iwaku-c61dd68b&format=text` を `fetch`（`cache: 'no-store'`）し、本文が `/^\d+$/` に合うときだけ `Number(count).toLocaleString()` を左に出す。要素 `#visit-counter` は `hidden` が初期値で、失敗・不正値・オフライン・JS 無効では何も出さず、例外も出さない。mise と同じ作り。
 - バージョン: 右に `vYYYY-MM-DD`。`build_site.py` が生成時に日本時間（JST）のビルド日を HTML に直接埋める（fetch しない。同日の複数ビルドは同じ表記）。`--build-date YYYY-MM-DD` で日付を差し替えられる（テスト用）。手動更新は不要。
 
 ## ページ重量（実測）
 
-ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。v8（Issue #27）適用後の実測（2026-12-06）: dist 総量 501,848 bytes。内訳は index.html 51,970 / style.css 18,224 / stocks/ibm.html 12,789 / counter.js 587 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので最大約 160KB（HTML+CSS+カウンタ+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
+ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。Issue #30 適用後の実測（2026-12-06）: dist 総量 502,107 bytes。内訳は index.html 51,970 / style.css 18,483 / stocks/ibm.html 12,789 / counter.js 587 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので最大約 160KB（HTML+CSS+カウンタ+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
