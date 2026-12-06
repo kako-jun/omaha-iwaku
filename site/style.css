@@ -304,7 +304,7 @@ blockquote footer .source-link { white-space: nowrap; }
    body columns, section notes, captions, modal and verdict text), so a
    small kana or closing mark never lands at the start of a line. */
 .standfirst, .cols p, .section-sub, .scene-note, blockquote p,
-.stock-dialog p, .verdict p, .note, .colophon p { line-break: strict; }
+.stock-dialog p, .verdict p, .note, .colophon p, .chart-caption { line-break: strict; }
 
 a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 
@@ -402,6 +402,31 @@ a:focus-visible,
 }
 .stock-dialog p { font-size: 13.5px; line-height: 1.45; margin: 6px 0; text-align: justify; }
 
+/* ---------- Cumulative return chart (per-stock figure) ---------- */
+/* Same figure treatment as the scene illustration: a hairline frame on the
+   paper, an English title, and a Japanese caption. The line is a single ink
+   stroke with a filled dot at each observed point; no gridlines. The SVG is
+   a small inset: capped at 300px wide, viewBox drawn near display size. */
+.chart-figure {
+  border: 1px solid var(--ink);
+  padding: 8px 8px 4px;
+  margin: 12px 0;
+  text-align: center;
+}
+.chart-figure svg { display: block; width: min(300px, 100%); margin: 0 auto; height: auto; }
+.chart-title {
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.chart-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.chart-axis { stroke: var(--ink); stroke-width: 1; }
+.chart-dot { fill: var(--ink); }
+.chart-year, .chart-value { font-family: var(--num); font-size: 11px; fill: var(--ink); }
+.chart-caption { font-size: 12px; margin: 4px 0 3px; line-height: 1.4; text-align: left; }
+
 /* ---------- Stock detail page ---------- */
 .detail-headline {
   font-weight: 900;
@@ -424,6 +449,17 @@ a:focus-visible,
 /* ---------- Colophon and fixed guidance ---------- */
 .colophon { border-top: 3px solid var(--ink); margin-top: 22px; padding-top: 7px; font-size: 12px; }
 .colophon p { margin: 3px 0; text-align: justify; }
+
+/* Last line of the sheet: visit counter on the left, build version on the right. */
+.site-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.site-foot [hidden] { display: none; }
 
 .guidance-bar {
   position: fixed;

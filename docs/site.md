@@ -11,7 +11,7 @@ uv run python3 scripts/build_site.py            # dist/ へ生成
 uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 ```
 
-- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`stocks/ibm.html`、`style.css`、`assets/paper.webp`、場面イラスト6点（`assets/scene-moat.webp`、`assets/scene-mill.webp`、`assets/scene-shoes.webp`、`assets/scene-rail.webp`、`assets/scene-candy.webp`、`assets/scene-market.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は第一面に最小限の1ブロックだけある: 場面イラストの読み込みごとのランダム選択と、銘柄モーダル（`<dialog>`）の開閉のみで、外部読み込みはしない。詳細ページには JS は無い。モーダルの内容は JS 無効時にも読める: `<dialog>` の内容は HTML に常在するため、`<noscript>` 内の `<style>` で面内表示に切り替えて全文を展開する（内容の複製はしない。JS が働かない閉じるボタンだけを隠す）。
+- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`stocks/ibm.html`、`style.css`、`counter.js`（`site/counter.js` のコピー）、`assets/paper.webp`、場面イラスト6点（`assets/scene-moat.webp`、`assets/scene-mill.webp`、`assets/scene-shoes.webp`、`assets/scene-rail.webp`、`assets/scene-candy.webp`、`assets/scene-market.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は2種類だけ。(1) 第一面のインライン1ブロック: 場面イラストの読み込みごとのランダム選択と、銘柄モーダル（`<dialog>`）の開閉のみ。(2) 両ページ共通の外部ファイル `counter.js`（訪問カウンタ。下の「訪問カウンタとバージョン」）。外部ネットワークへの読み込みはカウンタ API の1か所だけで、それ以外は読み込まない。詳細ページの JS は `counter.js` のみ。モーダルの内容は JS 無効時にも読める: `<dialog>` の内容は HTML に常在するため、`<noscript>` 内の `<style>` で面内表示に切り替えて全文を展開する（内容の複製はしない。JS が働かない閉じるボタンだけを隠す）。
 - プレビューは、生成した `index.html` をブラウザで直接開くだけでよい（相対パスだけで組んである）。ローカルサーバを使う場合は `python3 -m http.server -d dist 8000` でもよい。
 
 ## Cloudflare Pages へのデプロイ設定（想定）
@@ -51,8 +51,8 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 
 | ページ | 内容 | 正本 |
 | --- | --- | --- |
-| 第一面（`index.html`） | 題字・日付帯、リード記事、場面イラスト、シミュレーション判定ボックス、通過銘柄の一覧表とモーダル、基準の台帳表、原文引用 | `data/criteria.csv`、`data/quotes.csv`、`data/holdings.csv`、`data/forward_returns.csv`、`data/prereg_simulation_verdict.csv` |
-| 銘柄詳細（`stocks/ibm.html`） | IBM の取得時指標表、純利益の履歴、6軸レーダー、関係する基準（C04・C05・C06・C08）の原文引用 | `data/holdings.csv` の IBM 行、`data/quotes.csv` |
+| 第一面（`index.html`） | 題字・日付帯、リード記事、場面イラスト、シミュレーション判定ボックス、通過銘柄の一覧表とモーダル（モーダル内に累積リターン指数チャート）、基準の台帳表、原文引用 | `data/criteria.csv`、`data/quotes.csv`、`data/holdings.csv`、`data/forward_returns.csv`、`data/prereg_simulation_verdict.csv` |
+| 銘柄詳細（`stocks/ibm.html`） | IBM の取得時指標表、純利益の履歴、6軸レーダー、累積リターン指数チャート、関係する基準（C04・C05・C06・C08）の原文引用 | `data/holdings.csv` の IBM 行、`data/forward_returns.csv` の IBM 行、`data/quotes.csv` |
 
 - シミュレーションの判定は完全な形で載せる: 5年「通らない」・10年「通る」・全体「混在」、有意性は主張しない（読み方は [simulation-results.md](simulation-results.md)）。
 - 銘柄の一覧は、判定を通過した銘柄だけに絞る: `data/forward_returns.csv` の `win_10y = "win"`（10年窓は事前登録判定で「通る」の窓）である6銘柄だけを、ティッカー・銘柄名・買付期間・エントリー価格・10年超過成績の最小構成で載せる。ティッカーを選ぶとモーダルが開き、判定根拠・取得時指標・手紙の引用をその場で読める（詳細ページへの遷移は必須にしない。IBM の詳細ページはサンプルとして残す）。価格はデータに記録されたエントリー価格であり、実勢価格や前日終値は掲載しない（その旨は読者向け文面で節に明示）。掲載は過去の買付の歴史的記録であり、現在の銘柄への評価ではない旨を、表の見出しと常時表示の案内（画面下部に固定した帯）の両方に明記する。案内の帯はスクロールしても常に画面に残る。
@@ -75,6 +75,23 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 - 最下部: `body` の下パディングを廃し、固定ガイダンスバーの余白（56px）は `.sheet` の内側の下パディングで吸収する。`.sheet` は `min-height: 100dvh` で、短いページでも縦線（左右の境界線）が画面下端（ガイダンスバーの裏側）まで連続する。スクロール最下部でシート下端とビューポート下端の差は実測でデスクトップ 0.3px 以内・モバイル 0.4px。モバイルではガイダンスバーの高さが 62.4px になるが、シートの下パディング（モバイル 80px）が上回るため本文末尾は隠れない。
 - 銘柄ダイアログは枠外（backdrop）クリックでも閉じる。ドラッグ開始点とクリック点の両方がダイアログ矩形の外にある場合だけ閉じ、内側で始めたドラッグでは誤って閉じない。Esc と Close の従来動作は維持。
 
+## 銘柄チャート（累積リターン指数）
+
+銘柄ごとの価格の時系列（日足・月足・年足）はリポジトリのどこにも無い。生の Yahoo 日足データは生成時に `.cache/` へ置かれただけでコミットされておらず（[forward-returns-definition.md](forward-returns-definition.md) 参照）、再取得なしに価格チャートは描けない。そこで銘柄チャートは、リポジトリにある唯一の銘柄別・時点別の記録 `data/forward_returns.csv` から作る**累積リターン指数**とする。価格チャートとは呼ばない。
+
+- 点の定義: 買付窓の末尾（`window_end`）を 100 とし、到達したホライズン N ∈ {1, 3, 5, 10} ごとに、終了日（`exit_date_{N}y`）へ 100 × (1 + `ret_{N}y`) を打つ。`ret_{N}y` は配当再投資を前提とする調整後終値ベースの累積トータルリターンである。
+- 描き方: ビルド時に inline SVG を生成する。横軸は実際の日付に比例させ（疎な観測であることを見た目でも偽らない）、縦軸は指数値。線は観測点同士を直線で結ぶだけ（平滑化・補間はしない）で、各観測点に小さい丸を打つ。色はインク1色、グリッド線は置かず、軸の下には最初と最後の年だけを数値用フォントスタック（`--num`）で出す。縦軸には最大・最小の観測値だけを添える。
+- 表示サイズ: 新聞の参考図として紙面の一角に収まる大きさにする（当初はモーダル内で約 600px 幅・詳細ページではカラム幅いっぱいに広がり、大きすぎた）。SVG の表示幅は CSS で 300px を上限とし、中央に置く。viewBox は表示実寸に近い 320x190（余白 L40/R8/T12/B24、プロット 272x154）とし、年・値ラベルは 11px のまま表示倍率が約 0.94 倍になるため、実効約 10.3px で判読できる。左余白 40 は、最長の値ラベル「1,544」が 11px で約 25px 幅になることから決めたもので、内訳は左端の余白 約10 ＋ ラベル 約25 ＋ 軸との間隔 5（＝40）である。
+- 出す条件（3点ルール）: 観測点が3つ以上（エントリー＋到達ホライズン2つ以上）の銘柄にだけ出す。2点では1本の傾きにしかならず、チャートと呼ぶとデータを過大に見せるためである。設置場所は、通過銘柄のモーダル（`<dialog>` 内）と銘柄詳細ページ。
+- 現行データでの内訳: 5点（全ホライズン到達）が12銘柄（通過銘柄 MA・V・VRSN・AAPL・JNJ・CMCSA と、IBM・DVA・VZ・CHTR・DAL・COP）、4点が6銘柄（SIRI・AMZN・KR・OXY・CVX・TMUS）、3点が5銘柄（ALLY・HPQ・LEN・NVR・CB）。出さないのは、2点の DPZ・POOL と、エントリー価格自体が無く0点の USG・BNI。面に出るのは通過銘柄6銘柄のモーダル（いずれも5点、期間は CMCSA 2004–2014 年から AAPL 2016–2026 年まで）と、詳細ページの IBM（5点、2011–2021 年）である。
+- 正直な表記のルール: キャプション（日本語）には、買付窓の平均価格を100とした累積リターンの指数であること、配当再投資・調整後終値ベースであること、観測が買付窓の末尾と到達した +1年/+3年/+5年/+10年 の時点のみであること、その間を直線で結んだ参考図であること、実際に描いた期間（最初と最後の年）を必ず書く。`first_trade_date` / `last_trade_date` は取得した系列の範囲を示すだけで値では無いので、軸の範囲にも注記にも使わない。図の題（英語）は "Cumulative Return — Indexed" とし、価格の推移であるかのような題は付けない。
+
+## 訪問カウンタとバージョン
+
+- 両ページの最下部（`<footer class="colophon">` より下）に1行を置く（`.site-foot`。通常の文書フローで、本文に重ならない。390px 幅でも1行）。左が訪問カウンタ、右がバージョン。色はテーマの `--ink` / `--paper` だけで、新しい色や寸法はテーマに入れない。
+- カウンタ: Nostalgic Counter、ID は `omaha-iwaku-c61dd68b`。`site/counter.js` がページ表示のたびに `https://api.nostalgic.llll-ll.com/visit?action=increment&id=omaha-iwaku-c61dd68b&format=text` を `fetch`（`cache: 'no-store'`）し、本文が `/^\d+$/` に合うときだけ `Number(count).toLocaleString()` を左に出す。要素 `#visit-counter` は `hidden` が初期値で、失敗・不正値・オフライン・JS 無効では何も出さず、例外も出さない。mise と同じ作り。
+- バージョン: 右に `vYYYY-MM-DD`。`build_site.py` が生成時に日本時間（JST）のビルド日を HTML に直接埋める（fetch しない。同日の複数ビルドは同じ表記）。`--build-date YYYY-MM-DD` で日付を差し替えられる（テスト用）。手動更新は不要。
+
 ## ページ重量（実測）
 
-ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。v7 の実測（2026-12-05）: dist 総量 486,761 bytes（v6 の 253,173 bytes から +233,588 bytes。増分は場面イラスト3点の追加 +230,276 bytes と、本文・市場節の拡充分 +3,312 bytes）。内訳は index.html 42,393 / style.css 15,287 / stocks/ibm.html 10,803 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので最大約 147KB（HTML+CSS+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
+ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。v7 とカウンタ・チャート側を統合した後の実測（2026-12-06）: dist 総量 499,693 bytes。内訳は index.html 51,694 / style.css 16,623 / stocks/ibm.html 12,511 / counter.js 587 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので最大約 159KB（HTML+CSS+カウンタ+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
