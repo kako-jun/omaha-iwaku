@@ -357,6 +357,16 @@ def guidance_bar():
     return f'<div class="guidance-bar" role="note">{esc(GUIDANCE)}</div>'
 
 
+def guidance_clear():
+    """固定ガイダンスバーの余白（シート末尾・文書フロー内の不可視の双子）。
+
+    バーの高さはビューポート幅で折り返しの行数が変わるため、px の決め打ち
+    では「隠れない最小限」に一致しない。バーと同じ文を同じタイポグラフィ
+    で流し込むことで、この要素の高さが常にバーの実高さと一致する。
+    """
+    return f'<div class="guidance-clear" aria-hidden="true">{esc(GUIDANCE)}</div>'
+
+
 def page_head(title, prefix=""):
     return (
         "<!DOCTYPE html>\n"
@@ -788,13 +798,13 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
     <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は手紙の引用の記録に収めている。</p>
   </div>
   <div class="quotes">{''.join(quote_blocks)}</div>
-
-  <footer class="colophon">
-    <p>発行: オマハ曰く研究デスク。掲載内容の出典は、株主への手紙の原文と、保有・基準・判定の記録である。基準は手紙の引用に基づき、シミュレーションの結果は事前登録の判定記録に基づく。</p>
-    <p>{esc(GUIDANCE)}</p>
-  </footer>
 </main>
+<footer class="colophon">
+  <p>発行: オマハ曰く研究デスク。掲載内容の出典は、株主への手紙の原文と、保有・基準・判定の記録である。基準は手紙の引用に基づき、シミュレーションの結果は事前登録の判定記録に基づく。</p>
+  <p>{esc(GUIDANCE)}</p>
+</footer>
 {site_foot(build_date)}
+{guidance_clear()}
 </div>
 {guidance_bar()}
 {index_script()}
@@ -965,12 +975,12 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
     <p class="section-sub">この銘柄の数値に関係する基準（C04・C05・C06・C08）について、手紙の一節を最大2件ずつ。</p>
   </div>
   <div class="quotes">{''.join(related)}</div>
-
-  <footer class="colophon">
-    <p>{esc(GUIDANCE)}</p>
-  </footer>
 </main>
+<footer class="colophon">
+  <p>{esc(GUIDANCE)}</p>
+</footer>
 {site_foot(build_date, "../")}
+{guidance_clear()}
 </div>
 {guidance_bar()}
 </body>

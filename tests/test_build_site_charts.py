@@ -651,9 +651,11 @@ def test_js_chart_loads_no_external_resource(figures_by_ticker, css):
 PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # docs/site.md 記録の per-file 増加分（bytes）。日付行などの日付依存差を
 # 吸収するため ±128 bytes の許容を持たせ、正確値の固定はしない。
-# チャート分 + Issue #24 の最下部1行（.site-foot と counter.js 587 bytes）の増加を含む。
-EXPECTED_DELTAS = {"index.html": 9305, "stocks/ibm.html": 1712, "style.css": 1336}
-EXPECTED_TOTAL_DELTA = 12940
+# チャート分 + Issue #24 の最下部1行（.site-foot と counter.js 587 bytes）の増加と、
+# Issue #27 の最下部構造変更分（.guidance-clear の文言が各ページに1つ・
+# colophon の移動・style.css の flex 化と双子の規則）を含む（2026-12-06 実測）。
+EXPECTED_DELTAS = {"index.html": 9579, "stocks/ibm.html": 1988, "style.css": 2937}
+EXPECTED_TOTAL_DELTA = 15091
 
 
 @pytest.fixture(scope="module")
@@ -786,16 +788,26 @@ def _normalized_without_chart(page):
     スナップショット fixture はビルド日が凍結されているため、日付帯の
     ビルド日（ISO 日付＋曜日）だけはプレースホルダに置いてから比べる。
     それ以外の本文・表・引用は従来どおり一字単位で比べる。
+    フッタ領域は例外: site-foot（#24）と余白要素 .guidance-clear（#27）は
+    対象外とし、colophon は #27 で main の外へ移ったため、位置に依らず
+    内容だけを比べる（本体から抜き出して末尾に寄せて比較する）。
     """
     stripped = re.sub(r'<figure class="chart-figure">.*?</figure>', "", page, flags=re.S)
     # Issue #24 の最下部1行（カウンタ・バージョン・counter.js の読み込み）も内容比較の対象外
     stripped = re.sub(
         r'<div class="site-foot">.*?</div>\s*<script src="[^"]*counter\.js"></script>',
         "", stripped, flags=re.S)
+    # Issue #27 の余白要素（固定ガイダンスバーの双子）も内容比較の対象外
+    stripped = re.sub(
+        r'<div class="guidance-clear"[^>]*>.*?</div>', "", stripped, flags=re.S)
+    colophon = re.search(r'<footer class="colophon">.*?</footer>', stripped, flags=re.S)
+    colophon_text = colophon.group(0) if colophon else ""
+    if colophon:
+        stripped = stripped[:colophon.start()] + stripped[colophon.end():]
     stripped = re.sub(
         r"\d{4}-\d{2}-\d{2} \((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\)",
         "<build-date>", stripped)
-    return re.sub(r"\s+", " ", stripped)
+    return re.sub(r"\s+", " ", stripped) + " " + re.sub(r"\s+", " ", colophon_text)
 
 
 def test_reg_modal_content_unharmed(index_html, parent_built):

@@ -10,7 +10,12 @@
    v7: table cells are vertically centred (middle) so horizontal rows
    align by their centres; the sheet fills the document height
    (min-height: 100dvh, guidance-bar clearance as inside bottom padding)
-   so its side rules reach the bottom edge with nothing below it. */
+   so its side rules reach the bottom edge with nothing below it.
+   v8: the clearance is no longer padding — an invisible in-flow twin
+   of the bar (.guidance-clear) ends the sheet, so the room below the
+   counter line is exactly the bar's height at any width; the sheet is
+   a vertical flex, so on short pages the colophon / counter block
+   rests on the sheet's bottom edge. */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -45,9 +50,10 @@ html { margin: 0; padding: 0; }
 body {
   margin: 0;
   /* v7: no padding under the sheet. The room for the fixed guidance bar
-     is carried by the sheet's own bottom padding instead, so the sheet
-     (and its side rules) runs the full document height and reaches the
-     bottom edge of the viewport — nothing is left below it. */
+     is carried inside the sheet itself (v7: its bottom padding; v8: the
+     in-flow twin .guidance-clear), so the sheet (and its side rules)
+     runs the full document height and reaches the bottom edge of the
+     viewport — nothing is left below it. */
   padding: 0;
   background-color: var(--paper);
   background-image: url("assets/paper.webp");
@@ -71,15 +77,20 @@ body {
   margin: 0 auto;
   /* v7: min-height fills the viewport even on short pages, so the side
      rules reach the bottom edge (behind the fixed guidance bar) just as
-     they touch the top edge. Bottom padding = the sheet's own 28px plus
-     56px of clearance for the fixed guidance bar, absorbed INSIDE the
-     sheet so the last line of copy is never hidden behind the bar. */
+     they touch the top edge.
+     v8: vertical flex; main's auto bottom margin collects short pages'
+     free space above the colophon, and there is no bottom padding —
+     the bar's clearance is the in-flow twin (.guidance-clear) at the
+     sheet's end, exactly the bar's height by construction. */
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: 12px 22px calc(28px + 56px);
+  padding: 12px 22px 0;
   border-left: 1px solid var(--ink);
   border-right: 1px solid var(--ink);
 }
+.sheet > main { margin-bottom: auto; }
 
 /* ---------- Nameplate (wide and short) ---------- */
 .top-strip {
@@ -179,7 +190,7 @@ h2.section-title {
 @media (max-width: 900px) { .cols { columns: 2; } }
 @media (max-width: 620px) {
   .cols { columns: 1; }
-  .sheet { padding: 10px 12px calc(24px + 56px); border-left: none; border-right: none; }
+  .sheet { padding: 10px 12px 0; border-left: none; border-right: none; }
 
   /* --- Mobile header (v4): deliberate breaks, no mid-phrase splits --- */
   /* Top strip: the three units wrap as whole units, centred, never split. */
@@ -461,14 +472,37 @@ a:focus-visible,
 }
 .site-foot [hidden] { display: none; }
 
+/* The bar's typography is shared with its in-flow twin (.guidance-clear):
+   same text, same type, same measure — the twin's height IS the bar's
+   height at any width, without a guessed px value. */
+.guidance-bar, .guidance-clear {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 6px 12px;
+  text-align: center;
+}
 .guidance-bar {
   position: fixed;
   left: 0; right: 0; bottom: 0;
   background: var(--ink);
   color: var(--paper);
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 6px 12px;
-  text-align: center;
   z-index: 10;
+}
+/* Invisible twin of the bar at the sheet's end (v8): reserves exactly
+   the bar's height below the counter line — scrolled to the end, the
+   counter sits immediately above the bar, never hidden, no leftover
+   blank. Negative side margins span it across the sheet's full width,
+   as the bar spans the viewport; a touch narrower than the bar (sheet
+   borders, scrollbar), it can wrap to more lines than the bar, never
+   fewer, so the reserve can exceed the bar's height but never fall
+   short of it. */
+.guidance-clear {
+  visibility: hidden;
+  margin: 0 -22px;
+}
+/* The twin's side margins track the sheet's side padding (narrower at
+   the mobile breakpoint). Placed after the base rule on purpose: the
+   early mobile block sits before it in the cascade and cannot reach. */
+@media (max-width: 620px) {
+  .guidance-clear { margin: 0 -12px; }
 }
