@@ -421,7 +421,8 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     # 目印になる特徴が無い: グレーの全レンジが狭い（旧タイルは 77..213）。
     lo, hi = gray.getextrema()
     assert hi - lo <= 16, (lo, hi)
-    # 継ぎ目が無い: 左右端・上下端の平均差は内部の隣接差と同程度に小さい。
+    # 継ぎ目が無い: 左右端・上下端の平均差の絶対値が小さい（実測 0.68／0.75。
+    # 内部の隣接画素差 0.105 よりは大きいが、1階調未満で知覚されない）。
     def _mean_diff(a, b):
         px = list(ImageChops.difference(a, b).getdata())
         return sum(sum(p) for p in px) / (len(px) * 3)
@@ -435,6 +436,21 @@ def test_paper_tile_has_no_perceivable_repeat(built):
         gray, gray.transpose(PIL.Transpose.FLIP_LEFT_RIGHT))
     blocks = list(diff.resize((64, 64), PIL.Resampling.BOX).getdata())
     assert sum(blocks) / len(blocks) >= 1.0
+
+
+def test_paper_background_size_matches_tile(built, css):
+    # Issue #35 フォローアップ: CSS の background-size はタイルの実寸と一致
+    # させる。CSS 側だけ旧値（768px 等）へ巻き戻ると 2048px タイルが縮小
+    # 表示されて質感の尺度が変わってしまうため、対応を固定する。
+    PIL = pytest.importorskip("PIL.Image")
+    im = PIL.open(built / "assets" / "paper.webp")
+    m = re.search(
+        r'background-image:\s*url\("assets/paper\.webp"\);'
+        r"\s*background-repeat:\s*repeat;"
+        r"\s*background-size:\s*(\d+)px\s+(\d+)px;",
+        css)
+    assert m, "paper.webp の background-size 指定が無い"
+    assert (int(m.group(1)), int(m.group(2))) == im.size, (m.groups(), im.size)
 
 
 @pytest.mark.parametrize("name", SCENES)

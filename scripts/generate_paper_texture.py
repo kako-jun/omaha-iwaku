@@ -18,7 +18,8 @@
 依存: numpy と Pillow（保守用ツールであり、ビルド本体 build_site.py の
 標準ライブラリのみという前提には含まれない）。乱数シードは固定で、
 同じ環境では同じタイルが再生成できる。生成後に自己検証（寸法・平均色・
-端の連続性・鏡像非対称・グレーのレンジ）を行い、満たさなければ異常終了する。
+標準偏差・端の連続性・鏡像非対称・グレーのレンジ）を行い、満たさなければ
+異常終了する。
 
 使い方: python3 scripts/generate_paper_texture.py [--out PATH]
 """
@@ -37,8 +38,16 @@ WEBP_QUALITY = 85
 # 旧テクスチャの実測平均色（この平均に合わせると --paper #FFBE9D との差は
 # 従来どおり1階調以内に収まる）。
 TARGET_MEAN = np.array([254.493, 190.465, 157.644])
-# チャンネルごとの標準偏差の目標（旧テクスチャの実測値）。
+# チャンネルごとの標準偏差の目標。旧テクスチャの実測値を、クランプ前の
+# 連続場への目標として使う。デコード後の標準偏差はこの値にはならない:
+# tanh の頭打ちと WebP の量子化で減衰し、実測 (0.67, 1.46, 2.01) になる
+# （DECODED_STD。verify() がこちらを検証する）。
 TARGET_STD = np.array([1.51, 2.37, 3.00])
+# デコード後の標準偏差の実測（シード固定の生成物に対する値）。
+# verify() はこの近傍にあることを固定し、生成条件の変更でムラの強さが
+# 実測から大きく外れたら検出できるようにする。
+DECODED_STD = np.array([0.67, 1.46, 2.01])
+DECODED_STD_TOL = 0.5
 # ずれの頭打ち（σ比）。目印になる外れ値を潰すための pointwise 処理で、
 # トーラス上の関数への点ごとの適用なので周期性（継ぎ目の無さ）は保たれる。
 CLAMP_SIGMA = 2.4
@@ -96,7 +105,13 @@ def verify(data):
     assert im.size == (SIZE, SIZE), im.size
     mean = a.mean(axis=(0, 1))
     assert np.all(np.abs(mean - TARGET_MEAN) <= 0.75), mean
-    # 端の連続性: 左右端・上下端の画素値差は、内部の隣接差と同程度に小さい。
+    # 標準偏差: デコード後の実測の近傍にあること。場への目標 TARGET_STD は
+    # クランプと量子化で減衰するため、デコード値とは一致しない（コメント参照）。
+    std = a.std(axis=(0, 1))
+    assert np.all(np.abs(std - DECODED_STD) <= DECODED_STD_TOL), std
+    # 端の連続性: 左右端・上下端の画素値差の絶対値が小さいこと。実測は
+    # 左右 0.68／上下 0.75 で、内部の隣接画素差（0.105）よりは大きいが、
+    # 1階調未満のため継ぎ目として知覚されない。
     edge_lr = np.abs(a[:, 0, :] - a[:, -1, :]).mean()
     edge_tb = np.abs(a[0, :, :] - a[-1, :, :]).mean()
     assert edge_lr <= 2.0 and edge_tb <= 2.0, (edge_lr, edge_tb)
@@ -107,7 +122,7 @@ def verify(data):
     # 目印になる特徴を持たない: グレーの全レンジが狭い（旧タイルは 136）。
     assert gray.max() - gray.min() <= 16, (gray.min(), gray.max())
     return {
-        "bytes": len(data), "mean": mean, "std": a.std(axis=(0, 1)),
+        "bytes": len(data), "mean": mean, "std": std,
         "edge_lr": edge_lr, "edge_tb": edge_tb, "mirror": mirror,
         "gray_range": (gray.min(), gray.max()),
     }
