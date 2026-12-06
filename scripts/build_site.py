@@ -362,9 +362,19 @@ def guidance_clear():
 
     バーの高さはビューポート幅で折り返しの行数が変わるため、px の決め打ち
     では「隠れない最小限」に一致しない。バーと同じ文を同じタイポグラフィ
-    で流し込むことで、この要素の高さが常にバーの実高さと一致する。
+    で流し込んだ双子は、JS 無効時のフォールバックとしてほぼ実高さの余白を
+    確保する（双子はバーより僅かに狭く、文面の組み上がりはバーと完全には
+    一致しない）。厳密な一致は clearance.js が担う: バーの offsetHeight を
+    実測して双子の height に反映し、リサイズにも追随させる。固定された
+    高さからはみ出す行は CSS の overflow: hidden で断ち、スクロール領域を
+    伸ばして余白を再び開けないようにする（Issue #32）。
     """
     return f'<div class="guidance-clear" aria-hidden="true">{esc(GUIDANCE)}</div>'
+
+
+def clearance_script(prefix=""):
+    """双子の高さをバーの実高さに一致させる外部スクリプト（Issue #32）。"""
+    return f'<script src="{prefix}clearance.js"></script>'
 
 
 def page_head(title, prefix=""):
@@ -807,6 +817,7 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
 {guidance_clear()}
 </div>
 {guidance_bar()}
+{clearance_script()}
 {index_script()}
 </body>
 </html>
@@ -983,6 +994,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
 {guidance_clear()}
 </div>
 {guidance_bar()}
+{clearance_script("../")}
 </body>
 </html>
 """
@@ -1023,6 +1035,7 @@ def main(argv=None):
     os.makedirs(os.path.join(out, "stocks"), exist_ok=True)
     shutil.copyfile(os.path.join(SITE_SRC, "style.css"), os.path.join(out, "style.css"))
     shutil.copyfile(os.path.join(SITE_SRC, "counter.js"), os.path.join(out, "counter.js"))
+    shutil.copyfile(os.path.join(SITE_SRC, "clearance.js"), os.path.join(out, "clearance.js"))
     for name in ASSET_NAMES:
         shutil.copyfile(
             os.path.join(SITE_SRC, "assets", name), os.path.join(out, "assets", name)

@@ -15,7 +15,14 @@
    of the bar (.guidance-clear) ends the sheet, so the room below the
    counter line is exactly the bar's height at any width; the sheet is
    a vertical flex, so on short pages the colophon / counter block
-   rests on the sheet's bottom edge. */
+   rests on the sheet's bottom edge.
+   v9: the twin is a touch narrower than the bar, so its wrapped text
+   can stand a few px taller than the bar itself (measured 6px at
+   540px wide). clearance.js now measures the bar's offsetHeight and
+   pins the twin to it exactly, following resizes, and the twin clips
+   its overflow so the squeezed-out text cannot stretch the page's
+   scrollable area and re-open the gap; the twin's own height remains
+   as the no-JS fallback. */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -477,8 +484,9 @@ a:focus-visible,
 .build-version { margin-left: auto; }
 
 /* The bar's typography is shared with its in-flow twin (.guidance-clear):
-   same text, same type, same measure — the twin's height IS the bar's
-   height at any width, without a guessed px value. */
+   same text, same type, nearly the same measure — close enough that the
+   twin alone reserves almost exactly the bar's height; clearance.js
+   closes the remaining few px by measurement (see the v9 note). */
 .guidance-bar, .guidance-clear {
   font-size: 12px;
   line-height: 1.4;
@@ -492,16 +500,23 @@ a:focus-visible,
   color: var(--paper);
   z-index: 10;
 }
-/* Invisible twin of the bar at the sheet's end (v8): reserves exactly
-   the bar's height below the counter line — scrolled to the end, the
-   counter sits immediately above the bar, never hidden, no leftover
-   blank. Negative side margins span it across the sheet's full width,
-   as the bar spans the viewport; a touch narrower than the bar (sheet
-   borders, scrollbar), it can wrap to more lines than the bar, never
-   fewer, so the reserve can exceed the bar's height but never fall
-   short of it. */
+/* Invisible twin of the bar at the sheet's end (v8): reserves the bar's
+   height below the counter line — scrolled to the end, the counter
+   sits immediately above the bar, never hidden. Negative side margins
+   span it across the sheet's full width, as the bar spans the viewport;
+   a touch narrower than the bar (sheet borders, scrollbar), it can
+   wrap to more lines than the bar, never fewer, so the reserve can
+   exceed the bar's height but never fall short of it. That excess is
+   what clearance.js removes (v9): it sets this element's height to the
+   bar's measured offsetHeight. The overflow: hidden below is part of
+   that fix — once the height is pinned, the twin's extra wrapped lines
+   would otherwise overflow the box and stretch the scrollable area,
+   re-opening the very gap the pinning closed. With height: auto (no
+   JS) nothing is clipped and the counter is still never hidden — only
+   a few px of blank may remain below it. */
 .guidance-clear {
   visibility: hidden;
+  overflow: hidden;
   margin: 0 -22px;
 }
 /* The twin's side margins track the sheet's side padding (narrower at

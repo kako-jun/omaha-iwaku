@@ -30,7 +30,8 @@
   異常: 表は属性なしの素の <table> だけ。外部リソース読み込み（http(s) の link/img/script、
         CSS の @import / 外部 url()）は無い。引用の出典などの <a> 内容リンクは読み込みと区別する
   異常: インライン <script> は第一面に1つだけ（場面イラストのランダム選択とモーダルの開閉のみ・
-        外部読み込みなし）。詳細ページのインライン JS は無い。両ページが読む外部ファイルは counter.js だけ
+        外部読み込みなし）。詳細ページのインライン JS は無い。両ページが読む外部ファイルは
+        counter.js と clearance.js だけ（どちらも同一オリジンの静的ファイル）
 訪問カウンタとバージョン（Issue #24）
   正常: 両ページの最下部（colophon より下）に左=カウンタ（初期 hidden）・右=vYYYY-MM-DD の1行がある。
         --build-date で日付を差し替えられ、省略時は JST の日付形式
@@ -369,11 +370,12 @@ def test_anchor_links_are_content_links(index_html):
 
 def test_script_is_minimal_and_local(index_html, detail_html):
     # インライン JS は第一面の1ブロックだけ: 場面イラストのランダム選択とモーダル開閉のみ。
-    # 外部ファイルは両ページとも counter.js（訪問カウンタ）だけ。
+    # 外部ファイルは両ページとも counter.js（訪問カウンタ）と
+    # clearance.js（最下部の余白の厳密化、Issue #32）だけ。
     assert len(re.findall(r"<script>", index_html)) == 1
     assert "<script>" not in detail_html
-    assert re.findall(r'<script src="([^"]+)">', index_html) == ["counter.js"]
-    assert re.findall(r'<script src="([^"]+)">', detail_html) == ["../counter.js"]
+    assert re.findall(r'<script src="([^"]+)">', index_html) == ["counter.js", "clearance.js"]
+    assert re.findall(r'<script src="([^"]+)">', detail_html) == ["../counter.js", "../clearance.js"]
     script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
     assert "SCENES" in script and "showModal" in script
     assert "http" not in script  # 外部読み込みなし
@@ -903,6 +905,24 @@ def test_counter_js_id_url_and_silent_failure(built):
 
 def test_counter_id_documented(built):
     assert COUNTER_ID in (ROOT / "docs" / "site.md").read_text(encoding="utf-8")
+
+
+def test_clearance_js_pins_twin_to_measured_bar_height(built, index_html, detail_html):
+    # Issue #32: 双子はバーより僅かに狭く、文面の組み上がりだけでは高さが
+    # バーと一致しない（幅540px 実測で +6px）。clearance.js がバーの
+    # offsetHeight を実測して双子の height に反映し、リサイズにも追随する。
+    # JS 無効時は双子自身の高さがフォールバックとして残る。
+    js = (built / "clearance.js").read_text(encoding="utf-8")
+    assert js == (ROOT / "site" / "clearance.js").read_text(encoding="utf-8")
+    assert "querySelector('.guidance-bar')" in js
+    assert "querySelector('.guidance-clear')" in js
+    assert "offsetHeight" in js and "style.height" in js
+    assert "addEventListener('resize'" in js
+    # ネットワーク読み込みは一切しない（同一オリジンの静的ファイルのみ）
+    assert "http" not in js and "fetch" not in js
+    # 読み込みタグは両ページとも案内帯の後（バーと双子の両方が DOM にある位置）
+    for page in (index_html, detail_html):
+        assert page.index('class="guidance-bar"') < page.index("clearance.js")
 
 
 def test_site_foot_uses_theme_colors_only(css):

@@ -11,7 +11,7 @@ uv run python3 scripts/build_site.py            # dist/ へ生成
 uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 ```
 
-- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`stocks/ibm.html`、`style.css`、`counter.js`（`site/counter.js` のコピー）、`assets/paper.webp`、場面イラスト6点（`assets/scene-moat.webp`、`assets/scene-mill.webp`、`assets/scene-shoes.webp`、`assets/scene-rail.webp`、`assets/scene-candy.webp`、`assets/scene-market.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は2種類だけ。(1) 第一面のインライン1ブロック: 場面イラストの読み込みごとのランダム選択と、銘柄モーダル（`<dialog>`）の開閉のみ。(2) 両ページ共通の外部ファイル `counter.js`（訪問カウンタ。下の「訪問カウンタとバージョン」）。外部ネットワークへの読み込みはカウンタ API の1か所だけで、それ以外は読み込まない。詳細ページの JS は `counter.js` のみ。モーダルの内容は JS 無効時にも読める: `<dialog>` の内容は HTML に常在するため、`<noscript>` 内の `<style>` で面内表示に切り替えて全文を展開する（内容の複製はしない。JS が働かない閉じるボタンだけを隠す）。
+- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`stocks/ibm.html`、`style.css`、`counter.js`（`site/counter.js` のコピー）、`clearance.js`（`site/clearance.js` のコピー）、`assets/paper.webp`、場面イラスト6点（`assets/scene-moat.webp`、`assets/scene-mill.webp`、`assets/scene-shoes.webp`、`assets/scene-rail.webp`、`assets/scene-candy.webp`、`assets/scene-market.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は3種類だけ。(1) 第一面のインライン1ブロック: 場面イラストの読み込みごとのランダム選択と、銘柄モーダル（`<dialog>`）の開閉のみ。(2) 両ページ共通の外部ファイル `counter.js`（訪問カウンタ。下の「訪問カウンタとバージョン」）。(3) 両ページ共通の外部ファイル `clearance.js`（最下部の余白を固定バーの実高さに一致させる。下の「v9 の変更」）。外部ネットワークへの読み込みはカウンタ API の1か所だけで、それ以外は読み込まない。詳細ページの JS は `counter.js` と `clearance.js` のみ。モーダルの内容は JS 無効時にも読める: `<dialog>` の内容は HTML に常在するため、`<noscript>` 内の `<style>` で面内表示に切り替えて全文を展開する（内容の複製はしない。JS が働かない閉じるボタンだけを隠す）。
 - プレビューは、生成した `index.html` をブラウザで直接開くだけでよい（相対パスだけで組んである）。ローカルサーバを使う場合は `python3 -m http.server -d dist 8000` でもよい。
 
 ## Cloudflare Pages へのデプロイ設定（想定）
@@ -83,6 +83,15 @@ v7 の「最下部」の仕組み（下パディング calc(28px + 56px) でバ�
 - 短いページでは、`.sheet` を縦 flex にし、`main` の下マージンを auto にして余剰を colophon の上へ集める。colophon は `main` の外（シートの直接の子）へ移し、カウンタ行とひと塊でシートの底に付く（実測: 1280×2600 で詳細ページを開き、フッタブロック下端とバー上端の間隔 0px。変更前は同じ条件で約160pxの空白）。長いページでは colophon の上の間隔 22px など従来の組版は不変。左右の縦線がシート下端まで届く v7 の要件も維持する。
 - なお `.guidance-bar` のモバイル用フォント上書き（11px）は、基本ルールが後方にあるため従来から効いておらず（モバイルでも 12px で描画され、バーの高さ 62.4px はその実測）、v8 では双子も同じ実効スタイルに揃えた。この上書き自体の扱いは本 Issue の範囲外とする。
 
+## v9 の変更（最下部の余白の厳密化、Issue #32）
+
+v8 の双子方式には残差があった。本番（幅540px）で実測すると、固定バー 88px に対して双子 94px と 6px だけ高く、その差がバージョンの下の余白として見えていた。双子はシートの罫線の分だけバーより狭く、文面の組み上がり（折り返し位置）がバーと一致しないためで、タイポグラフィの共有では原理的に消えない。
+
+- 双子の高さは、文面の組み上がりに任せず実測で決める。`clearance.js`（両ページ共通の外部ファイル）が `.guidance-bar` の `offsetHeight` を測って `.guidance-clear` の `height` に反映し、`load` と `resize` にも追随させる。
+- 高さを固定すると、はみ出した行が要素の外へ溢れてスクロール領域を伸ばし、余白がそのまま戻ってしまう（再現条件で実測: 高さの固定だけでは余白 10.3px が残った）。そのため双子に `overflow: hidden` を加え、溢れを要素内で断つ。
+- JS 無効時は従来どおり双子自身の高さがフォールバックになる。双子の行数はバー以上にしかならないため、カウンタ行がバーに隠れることはなく、残るのは数 px の余白だけである。
+- 実測（検証用 Chromium、スクロール最下部でのカウンタ行下端とバー上端の間隔）: 幅 375／540／1280・両ページとも ±1px 以内で、双子の高さは全幅でバーの `offsetHeight` と一致した。双子を人為的に狭めて折り返しを増やした再現条件では、変更前の余白 16.3px が変更後 0.9px になった。リサイズ（幅1280→540）への追随も確認した。
+
 ## 銘柄チャート（累積リターン指数）
 
 銘柄ごとの価格の時系列（日足・月足・年足）はリポジトリのどこにも無い。生の Yahoo 日足データは生成時に `.cache/` へ置かれただけでコミットされておらず（[forward-returns-definition.md](forward-returns-definition.md) 参照）、再取得なしに価格チャートは描けない。そこで銘柄チャートは、リポジトリにある唯一の銘柄別・時点別の記録 `data/forward_returns.csv` から作る**累積リターン指数**とする。価格チャートとは呼ばない。
@@ -102,4 +111,4 @@ v7 の「最下部」の仕組み（下パディング calc(28px + 56px) でバ�
 
 ## ページ重量（実測）
 
-ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。Issue #30 適用後の実測（2026-12-06）: dist 総量 502,107 bytes。内訳は index.html 51,970 / style.css 18,483 / stocks/ibm.html 12,789 / counter.js 587 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので最大約 160KB（HTML+CSS+カウンタ+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
+ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので最大約 160KB（HTML+CSS+カウンタ+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
