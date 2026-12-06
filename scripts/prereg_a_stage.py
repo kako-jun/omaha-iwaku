@@ -1,7 +1,7 @@
 """事前登録（docs/simulation-preregistration.md）§9 の表のための、A 段通過数の実測。価格・成績は一切使わない。
 
 形成日（各年 4 月末、2011〜2021）ごとに、as-filed（filed <= 形成日）の財務で
-母集団（§2.1）と A 段（§4.1: C05 ROE 分位、C05/C08 負債比率、C06 一貫した収益力）を数え、
+母集団（§2.1）と A 段（§4.1: C06 ROE 分位、C06/C11 負債比率、C05 一貫した収益力）を数え、
 data/prereg_a_stage_counts.csv に出す。定義の正本は docs/simulation-preregistration.md。
 データ源の選定理由と companyfacts との差は docs/prereg-a-stage-data.md。
 
@@ -60,7 +60,7 @@ NUM_QTRS.update({t: "0" for t in INSTANT_TAGS})
 
 OUT_FIELDS = ["cohort_year", "formation_date", "n_fullindex_ciks_18m", "n_fsds_10k_ciks_18m", "n_ref_fy",
               "n_size_equity_all", "n_no_stprinc", "n_nonus", "n_population",
-              "n_roe_pass", "n_debt_applicable", "n_debt_pass", "n_c06_computable", "n_c06_pass",
+              "n_roe_pass", "n_debt_applicable", "n_debt_pass", "n_c05_computable", "n_c05_pass",
               "n_a_pass", "n_debt_missing_fail", "debt_missing_share", "n_financial",
               "ref_age_months_min", "ref_age_months_p25", "ref_age_months_median", "ref_age_months_p75",
               "ref_age_months_max", "roe_median_pop", "debt_ratio_median", "cv_median"]
@@ -248,9 +248,9 @@ def a_stage(snaps):
             debt_ok, debt_missing = False, True   # タグ欠損はスクリーン不合格
         else:
             debt_ok, debt_missing = ratio[c] <= debt_med, False
-        c06_ok = (c in cv) and sum(1 for x in s["hist"] if x < 0) == 0 and cv[c] <= cv_med
-        res[c] = {"roe_ok": roe_ok, "debt_ok": debt_ok, "debt_missing": debt_missing, "c06_ok": c06_ok,
-                  "fin": fin[c], "a_ok": roe_ok and debt_ok and c06_ok}
+        c05_ok = (c in cv) and sum(1 for x in s["hist"] if x < 0) == 0 and cv[c] <= cv_med
+        res[c] = {"roe_ok": roe_ok, "debt_ok": debt_ok, "debt_missing": debt_missing, "c05_ok": c05_ok,
+                  "fin": fin[c], "a_ok": roe_ok and debt_ok and c05_ok}
     ages = sorted(s["age_months"] for s in pop.values())
     nonfin = sum(1 for c in pop if not fin[c])
     miss = sum(1 for r in res.values() if r["debt_missing"])
@@ -259,7 +259,7 @@ def a_stage(snaps):
            "n_roe_pass": sum(r["roe_ok"] for r in res.values()),
            "n_debt_applicable": nonfin,
            "n_debt_pass": sum(1 for c, r in res.items() if r["debt_ok"] and not r["fin"]),
-           "n_c06_computable": len(cv), "n_c06_pass": sum(r["c06_ok"] for r in res.values()),
+           "n_c05_computable": len(cv), "n_c05_pass": sum(r["c05_ok"] for r in res.values()),
            "n_a_pass": sum(r["a_ok"] for r in res.values()),
            "n_debt_missing_fail": miss, "debt_missing_share": (miss / nonfin) if nonfin else "",
            "n_financial": sum(1 for r in res.values() if r["fin"]),

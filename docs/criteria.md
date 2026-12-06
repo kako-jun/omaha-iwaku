@@ -22,28 +22,51 @@
 | id | 基準 | kind | 実験1の指標 | 根拠となる手紙の年 |
 | --- | --- | --- | --- | --- |
 | C01 | 理解できる事業<br>Business within one's circle of competence | qualitative | — | 1978, 1990, 1996, 1999, 2007, 2013 |
-| C02 | 経済的な堀（持続的な競争優位）<br>Durable competitive advantage (moat) | qualitative | — | 1993, 1995, 2005, 2007, 2013 |
-| C03 | 有能で誠実な経営者<br>Able and trustworthy management | qualitative | — | 1978, 1985, 1994, 2002, 2003, 2007, 2019 |
-| C04 | 妥当な価格と安全域<br>Sensible price / margin of safety | qualitative | per, pbr | 1987, 1989, 1992, 1997, 2008 |
-| C05 | 借入に頼らない高い株主資本利益率<br>High return on equity with little debt | quantitative | roe, debt_to_equity | 1979, 1982, 1987, 2014 |
-| C06 | 一貫した収益力<br>Consistent earning power | quantitative | ni_cv, loss_years | 1982, 1986, 1989, 2014 |
-| C07 | オーナー利益と内在価値<br>Owner earnings and intrinsic value | quantitative | — | 1983, 1986, 1989 |
-| C08 | 借入への慎重な姿勢<br>Conservative use of debt | quantitative | debt_to_equity | 1983, 1987, 2002, 2005, 2010, 2017 |
-| C09 | 長期保有<br>Long-term holding | qualitative | — | 1987, 1988, 2010 |
-| C10 | 価格決定力<br>Pricing power | qualitative | — | 1981, 1988, 1990, 1991, 2014 |
-| C11 | 少ない追加投資で成長できること<br>Low capital requirements | quantitative | — | 1981, 1983, 1987, 2014, 2019 |
-| C12 | 留保利益の使い道（1ドルの留保は1ドル以上の価値に）<br>Retained earnings must create market value | qualitative | — | 1982, 1983, 1984, 2012 |
-| C13 | 変化の少ない予測しやすい事業<br>Predictable, slow-changing business | qualitative | — | 1987, 1996, 1999, 2007 |
+| C02 | 変化の少ない予測しやすい事業<br>Predictable, slow-changing business | qualitative | — | 1987, 1996, 1999, 2007 |
+| C03 | 経済的な堀（持続的な競争優位）<br>Durable competitive advantage (moat) | qualitative | — | 1993, 1995, 2005, 2007, 2013 |
+| C04 | 価格決定力<br>Pricing power | qualitative | — | 1981, 1988, 1990, 1991, 2014 |
+| C05 | 一貫した収益力<br>Consistent earning power | quantitative | ni_cv, loss_years | 1982, 1986, 1989, 2014 |
+| C06 | 借入に頼らない高い株主資本利益率<br>High return on equity with little debt | quantitative | roe, debt_to_equity | 1979, 1982, 1987, 2014 |
+| C07 | 少ない追加投資で成長できること<br>Low capital requirements | quantitative | — | 1981, 1983, 1987, 2014, 2019 |
+| C08 | オーナー利益と内在価値<br>Owner earnings and intrinsic value | quantitative | — | 1983, 1986, 1989 |
+| C09 | 有能で誠実な経営者<br>Able and trustworthy management | qualitative | — | 1978, 1985, 1994, 2002, 2003, 2007, 2019 |
+| C10 | 留保利益の使い道（1ドルの留保は1ドル以上の価値に）<br>Retained earnings must create market value | qualitative | — | 1982, 1983, 1984, 2012 |
+| C11 | 借入への慎重な姿勢<br>Conservative use of debt | quantitative | debt_to_equity | 1983, 1987, 2002, 2005, 2010, 2017 |
+| C12 | 妥当な価格と安全域<br>Sensible price / margin of safety | qualitative | per, pbr | 1987, 1989, 1992, 1997, 2008 |
+| C13 | 長期保有<br>Long-term holding | qualitative | — | 1987, 1988, 2010 |
 | C14 | 予想と相場の雑音を無視する<br>Ignore forecasts and market noise | qualitative | — | 1980, 1987, 1992, 1994, 2012 |
 
 年は `data/quotes.csv` から転記した。台帳を更新したらここも合わせる（正本は台帳）。
 
 読み方の注意:
 
-- **引用は基準ごとに独立して選び、同じ引用を複数の基準に流用しない**（同じ年・同じ文面が2つの基準に載っていないことはテストで検査している）。買収基準の定型文（1982〜1991年・2014年に繰り返される箇条書き）は、項目ごとに別の基準へ割り当てている（`(2) demonstrated consistent earning power` は C06、`(3) businesses earning good returns on equity while employing little or no debt` は C05）。同じ項目が長期にわたり不変であること自体が根拠の一つ
-- C01 と C03 が同じ1978年の一文に触れる箇所は、C01 は4条件を挙げた文全体、C03 はその第3条件の断片だけを引いている（断片は最小長を満たす）
-- C14（予想と相場の雑音を無視する）・C09（長期保有）は、銘柄の性質ではなく**投資姿勢**に関する言葉。現在の銘柄への当てはめには使いにくいので、当てはめ（別 Issue）で扱いを決める。
+- **引用は基準ごとに独立して選び、同じ引用を複数の基準に流用しない**（同じ年・同じ文面が2つの基準に載っていないことはテストで検査している）。買収基準の定型文（1982〜1991年・2014年に繰り返される箇条書き）は、項目ごとに別の基準へ割り当てている（`(2) demonstrated consistent earning power` は C05、`(3) businesses earning good returns on equity while employing little or no debt` は C06）。同じ項目が長期にわたり不変であること自体が根拠の一つ
+- C01 と C09 が同じ1978年の一文に触れる箇所は、C01 は4条件を挙げた文全体、C09 はその第3条件の断片だけを引いている（断片は最小長を満たす）
+- C14（予想と相場の雑音を無視する）・C13（長期保有）は、銘柄の性質ではなく**投資姿勢**に関する言葉。現在の銘柄への当てはめには使いにくいので、当てはめ（別 Issue）で扱いを決める。
 - 2015 年以降の手紙も取得済みだが、採用した引用は一部（2017年・2019年の手紙）にとどまる。走査を基準ごとのキーワード検索で行ったため、後年の手紙の追加は今後の拡張
+
+## 番号の振り直し（Issue #38）
+
+基準の番号はもともと抽出順だったが、主題の近いもの同士が離れていたため、2026-12-06 に主題順へ振り直した（kako の決定）。基準の内容（名称・定義・引用）自体は変えていない。**この表に出てくる旧番号は、振り直し前の履歴として正当な表記**であり、それ以前のコミット・文書で使われていた番号は旧番号である。
+
+| 新番号 | 旧番号 | 基準 |
+| --- | --- | --- |
+| C01 | C01 | 理解できる事業 |
+| C02 | C13 | 変化の少ない予測しやすい事業 |
+| C03 | C02 | 経済的な堀（持続的な競争優位） |
+| C04 | C10 | 価格決定力 |
+| C05 | C06 | 一貫した収益力 |
+| C06 | C05 | 借入に頼らない高い株主資本利益率 |
+| C07 | C11 | 少ない追加投資で成長できること |
+| C08 | C07 | オーナー利益と内在価値 |
+| C09 | C03 | 有能で誠実な経営者 |
+| C10 | C12 | 留保利益の使い道（1ドルの留保は1ドル以上の価値に） |
+| C11 | C08 | 借入への慎重な姿勢 |
+| C12 | C04 | 妥当な価格と安全域 |
+| C13 | C09 | 長期保有 |
+| C14 | C14 | 予想と相場の雑音を無視する |
+
+並びの考え方: 事業の性質（C01〜C04）→ 事業の実績と経済性（C05〜C08）→ 人と資本配分（C09・C10）→ 財務の安全（C11）→ 価格（C12）→ 投資姿勢（C13・C14）。
 
 ## 引用の検証
 

@@ -41,9 +41,9 @@ a_stage
   正常: 手計算の件数（ROE 分位・負債中央値・変動係数中央値・A 段通過）
   境界: 総資産ちょうど 20 億は入る・1 ドル少ないと外、純資産 0・負は外、ROE が純資産正でない者は母集団に入らない、
         金融業（SIC 6000〜6499）は負債基準を適用せず負債タグ欠損でも通る・負債中央値の分母から外れる、
-        非金融の負債タグ欠損は不合格（件数と割合）、赤字が 1 回でもあれば C06 不合格、変動係数ちょうど中央値は通る、
-        変動係数が取れない者（3 期未満）は C06 不合格で分母にも入らない、ROE のウィンザー化、
-        分母（debt_applicable は非金融、c06_computable は cv が取れた数）
+        非金融の負債タグ欠損は不合格（件数と割合）、赤字が 1 回でもあれば C05 不合格、変動係数ちょうど中央値は通る、
+        変動係数が取れない者（3 期未満）は C05 不合格で分母にも入らない、ROE のウィンザー化、
+        分母（debt_applicable は非金融、c05_computable は cv が取れた数）
   異常: 母集団が空、1 件、設立地が取れない・非米国は母集団外で件数が出る
 first_filed_roe
   正常: 最初に提出された値（後の訂正は見ない）、NetIncomeLoss 優先、ProfitLoss で補う、純資産の包括タグで補う
@@ -374,7 +374,7 @@ def test_a_stage_hand_computed_baseline():
     assert row["n_roe_pass"] == 2                       # i=6,7（分位 6.5/8=0.8125, 7.5/8）。i=5 は 0.6875
     assert [c for c, r in res.items() if r["roe_ok"]] == [6, 7]
     assert row["n_debt_applicable"] == 8 and row["n_debt_pass"] == 8    # 比率は全社 0.5 = 中央値（以下）
-    assert row["n_c06_computable"] == 8 and row["n_c06_pass"] == 8      # cv は全社 0 = 中央値
+    assert row["n_c05_computable"] == 8 and row["n_c05_pass"] == 8      # cv は全社 0 = 中央値
     assert row["n_a_pass"] == 2 and row["n_debt_missing_fail"] == 0 and row["debt_missing_share"] == 0
     assert row["n_financial"] == 0
     assert row["roe_median_pop"] == pytest.approx(0.45)
@@ -391,7 +391,7 @@ def test_a_stage_roe_exactly_075_passes_two_firm_population():
 def test_a_stage_single_firm_never_passes_roe():
     row, res = P.a_stage({1: snap()})
     assert row["n_population"] == 1 and row["n_roe_pass"] == 0 and row["n_a_pass"] == 0
-    assert res[1]["debt_ok"] and res[1]["c06_ok"]   # 他の基準は通る（分位が 0.5 なので ROE だけ落ちる）
+    assert res[1]["debt_ok"] and res[1]["c05_ok"]   # 他の基準は通る（分位が 0.5 なので ROE だけ落ちる）
 
 
 def test_a_stage_empty_population():
@@ -467,32 +467,32 @@ def test_a_stage_financial_sic_range_edges():
     assert row["n_financial"] == 2 and row["n_debt_applicable"] == 3
 
 
-def test_a_stage_c06_deficit_year_fails_even_with_small_cv():
+def test_a_stage_c05_deficit_year_fails_even_with_small_cv():
     snaps = eight({7: snap(ni=80.0, hist=[80.0, 80.0, 80.0, 80.0, -0.001])})
     row, res = P.a_stage(snaps)
-    assert not res[7]["c06_ok"] and not res[7]["a_ok"]
-    assert row["n_c06_computable"] == 8 and row["n_c06_pass"] == 7
+    assert not res[7]["c05_ok"] and not res[7]["a_ok"]
+    assert row["n_c05_computable"] == 8 and row["n_c05_pass"] == 7
 
 
-def test_a_stage_c06_cv_median_boundary_and_uncomputable_excluded():
+def test_a_stage_c05_cv_median_boundary_and_uncomputable_excluded():
     # cv: 社 1〜3 は 0・社 4 は 0.5 未満・社 5 は 3 期未満（取れない）・社 6 は平均 0（取れない）
     snaps = {1: snap(ni=10.0), 2: snap(ni=20.0), 3: snap(ni=30.0),
              4: snap(ni=40.0, hist=[30.0, 40.0, 50.0]),
              5: snap(ni=50.0, hist=[50.0, 50.0]),
              6: snap(ni=60.0, hist=[1.0, -1.0, 0.0])}
     row, res = P.a_stage(snaps)
-    assert row["n_c06_computable"] == 4                      # 分母は取れた 4 社
+    assert row["n_c05_computable"] == 4                      # 分母は取れた 4 社
     cvs = sorted([0, 0, 0, (200 / 3) ** 0.5 / 40])
     assert row["cv_median"] == pytest.approx((cvs[1] + cvs[2]) / 2) == 0
-    assert res[1]["c06_ok"] and not res[4]["c06_ok"] and not res[5]["c06_ok"] and not res[6]["c06_ok"]
-    assert row["n_c06_pass"] == 3
+    assert res[1]["c05_ok"] and not res[4]["c05_ok"] and not res[5]["c05_ok"] and not res[6]["c05_ok"]
+    assert row["n_c05_pass"] == 3
 
 
-def test_a_stage_c06_equal_to_median_passes():
+def test_a_stage_c05_equal_to_median_passes():
     snaps = {1: snap(ni=10.0, hist=[10.0, 20.0, 30.0]), 2: snap(ni=20.0, hist=[10.0, 20.0, 30.0]),
              3: snap(ni=30.0, hist=[10.0, 20.0, 30.0])}
     row, res = P.a_stage(snaps)
-    assert all(r["c06_ok"] for r in res.values()) and row["n_c06_pass"] == 3
+    assert all(r["c05_ok"] for r in res.values()) and row["n_c05_pass"] == 3
 
 
 def test_a_stage_age_distribution():
@@ -683,7 +683,7 @@ def test_compute_all_and_write_csv_and_main(tmp_path, capsys):
         assert by[y]["n_ref_fy"] == "0" and by[y]["n_population"] == "0" and by[y]["debt_missing_share"] == ""
     r = by[2015]
     assert (r["n_ref_fy"], r["n_size_equity_all"], r["n_nonus"], r["n_population"]) == ("3", "3", "1", "2")
-    assert r["n_roe_pass"] == "1" and r["n_a_pass"] == "0"      # 上位は分位 0.75 ちょうどで ROE 通過。通期 1 期だけなので C06（3 期未満）で落ちる
+    assert r["n_roe_pass"] == "1" and r["n_a_pass"] == "0"      # 上位は分位 0.75 ちょうどで ROE 通過。通期 1 期だけなので C05（3 期未満）で落ちる
     assert r["n_fullindex_ciks_18m"] == "2" and r["n_fsds_10k_ciks_18m"] == "3"
     assert r["roe_median_pop"] == "0.1500"                      # fmt は小数 4 桁
     assert by[2021]["n_ref_fy"] == "0"                          # 2015 の通期は 2021 では 15 か月超古い
@@ -729,8 +729,8 @@ def test_committed_csv_smoke():
         assert v["n_size_equity_all"] - v["n_no_stprinc"] - v["n_nonus"] == v["n_population"]
         assert v["n_debt_applicable"] + v["n_financial"] == v["n_population"]
         assert v["n_debt_pass"] + v["n_debt_missing_fail"] <= v["n_debt_applicable"]
-        assert v["n_c06_pass"] <= v["n_c06_computable"] <= v["n_population"]
-        assert v["n_a_pass"] <= v["n_c06_pass"]
+        assert v["n_c05_pass"] <= v["n_c05_computable"] <= v["n_population"]
+        assert v["n_a_pass"] <= v["n_c05_pass"]
         assert v["n_fsds_10k_ciks_18m"] <= v["n_fullindex_ciks_18m"]
         ages = [float(r["ref_age_months_" + k]) for k in ("min", "p25", "median", "p75", "max")]
         assert ages == sorted(ages) and 0 <= ages[0] and ages[-1] <= 15.1

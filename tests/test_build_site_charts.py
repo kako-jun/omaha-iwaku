@@ -792,6 +792,46 @@ def test_neg_padding_keeps_points_off_edges(figures_by_ticker, ticker):
 
 
 # ---------- REG: 既存内容の回帰 ----------
+# Issue #38 の番号振り直し（新→旧）。現行ビルドの基準番号を親スナップショットの
+# 旧番号に戻すための対応表（正本は docs/criteria.md の「番号の振り直し」）。
+_NEW2OLD_38 = {
+    "C01": "C01", "C02": "C13", "C03": "C02", "C04": "C10", "C05": "C06",
+    "C06": "C05", "C07": "C11", "C08": "C07", "C09": "C03", "C10": "C12",
+    "C11": "C08", "C12": "C04", "C13": "C09", "C14": "C14",
+}
+
+
+def _undo_renumber38(page):
+    """現行ビルドの基準番号を Issue #38 以前の旧番号に戻す（REG 比較用）。
+
+    あわせて「関係する基準（…）」の列挙は、両時代とも台帳の並び順で書かれて
+    おり順序が違うだけなので、旧番号の昇順にそろえる。番号と列挙順以外の
+    本文・引用は従来どおり一字単位で比べる。
+    """
+    page = re.sub(r"C(?:0[1-9]|1[0-4])(?![0-9])",
+                  lambda m: _NEW2OLD_38[m.group(0)], page)
+
+    def sort_list(m):
+        ids = sorted(m.group(1).split("・"), key=lambda c: int(c[1:]))
+        return "基準（" + "・".join(ids) + "）"
+
+    return re.sub(r"基準（((?:C\d\d)(?:・C\d\d)*)）", sort_list, page)
+
+
+def _sort_quote_groups(page):
+    """`.quotes` 内の引用グループ（byline + blockquote 群）を並べ替えてそろえる。
+
+    引用は基準の並び順に出力されるため、Issue #38 の振り直しでグループの
+    順序だけが変わる。グループの中身は一字単位で比べる。
+    """
+    def repl(m):
+        parts = m.group(2).split('<p class="byline">')
+        groups = sorted('<p class="byline">' + p for p in parts[1:])
+        return m.group(1) + parts[0] + "".join(groups) + "</div>"
+
+    return re.sub(r'(<div class="quotes">)(.*?)</div>', repl, page, flags=re.S)
+
+
 def _normalized_without_chart(page):
     """図セグメントを取り除き、空白を正規化したページ文字列（内容比較用）。
 
@@ -801,6 +841,8 @@ def _normalized_without_chart(page):
     フッタ領域は例外: site-foot（#24）と余白要素 .guidance-clear（#27）は
     対象外とし、colophon は #27 で main の外へ移ったため、位置に依らず
     内容だけを比べる（本体から抜き出して末尾に寄せて比較する）。
+    基準の引用グループの並びは Issue #38 の振り直しで変わるため、
+    順序に依らず内容だけを比べる（_sort_quote_groups）。
     """
     stripped = re.sub(r'<figure class="chart-figure">.*?</figure>', "", page, flags=re.S)
     # Issue #24 の最下部1行（カウンタ・バージョン・counter.js の読み込み）も内容比較の対象外
@@ -813,6 +855,7 @@ def _normalized_without_chart(page):
     # Issue #32 の clearance.js 読み込み（双子の高さをバーの実高さに合わせる）も対象外
     stripped = re.sub(
         r'<script src="[^"]*clearance\.js"></script>', "", stripped, flags=re.S)
+    stripped = _sort_quote_groups(stripped)
     colophon = re.search(r'<footer class="colophon">.*?</footer>', stripped, flags=re.S)
     colophon_text = colophon.group(0) if colophon else ""
     if colophon:
@@ -840,8 +883,10 @@ def test_reg_modal_content_unharmed(index_html, parent_built):
 
 def test_reg_detail_content_unharmed(detail_html, parent_built):
     # REG-02: 詳細ページの既存内容（指標表・純利益履歴・レーダー・引用）が無傷
+    # Issue #38 で基準番号が振り直されたため、現行ビルド側だけ番号を旧番号に
+    # 戻してから比べる（番号・並び以外が変わっていないことの担保は維持する）
     parent_detail = (parent_built / "stocks" / "ibm.html").read_text(encoding="utf-8")
-    assert _normalized_without_chart(detail_html) == \
+    assert _normalized_without_chart(_undo_renumber38(detail_html)) == \
         _normalized_without_chart(parent_detail)
     shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', detail_html)
     assert shape and len(shape.group(1).split()) == 6  # レーダーは6頂点のまま
