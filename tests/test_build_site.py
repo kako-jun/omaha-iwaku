@@ -714,8 +714,32 @@ def test_v11_multi_pane_structure(index_html, css):
     seg = split.group(1)
     assert 'class="scene"' in seg and 'class="lead-text"' in seg
     assert seg.index('class="scene"') < seg.index('class="lead-text"')
-    # 行の多い表（基準台帳・通過銘柄）は前半／後半の2表に割れる
-    assert index_html.count('class="table-panes"') == 2
+    # 行の多い表（基準台帳・通過銘柄）は前半／後半の2表に割れる。割れる表の
+    # 数はデータ依存（基準の行数と、データファイルの揃った市場ごとの通過
+    # 銘柄数）なので、固定値でなく台帳と市場データから期待値を組み立てる
+    # （生成側の available_markets と pane_tables の「4行以上で割る」に対応。
+    # 日本株データが入れば市場が増え、期待値も増える）
+    n_criteria_panes = 1 if len(read_csv("criteria.csv")) > 3 else 0
+    n_passing_panes = 0
+    for holdings_name, forward_name in (
+            ("holdings_jp.csv", "forward_returns_jp.csv"),
+            ("holdings.csv", "forward_returns.csv")):
+        if not all((ROOT / "data" / n).is_file()
+                   for n in (holdings_name, forward_name)):
+            continue
+        fwd = {r["ticker"]: r for r in read_csv(forward_name)}
+        n_passing = sum(1 for h in read_csv(holdings_name)
+                        if fwd.get(h["ticker"], {}).get("win_10y") == "win")
+        if n_passing > 3:
+            n_passing_panes += 1
+    expected_panes = n_criteria_panes + n_passing_panes
+    assert expected_panes > 0  # 前提: 割れる表が少なくとも1つある
+    assert len(re.findall(r'class="table-panes[ "]', index_html)) == expected_panes
+    # 割れた表は種別クラスと colgroup を持ち（各半分に1つずつ）、PC幅では
+    # 固定レイアウト＋共通列幅で両半分の列幅を一致させる（style.css の v11 注記）
+    assert index_html.count('class="table-panes panes-criteria"') == n_criteria_panes
+    assert index_html.count('class="table-panes panes-passing"') == n_passing_panes
+    assert index_html.count("<colgroup>") == 2 * expected_panes
     for head, total in (("Table 1", len(read_csv("criteria.csv"))),
                         ("Table 2", len(passing_tickers()))):
         tables = re.findall(
@@ -731,6 +755,7 @@ def test_v11_multi_pane_structure(index_html, css):
     assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
     assert ".lead-split .cols { columns: 2; }" in wide
     assert ".table-panes" in wide and "grid-template-columns: 1fr 1fr" in wide
+    assert ".table-panes table { table-layout: fixed; }" in wide
     # 引用欄は実測で節約にならなかったため2段のまま（docs/site.md の v11 節）
     assert ".quotes { columns: 3; }" not in wide
     narrow = next(b for b in blocks

@@ -360,6 +360,27 @@ blockquote footer .source-link { white-space: nowrap; }
     column-gap: 22px;
     align-items: start;
   }
+  /* The two halves are separate tables, so under auto layout each half
+     sizes its columns from its own rows and the columns drift apart
+     (measured: the criteria ledger's Linked Metrics column was 112.7px
+     in the first half and 100.9px in the second, where the header
+     wrapped to two lines; the passing table's Company column was
+     86.5px against 126.0px). Inside the panes the layout is fixed and
+     both halves share one set of column widths per table kind, so a
+     column sits in the same place in both halves. The percentages
+     follow the first halves' measured auto layout, rounded, with
+     Linked Metrics widened past the width where its header wraps. */
+  .table-panes table { table-layout: fixed; }
+  .panes-criteria col:nth-child(1) { width: 6%; }
+  .panes-criteria col:nth-child(2) { width: 34%; }
+  .panes-criteria col:nth-child(3) { width: 15%; }
+  .panes-criteria col:nth-child(4) { width: 21%; }
+  .panes-criteria col:nth-child(5) { width: 24%; }
+  .panes-passing col:nth-child(1) { width: 9.5%; }
+  .panes-passing col:nth-child(2) { width: 23%; }
+  .panes-passing col:nth-child(3) { width: 27%; }
+  .panes-passing col:nth-child(4) { width: 22%; }
+  .panes-passing col:nth-child(5) { width: 18.5%; }
 }
 /* Below the breakpoint the panes stack back into the single column.
    Each half then stands as a complete table with its own header row,

@@ -422,30 +422,39 @@ def masthead(today):
 
 # ---------------------------------------------------------------- index
 
-def _single_table(caption, thead, rows):
+def _single_table(caption, thead, rows, colgroup=""):
     return (
         '<div class="table-wrap"><table>'
         f"<caption>{caption}</caption>"
+        f"{colgroup}"
         f"{thead}"
         f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
 
 
-def pane_tables(caption, caption_rest, thead, rows):
+def pane_tables(caption, caption_rest, thead, rows, kind=None):
     """行の多い表を前半・後半の2表に割り、.table-panes で包んで返す（v11）。
 
     PC幅では CSS が2表を横に並べて縦を節約する。狭い幅では縦積みになり、
     各半分が自前の見出し行を持つ完全な表として並ぶ（後半のキャプション
     だけを CSS が隠す。style.css の v11 注記）。行が3行以下なら割る意味
     がないので、従来どおり1表のまま返す。後半のキャプションは
-    caption_rest（「続き」の明示を含む完全な文字列）をそのまま使う。"""
+    caption_rest（「続き」の明示を含む完全な文字列）をそのまま使う。
+    割る場合は kind（表の種別）を包みのクラスに足し、各半分に colgroup
+    を付ける。2表は別々の表なので自動レイアウトでは列幅が半分ごとに
+    決まってずれるため、PC幅では CSS が固定レイアウト＋種別ごとの共通
+    列幅で両半分の列幅を一致させる（style.css の v11 注記）。"""
     if len(rows) <= 3:
         return _single_table(caption, thead, rows)
     half = (len(rows) + 1) // 2
+    wrap_class = "table-panes" + (f" panes-{kind}" if kind else "")
+    colgroup = ""
+    if kind:
+        colgroup = "<colgroup>" + "<col>" * thead.count("<th") + "</colgroup>"
     return (
-        '<div class="table-panes">'
-        + _single_table(caption, thead, rows[:half])
-        + _single_table(caption_rest, thead, rows[half:])
+        f'<div class="{wrap_class}">'
+        + _single_table(caption, thead, rows[:half], colgroup)
+        + _single_table(caption_rest, thead, rows[half:], colgroup)
         + "</div>"
     )
 
@@ -473,7 +482,7 @@ def criteria_table(criteria, by):
             "Table 1 — The Criteria Ledger "
             f"（続き：{esc(criteria[half]['id'])}–{esc(criteria[-1]['id'])}）"
         )
-    return pane_tables(caption, caption_rest, thead, rows)
+    return pane_tables(caption, caption_rest, thead, rows, kind="criteria")
 
 
 def passing_stocks(holdings, forward_rows):
@@ -686,7 +695,7 @@ def passing_table(passing, total_count, market, market_key):
         f"<th class=\"num\">Entry Price ({esc(market['currency'])})</th>"
         f"<th class=\"num\">10-Year Excess</th></tr></thead>"
     )
-    return pane_tables(caption, caption_rest, thead, rows)
+    return pane_tables(caption, caption_rest, thead, rows, kind="passing")
 
 
 def verdict_box(verdict_rows):

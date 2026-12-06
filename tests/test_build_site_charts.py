@@ -666,8 +666,11 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # Issue #37 の複数ペイン化（index.html は .lead-split の包みと分割表の
 # キャプション・見出し行の複製で +778 bytes、style.css は v11 の組版
 # ルールとコメントで +2,300 bytes）を含む（2026-12-06 実測）。
-EXPECTED_DELTAS = {"index.html": 10394, "stocks/ibm.html": 2028, "style.css": 6879}
-EXPECTED_TOTAL_DELTA = 43470
+# PR #40 のレビュー nit 対応で、分割表の列幅共有（種別クラスと colgroup で
+# index.html +233 bytes、固定レイアウトと列幅の規則・コメントで style.css
+# +1,242 bytes）が加わった（2026-12-06 実測）。
+EXPECTED_DELTAS = {"index.html": 10627, "stocks/ibm.html": 2028, "style.css": 8121}
+EXPECTED_TOTAL_DELTA = 44945
 
 
 @pytest.fixture(scope="module")
@@ -698,7 +701,8 @@ def test_wgt_growth_is_chart_only(built, parent_built):
         delta = (built / rel).stat().st_size - (parent_built / rel).stat().st_size
         assert abs(delta - expected) <= 128, (rel, delta, expected)
         # 差分上限（肥大化の検出）。Issue #37 で index.html の説明済み差分が
-        # 10,394 bytes となり 10KB を超えたため、上限を 12KB に引き上げる
+        # 10,394 bytes（PR #40 の nit 対応後は 10,627 bytes）となり 10KB を
+        # 超えたため、上限を 12KB に引き上げる
         # （総量予算 TOTAL_BUDGET の側は不変で、そちらが本命の歯止め）。
         assert delta <= 12 * 1024, (rel, delta)
     total_delta = dist_total(built) - dist_total(parent_built)
