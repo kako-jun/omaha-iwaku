@@ -653,9 +653,11 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # 吸収するため ±128 bytes の許容を持たせ、正確値の固定はしない。
 # チャート分 + Issue #24 の最下部1行（.site-foot と counter.js 587 bytes）の増加と、
 # Issue #27 の最下部構造変更分（.guidance-clear の文言が各ページに1つ・
-# colophon の移動・style.css の flex 化と双子の規則）を含む（2026-12-06 実測）。
-EXPECTED_DELTAS = {"index.html": 9579, "stocks/ibm.html": 1988, "style.css": 2937}
-EXPECTED_TOTAL_DELTA = 15091
+# colophon の移動・style.css の flex 化と双子の規則）と、
+# Issue #30 の .build-version { margin-left: auto } とその説明コメント
+# （style.css のみ +259 bytes）を含む（2026-12-06 実測）。
+EXPECTED_DELTAS = {"index.html": 9579, "stocks/ibm.html": 1988, "style.css": 3196}
+EXPECTED_TOTAL_DELTA = 15350
 
 
 @pytest.fixture(scope="module")

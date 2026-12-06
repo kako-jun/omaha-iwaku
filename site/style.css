@@ -461,7 +461,10 @@ a:focus-visible,
 .colophon { border-top: 3px solid var(--ink); margin-top: 22px; padding-top: 7px; font-size: 12px; }
 .colophon p { margin: 3px 0; text-align: justify; }
 
-/* Last line of the sheet: visit counter on the left, build version on the right. */
+/* Last line of the sheet: visit counter on the left, build version on the right.
+   The counter only appears when its fetch succeeds; the version must stay
+   pinned to the right even when the counter is absent (Issue #30), so it
+   carries margin-left: auto instead of relying on space-between alone. */
 .site-foot {
   display: flex;
   justify-content: space-between;
@@ -471,6 +474,7 @@ a:focus-visible,
   letter-spacing: 0.04em;
 }
 .site-foot [hidden] { display: none; }
+.build-version { margin-left: auto; }
 
 /* The bar's typography is shared with its in-flow twin (.guidance-clear):
    same text, same type, same measure — the twin's height IS the bar's
