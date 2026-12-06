@@ -37,6 +37,13 @@
         --build-date で日付を差し替えられ、省略時は JST の日付形式
   異常: counter.js のカウンタ ID・API URL が正しく、取得失敗は握りつぶす。ID は docs/site.md と一致
   異常: 外部ネットワーク読み込みは counter.js の API 1か所だけ。HTML に色指定・絵文字は無い
+最下部の並びと双子のマージン（Issue #29 フォローアップ）
+  正常: colophon（奥付）は両ページとも main の外（シートの直接の子）で、main の後・
+        カウンタ行（.site-foot）の前にちょうど1つある。短いページでフッタブロックが
+        シートの底に付く並びの前提を、生成 HTML の順序で担保する
+  正常: 双子（.guidance-clear）の負の左右マージンはシートの左右パディングに追随する
+        （通常幅 -22px / モバイル（620px以下） -12px）。モバイル側の規則は基本規則より
+        後ろにあり、カスケードで勝つ位置にある
 重量予算
   境界: 紙テクスチャ paper.webp は 15KB（15*1024）以下（鏡像タイリングで継ぎ目なし）
   境界: 場面イラストは各 85KB（85*1024）以下。読み込みごとに表示されるのは1点だけ
@@ -964,3 +971,46 @@ def test_sheet_bottom_clearance_is_the_twin_not_padding(css):
     assert re.search(r"\.guidance-bar, \.guidance-clear \{", css)
     twin = re.search(r"^\.guidance-clear \{(?P<body>[^}]*)\}", css, flags=re.M).group("body")
     assert "visibility: hidden" in twin and "margin: 0 -22px" in twin
+
+
+# ---------- 最下部の並びと双子のマージン（Issue #29 フォローアップ） ----------
+@pytest.mark.parametrize("which", ["index", "detail"])
+def test_colophon_sits_between_main_and_site_foot(which, index_html, detail_html):
+    # colophon（奥付）は main の外（シートの直接の子）で、main の後・
+    # カウンタ行（.site-foot）の前に並ぶ。短いページでフッタブロック
+    # （colophon＋カウンタ行）がシートの底に付き、長いページでもこの
+    # 並びが崩れない前提を、生成 HTML の順序で担保する。底付き自体は
+    # .sheet の flex 構成（main の下マージン auto）が担う
+    # （test_sheet_bottom_clearance_is_the_twin_not_padding で担保）。
+    page = {"index": index_html, "detail": detail_html}[which]
+    assert page.count('<footer class="colophon">') == 1, which
+    main_open = page.index("<main")
+    main_end = page.index("</main>")
+    colophon = page.index('<footer class="colophon">')
+    foot = page.index('class="site-foot"')
+    # main の内側には colophon が無く、並びは main → colophon → カウンタ行
+    assert 'class="colophon"' not in page[main_open:main_end], which
+    assert main_end < colophon < foot, which
+
+
+def test_twin_margins_track_sheet_padding_including_mobile(css):
+    # 双子（.guidance-clear）の負の左右マージンは、シートの左右パディングを
+    # 打ち消して双子をシート全幅に広げるためのもの。通常幅とモバイル
+    # （620px 以下）の両方で、パディングの値に追随していること。
+    # #32 以降、双子の高さは clearance.js が実測で決めるが、幅の広げ方は
+    # 依然このマージンが担い、JS 無効時のフォールバック（双子自身の高さ）が
+    # バーに近づくのもこの全幅化による。
+    sheet = re.search(r"\.sheet \{(?P<body>[^}]*)\}", css).group("body")
+    assert "padding: 12px 22px 0" in sheet
+    twin = re.search(r"^\.guidance-clear \{(?P<body>[^}]*)\}", css, flags=re.M)
+    assert "margin: 0 -22px" in twin.group("body")
+    # モバイルではシートのパディングが左右 12px になり、双子も -12px になる
+    assert re.search(r"\.sheet \{ padding: 10px 12px 0;", css)
+    mobile_twin = re.search(
+        r"@media \(max-width: 620px\) \{\s*\.guidance-clear \{ margin: 0 -12px; \}\s*\}",
+        css,
+    )
+    assert mobile_twin
+    # モバイル側の双子規則は基本規則より後ろにあり、カスケードで勝つ
+    # （先行するモバイル用ブロックからは届かない位置。CSS 内コメントの意図）
+    assert mobile_twin.start() > twin.start()
