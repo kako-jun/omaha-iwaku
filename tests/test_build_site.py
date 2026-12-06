@@ -45,7 +45,9 @@
         （通常幅 -22px / モバイル（620px以下） -12px）。モバイル側の規則は基本規則より
         後ろにあり、カスケードで勝つ位置にある
 重量予算
-  境界: 紙テクスチャ paper.webp は 15KB（15*1024）以下（鏡像タイリングで継ぎ目なし）
+  境界: 紙テクスチャ paper.webp は 32KB（32*1024）以下。2048px の目印なし
+        ノイズタイルで、鏡像対称も濃い斑点も無く、繰り返しが知覚できない
+        （寸法・平均色・端の連続性・鏡像非対称・グレーのレンジを別テストで担保）
   境界: 場面イラストは各 85KB（85*1024）以下。読み込みごとに表示されるのは1点だけ
   境界: dist 総量は 260KB（260*1024）以下として記録・検証する。コピーされた画像は
         site/assets/ の原物とバイト一致する
@@ -87,7 +89,7 @@ GUIDANCE = (
     "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
 )
 
-PAPER_BUDGET = 15 * 1024  # docs/design-references.md のタイル上限の目安 15KB
+PAPER_BUDGET = 32 * 1024  # Issue #35 で改訂: 2048px の目印なしタイルは 30,304 bytes（旧 768px 鏡像タイル 7,550 bytes）
 SCENE_BUDGET = 85 * 1024  # 場面イラスト1点の予算（v1 の人物画 227KB から大幅削減）
 SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
           "scene-rail.webp", "scene-candy.webp", "scene-market.webp")
@@ -97,7 +99,11 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # v6 の約132KB から約147KB に増えている。main 側の銘柄チャート＋訪問カウンタ
 # との統合後は実測 499,693 bytes（表示重量の最大は約159KB）となり、余裕は
 # 約8KB（約1.6%）の薄い予算。増やすときは表示重量と合わせて見直す）
-TOTAL_BUDGET = 496 * 1024
+# Issue #35: 紙テクスチャの作り替えで dist 総量の実測が 527,149 bytes に
+# なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
+# 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
+# 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
+TOTAL_BUDGET = 520 * 1024
 
 
 def read_csv(name):
@@ -395,6 +401,40 @@ def test_script_is_minimal_and_local(index_html, detail_html):
 def test_paper_tile_budget(built):
     size = (built / "assets" / "paper.webp").stat().st_size
     assert size <= PAPER_BUDGET, size
+
+
+def test_paper_tile_has_no_perceivable_repeat(built):
+    # Issue #35: 旧タイル（768px・鏡像タイリング）は鏡像の対称模様そのものが
+    # 周期として知覚できた。新タイルは 2048px のトーラス上ノイズで、
+    # 継ぎ目・鏡像対称・目印になる特徴のいずれも持たないことを固定する。
+    PIL = pytest.importorskip("PIL.Image")
+    from PIL import ImageChops
+    im = PIL.open(built / "assets" / "paper.webp").convert("RGB")
+    assert im.size == (2048, 2048), im.size
+    # 平均色は旧テクスチャの実測平均（≒ #FEBE9E、--paper と1階調差以内）。
+    thumb = im.resize((32, 32))
+    px = list(thumb.getdata())
+    mean = tuple(sum(p[c] for p in px) / len(px) for c in range(3))
+    for got, want in zip(mean, (254.493, 190.465, 157.644)):
+        assert abs(got - want) <= 1.0, mean
+    gray = im.convert("L")
+    # 目印になる特徴が無い: グレーの全レンジが狭い（旧タイルは 77..213）。
+    lo, hi = gray.getextrema()
+    assert hi - lo <= 16, (lo, hi)
+    # 継ぎ目が無い: 左右端・上下端の平均差は内部の隣接差と同程度に小さい。
+    def _mean_diff(a, b):
+        px = list(ImageChops.difference(a, b).getdata())
+        return sum(sum(p) for p in px) / (len(px) * 3)
+    w, h = im.size
+    assert _mean_diff(im.crop((0, 0, 1, h)), im.crop((w - 1, 0, w, h))) <= 2.0
+    assert _mean_diff(im.crop((0, 0, w, 1)), im.crop((0, h - 1, w, h))) <= 2.0
+    # 鏡像対称を持たない: 左右反転した自分との平均差が十分大きい
+    # （旧タイルの実測は 0.59。新タイルは 1.26）。全面の平均は BOX 縮小の
+    # ブロック平均の平均として取る（面積平均なので全体平均と一致する）。
+    diff = ImageChops.difference(
+        gray, gray.transpose(PIL.Transpose.FLIP_LEFT_RIGHT))
+    blocks = list(diff.resize((64, 64), PIL.Resampling.BOX).getdata())
+    assert sum(blocks) / len(blocks) >= 1.0
 
 
 @pytest.mark.parametrize("name", SCENES)
