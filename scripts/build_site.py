@@ -215,7 +215,7 @@ SCENES = [
         "title": "The Castle and the Moat",
         "note": (
             "手紙が描く、持続する競争優位の姿そのもの。破れない堀に守られた経済的な城である"
-            "（手紙 1993年・1995年、基準 C02）。"
+            "（手紙 1993年・1995年、基準 C03）。"
         ),
     },
     {
@@ -251,7 +251,7 @@ SCENES = [
         "title": "The Candy Shelves",
         "note": (
             "1972年に買ったシーズ・キャンディは、資本をほとんど足さずに、値上げの余地を"
-            "活かして稼ぎ続けた――手紙が繰り返し引く店である（手紙 1991年・2014年、基準 C10・C11）。"
+            "活かして稼ぎ続けた――手紙が繰り返し引く店である（手紙 1991年・2014年、基準 C04・C07）。"
         ),
     },
     {
@@ -584,7 +584,7 @@ def stock_dialog(h, f, by, market, market_key):
         f"<tr><td>{esc(k)}</td><td class=\"num\">{v}</td></tr>" for k, v in metrics
     )
     quotes = []
-    for cid in ("C04", "C05"):
+    for cid in ("C12", "C06"):
         picked = by.get(cid, [])[:1]
         quotes.extend(quote_html(q) for q in picked)
     dialog_id = f"stock-{market_key.lower()}-{h['ticker'].lower()}"
@@ -963,7 +963,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
     <p class="section-sub">数値で測れる4軸（ROE、負債/資本、利益の安定性、PER）に、仮の2軸（簿価側の価格としてのPBRと、実績の長さとしての観測年数）を足したもの。スコア換算の上限も仮であり、手紙は閾値を述べていない。軸の中の数値は記録された生の値である。</p>
   </div>
   <div class="radar-wrap">{radar_svg(holding)}</div>
-  <p class="note">この2つの仮の軸は、次の考え方で選んだ。PBRは基準 C04 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
+  <p class="note">この2つの仮の軸は、次の考え方で選んだ。PBRは基準 C12 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C05 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
 
   <div class="section-head">
     <h2 class="section-title">Figures at Acquisition</h2>
@@ -987,7 +987,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
 
   <div class="section-head">
     <h2 class="section-title">The Related Criteria, in the Letters' Words</h2>
-    <p class="section-sub">この銘柄の数値に関係する基準（C04・C05・C06・C08）について、手紙の一節を最大2件ずつ。</p>
+    <p class="section-sub">この銘柄の数値に関係する基準（C05・C06・C11・C12）について、手紙の一節を最大2件ずつ。</p>
   </div>
   <div class="quotes">{''.join(related)}</div>
 </main>

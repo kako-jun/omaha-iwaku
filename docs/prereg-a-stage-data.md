@@ -39,7 +39,7 @@
 
 - `n_fullindex_ciks_18m`: full-index で、形成日の前 18 か月に 10-K 系を提出した CIK の数（XBRL の有無を問わない参考値）。`n_fsds_10k_ciks_18m`: 同じ窓で FSDS に現れる（XBRL を持つ）CIK の数。2011 年は XBRL の段階導入（§2.4）で FSDS 側が狭い。
 - `n_ref_fy`: 参照決算期（形成日の 15 か月以内の通期の純利益が取れた）がある CIK 数。`n_size_equity_all`: そのうち総資産 20 億ドル以上かつ純資産が正（設立地を問わない）。`n_no_stprinc`・`n_nonus`: そのうち設立地が取れず除外・非米国で除外した数。`n_population`: 残り＝母集団（§2.1）。
-- `n_roe_pass`・`n_debt_pass`・`n_c06_pass`: 母集団内で各基準を通った数（金融業は負債比率を適用しないので `n_debt_pass` に入れず、`n_debt_applicable` は非金融の数）。`n_a_pass`: 3 基準すべて通った A 段通過数。
+- `n_roe_pass`・`n_debt_pass`・`n_c05_pass`: 母集団内で各基準を通った数（金融業は負債比率を適用しないので `n_debt_pass` に入れず、`n_debt_applicable` は非金融の数）。`n_a_pass`: 3 基準すべて通った A 段通過数。
 - `n_debt_missing_fail`: 非金融で有利子負債のタグが取れず不合格になった数。`debt_missing_share` はその `n_debt_applicable` に対する割合。
 - `ref_age_months_*`: 母集団の `reference FY age`（月＝日数/30.4）の最小・25%・中央値・75%・最大（線形補間の分位）。
 - `roe_median_pop`・`debt_ratio_median`・`cv_median`: 判定に使った中央値（検算用）。

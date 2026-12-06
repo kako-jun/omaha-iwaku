@@ -37,7 +37,7 @@ main
 実データ（スモーク）
   data/*.csv が読め必須列があり、各引用の criterion_id が存在し引用が空でない（件数は固定しない）
   .cache/letters があるときだけ全件検証（なければ skip）。sources.json があれば URL 照合も行う
-  差し替えた引用（C12 の 1983 の基準宣言、C08 の 2005・2017、C03 の 2019、C07 の 1986 の定義など）が
+  差し替えた引用（C10 の 1983 の基準宣言、C11 の 2005・2017、C09 の 2019、C08 の 1986 の定義など）が
   引用台帳に残り、最小長・URL 整合・本文照合を通る（キャッシュがあるときだけ）
 """
 import csv
@@ -469,17 +469,17 @@ def test_real_quotes_all_found_in_cached_letters():
 
 # ---------- 差し替えた引用（キャッシュがあるときだけ） ----------
 REPLACED = [  # (criterion_id, year, quote の先頭)
-    ("C12", "1983", "We test the wisdom of retaining earnings"),
-    ("C08", "2005", "Except for token amounts, we shun debt"),
-    ("C08", "2017", "Our aversion to leverage"),
-    ("C03", "2019", "Second, they must be run by able and honest managers"),
-    ("C06", "1986", "(2) demonstrated consistent earning power"),
-    ("C07", "1986", "These represent (a) reported earnings"),
-    ("C02", "2005", "When our long-term competitive position improves"),
+    ("C10", "1983", "We test the wisdom of retaining earnings"),
+    ("C11", "2005", "Except for token amounts, we shun debt"),
+    ("C11", "2017", "Our aversion to leverage"),
+    ("C09", "2019", "Second, they must be run by able and honest managers"),
+    ("C05", "1986", "(2) demonstrated consistent earning power"),
+    ("C08", "1986", "These represent (a) reported earnings"),
+    ("C03", "2005", "When our long-term competitive position improves"),
     ("C14", "1992", "We've long felt that the only value of stock forecasters"),
     ("C14", "2012", "Charlie and I believe it"),
-    ("C05", "1987", "First, most use very little leverage"),
-    ("C11", "2019", "First, they must earn good returns on the net tangible capital"),
+    ("C06", "1987", "First, most use very little leverage"),
+    ("C07", "2019", "First, they must earn good returns on the net tangible capital"),
 ]
 
 
