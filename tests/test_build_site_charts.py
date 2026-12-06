@@ -659,10 +659,12 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # （style.css のみ +259 bytes）と、
 # Issue #32 の clearance.js 828 bytes と両ページの読み込みタグ
 # （index +37 bytes / detail +40 bytes）と style.css の改訂
-# （コメント改訂と双子の overflow: hidden で +996 bytes）を含む
-# （2026-12-06 実測）。
-EXPECTED_DELTAS = {"index.html": 9616, "stocks/ibm.html": 2028, "style.css": 4192}
-EXPECTED_TOTAL_DELTA = 17251
+# （コメント改訂と双子の overflow: hidden で +996 bytes）と、
+# Issue #35 の紙テクスチャ作り替え（paper.webp 7,550 → 30,304 bytes で
+# +22,754 bytes、style.css は v10 コメントと background-size の変更で
+# さらに +387 bytes）を含む（2026-12-06 実測）。
+EXPECTED_DELTAS = {"index.html": 9616, "stocks/ibm.html": 2028, "style.css": 4579}
+EXPECTED_TOTAL_DELTA = 40392
 
 
 @pytest.fixture(scope="module")
@@ -695,8 +697,9 @@ def test_wgt_growth_is_chart_only(built, parent_built):
         assert delta <= 10 * 1024, (rel, delta)  # 差分上限（肥大化の検出）
     total_delta = dist_total(built) - dist_total(parent_built)
     assert abs(total_delta - EXPECTED_TOTAL_DELTA) <= 256, total_delta
-    # 画像4点はバイト不変
-    for name in ("paper.webp", "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp"):
+    # 場面イラスト3点はバイト不変（paper.webp は Issue #35 で作り替えたため、
+    # その差分 +22,754 bytes は総量差分の側で説明する）
+    for name in ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp"):
         assert (built / "assets" / name).read_bytes() == \
             (parent_built / "assets" / name).read_bytes(), name
 
