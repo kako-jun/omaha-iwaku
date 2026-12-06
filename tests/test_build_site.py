@@ -142,18 +142,22 @@ def css(built):
 
 
 def table_segment(page, caption_head):
-    """caption に caption_head を含む <table>…</table> の断片を返す。"""
-    m = re.search(
+    """caption に caption_head を含む <table>…</table> の断片をすべて返す。
+
+    v11（Issue #37）で Table 1・Table 2 は前半／後半の2表に分かれるため、
+    論理的な1表として扱えるよう、該当する表すべての連結を返す。"""
+    segs = re.findall(
         r"<table><caption>[^<]*" + re.escape(caption_head) + r".*?</table>",
         page, flags=re.S,
     )
-    assert m, caption_head
-    return m.group(0)
+    assert segs, caption_head
+    return "".join(segs)
 
 
 def tbody_row_count(segment):
-    body = re.search(r"<tbody>(.*)</tbody>", segment, flags=re.S).group(1)
-    return body.count("<tr>")
+    bodies = re.findall(r"<tbody>(.*?)</tbody>", segment, flags=re.S)
+    assert bodies
+    return sum(b.count("<tr>") for b in bodies)
 
 
 # ---------- ビルド ----------
@@ -699,6 +703,42 @@ def test_v5_mobile_line_break_fixes(index_html, css):
     # 和文の禁則処理は厳格モードで、本文系の要素に明示されている
     assert "line-break: strict" in css
     assert ".standfirst" in css and ".cols p" in css
+
+
+# ---------- v11（PC幅の複数ペイン、Issue #37） ----------
+def test_v11_multi_pane_structure(index_html, css):
+    # リードは風刺画と本文（byline＋.cols）が .lead-split の中で横並びの対象になる
+    split = re.search(r'<div class="lead-split">(.*?)<p class="market-index">',
+                      index_html, flags=re.S)
+    assert split, "lead-split が無い"
+    seg = split.group(1)
+    assert 'class="scene"' in seg and 'class="lead-text"' in seg
+    assert seg.index('class="scene"') < seg.index('class="lead-text"')
+    # 行の多い表（基準台帳・通過銘柄）は前半／後半の2表に割れる
+    assert index_html.count('class="table-panes"') == 2
+    for head, total in (("Table 1", len(read_csv("criteria.csv"))),
+                        ("Table 2", len(passing_tickers()))):
+        tables = re.findall(
+            r"<table><caption>[^<]*" + head + r".*?</table>", index_html, flags=re.S)
+        assert len(tables) == 2, head
+        counts = [tbody_row_count(t) for t in tables]
+        assert sum(counts) == total and all(c > 0 for c in counts), (head, counts)
+        # 後半のキャプションには「続き」の明示がある
+        assert "続き" in tables[1].split("</caption>")[0], head
+    # PC幅でのみペイン化し、狭い幅では各半分が完全な表として縦に並ぶ
+    blocks = css.split("@media")
+    wide = next(b for b in blocks if b.startswith(" (min-width: 901px)"))
+    assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
+    assert ".lead-split .cols { columns: 2; }" in wide
+    assert ".table-panes" in wide and "grid-template-columns: 1fr 1fr" in wide
+    # 引用欄は実測で節約にならなかったため2段のまま（docs/site.md の v11 節）
+    assert ".quotes { columns: 3; }" not in wide
+    narrow = next(b for b in blocks
+                  if b.startswith(" (max-width: 900px)") and ".table-panes" in b)
+    # 狭い幅では後半のキャプションだけを隠し、見出し行は残す（隠すと後半の
+    # 列幅が前半とずれて値が見出しの下に揃わなくなるため。docs/site.md v11 節）
+    assert ".table-wrap + .table-wrap caption { display: none; }" in narrow
+    assert "thead { display: none; }" not in narrow
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
