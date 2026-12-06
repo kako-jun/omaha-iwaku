@@ -142,18 +142,22 @@ def css(built):
 
 
 def table_segment(page, caption_head):
-    """caption に caption_head を含む <table>…</table> の断片を返す。"""
-    m = re.search(
+    """caption に caption_head を含む <table>…</table> の断片をすべて返す。
+
+    v11（Issue #37）で Table 1・Table 2 は前半／後半の2表に分かれるため、
+    論理的な1表として扱えるよう、該当する表すべての連結を返す。"""
+    segs = re.findall(
         r"<table><caption>[^<]*" + re.escape(caption_head) + r".*?</table>",
         page, flags=re.S,
     )
-    assert m, caption_head
-    return m.group(0)
+    assert segs, caption_head
+    return "".join(segs)
 
 
 def tbody_row_count(segment):
-    body = re.search(r"<tbody>(.*)</tbody>", segment, flags=re.S).group(1)
-    return body.count("<tr>")
+    bodies = re.findall(r"<tbody>(.*?)</tbody>", segment, flags=re.S)
+    assert bodies
+    return sum(b.count("<tr>") for b in bodies)
 
 
 # ---------- ビルド ----------
@@ -699,6 +703,96 @@ def test_v5_mobile_line_break_fixes(index_html, css):
     # 和文の禁則処理は厳格モードで、本文系の要素に明示されている
     assert "line-break: strict" in css
     assert ".standfirst" in css and ".cols p" in css
+
+
+# ---------- v11（PC幅の複数ペイン、Issue #37） ----------
+def test_v11_multi_pane_structure(index_html, css):
+    # リードは風刺画と本文（byline＋.cols）が .lead-split の中で横並びの対象になる
+    split = re.search(r'<div class="lead-split">(.*?)<p class="market-index">',
+                      index_html, flags=re.S)
+    assert split, "lead-split が無い"
+    seg = split.group(1)
+    assert 'class="scene"' in seg and 'class="lead-text"' in seg
+    assert seg.index('class="scene"') < seg.index('class="lead-text"')
+    # 行の多い表（基準台帳・通過銘柄）は前半／後半の2表に割れる。割れる表の
+    # 数はデータ依存（基準の行数と、データファイルの揃った市場ごとの通過
+    # 銘柄数）なので、固定値でなく台帳と市場データから期待値を組み立てる
+    # （生成側の available_markets と pane_tables の「4行以上で割る」に対応。
+    # 日本株データが入れば市場が増え、期待値も増える）
+    n_criteria_panes = 1 if len(read_csv("criteria.csv")) > 3 else 0
+    n_passing_panes = 0
+    for holdings_name, forward_name in (
+            ("holdings_jp.csv", "forward_returns_jp.csv"),
+            ("holdings.csv", "forward_returns.csv")):
+        if not all((ROOT / "data" / n).is_file()
+                   for n in (holdings_name, forward_name)):
+            continue
+        fwd = {r["ticker"]: r for r in read_csv(forward_name)}
+        n_passing = sum(1 for h in read_csv(holdings_name)
+                        if fwd.get(h["ticker"], {}).get("win_10y") == "win")
+        if n_passing > 3:
+            n_passing_panes += 1
+    expected_panes = n_criteria_panes + n_passing_panes
+    assert expected_panes > 0  # 前提: 割れる表が少なくとも1つある
+    assert len(re.findall(r'class="table-panes[ "]', index_html)) == expected_panes
+    # 割れた表は種別クラスと colgroup を持ち（各半分に1つずつ）、PC幅では
+    # 固定レイアウト＋共通列幅で両半分の列幅を一致させる（style.css の v11 注記）
+    assert index_html.count('class="table-panes panes-criteria"') == n_criteria_panes
+    assert index_html.count('class="table-panes panes-passing"') == n_passing_panes
+    assert index_html.count("<colgroup>") == 2 * expected_panes
+    # 基準台帳（Table 1）: 2表に割れ、両半分の行数の合計が台帳と一致し、
+    # 後半のキャプションには「続き」の明示がある
+    tables = re.findall(
+        r"<table><caption>[^<]*Table 1.*?</table>", index_html, flags=re.S)
+    assert len(tables) == 2, "Table 1"
+    counts = [tbody_row_count(t) for t in tables]
+    assert sum(counts) == len(read_csv("criteria.csv")) \
+        and all(c > 0 for c in counts), counts
+    assert "続き" in tables[1].split("</caption>")[0], "Table 1"
+    # 通過銘柄表（Table 2）は市場ごとに1組ずつ出て、キャプションに市場名
+    # （market: Japan / United States）が入る。米国ファイル前提の
+    # passing_tickers() で一括りにせず、市場ごとにその市場の台帳から
+    # 通過数を組み立てて照合する（上のペイン数の期待値と同じ方針）。
+    # 4行以上の市場だけが2表に割れ、3行以下の市場は1表のままになる
+    # （生成側 pane_tables の条件に対応）
+    for holdings_name, forward_name, label_en in (
+            ("holdings_jp.csv", "forward_returns_jp.csv", "Japan"),
+            ("holdings.csv", "forward_returns.csv", "United States")):
+        if not all((ROOT / "data" / n).is_file()
+                   for n in (holdings_name, forward_name)):
+            continue
+        fwd = {r["ticker"]: r for r in read_csv(forward_name)}
+        total = sum(1 for h in read_csv(holdings_name)
+                    if fwd.get(h["ticker"], {}).get("win_10y") == "win")
+        tables = re.findall(
+            r"<table><caption>[^<]*Table 2[^<]*market: "
+            + re.escape(label_en) + r"[^<]*</caption>.*?</table>",
+            index_html, flags=re.S)
+        if total > 3:
+            assert len(tables) == 2, label_en
+            counts = [tbody_row_count(t) for t in tables]
+            assert sum(counts) == total and all(c > 0 for c in counts), \
+                (label_en, counts)
+            # 後半のキャプションには「続き」の明示がある
+            assert "続き" in tables[1].split("</caption>")[0], label_en
+        else:
+            assert len(tables) == 1, label_en
+            assert tbody_row_count(tables[0]) == total, label_en
+    # PC幅でのみペイン化し、狭い幅では各半分が完全な表として縦に並ぶ
+    blocks = css.split("@media")
+    wide = next(b for b in blocks if b.startswith(" (min-width: 901px)"))
+    assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
+    assert ".lead-split .cols { columns: 2; }" in wide
+    assert ".table-panes" in wide and "grid-template-columns: 1fr 1fr" in wide
+    assert ".table-panes table { table-layout: fixed; }" in wide
+    # 引用欄は実測で節約にならなかったため2段のまま（docs/site.md の v11 節）
+    assert ".quotes { columns: 3; }" not in wide
+    narrow = next(b for b in blocks
+                  if b.startswith(" (max-width: 900px)") and ".table-panes" in b)
+    # 狭い幅では後半のキャプションだけを隠し、見出し行は残す（隠すと後半の
+    # 列幅が前半とずれて値が見出しの下に揃わなくなるため。docs/site.md v11 節）
+    assert ".table-wrap + .table-wrap caption { display: none; }" in narrow
+    assert "thead { display: none; }" not in narrow
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------

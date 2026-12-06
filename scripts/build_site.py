@@ -1,5 +1,11 @@
 """data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面 v7）を生成する。
 
+v11 の要点（Issue #37、組版は CSS 側にも注記）:
+- PC幅では複数ペインで縦を節約する: リードは風刺画と本文を横並びにし
+  （.lead-split）、行の多い表（基準台帳・通過銘柄）は前半／後半の2表に
+  割って横に並べる（pane_tables）。割るのは4行以上の表だけで、狭い幅では
+  各半分が自前の見出し行を持つ完全な表として縦に並ぶ。
+
 v7 の要点:
 - 読者向け文面の本番化: 生成HTMLから「モックアップ／mockup」の語と
   data/*.csv・docs/*.md 等のファイルパス・リポジトリ都合の説明を全廃し、
@@ -416,6 +422,43 @@ def masthead(today):
 
 # ---------------------------------------------------------------- index
 
+def _single_table(caption, thead, rows, colgroup=""):
+    return (
+        '<div class="table-wrap"><table>'
+        f"<caption>{caption}</caption>"
+        f"{colgroup}"
+        f"{thead}"
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
+    )
+
+
+def pane_tables(caption, caption_rest, thead, rows, kind=None):
+    """行の多い表を前半・後半の2表に割り、.table-panes で包んで返す（v11）。
+
+    PC幅では CSS が2表を横に並べて縦を節約する。狭い幅では縦積みになり、
+    各半分が自前の見出し行を持つ完全な表として並ぶ（後半のキャプション
+    だけを CSS が隠す。style.css の v11 注記）。行が3行以下なら割る意味
+    がないので、従来どおり1表のまま返す。後半のキャプションは
+    caption_rest（「続き」の明示を含む完全な文字列）をそのまま使う。
+    割る場合は kind（表の種別）を包みのクラスに足し、各半分に colgroup
+    を付ける。2表は別々の表なので自動レイアウトでは列幅が半分ごとに
+    決まってずれるため、PC幅では CSS が固定レイアウト＋種別ごとの共通
+    列幅で両半分の列幅を一致させる（style.css の v11 注記）。"""
+    if len(rows) <= 3:
+        return _single_table(caption, thead, rows)
+    half = (len(rows) + 1) // 2
+    wrap_class = "table-panes" + (f" panes-{kind}" if kind else "")
+    colgroup = ""
+    if kind:
+        colgroup = "<colgroup>" + "<col>" * thead.count("<th") + "</colgroup>"
+    return (
+        f'<div class="{wrap_class}">'
+        + _single_table(caption, thead, rows[:half], colgroup)
+        + _single_table(caption_rest, thead, rows[half:], colgroup)
+        + "</div>"
+    )
+
+
 def criteria_table(criteria, by):
     kind_en = {"qualitative": "Qualitative", "quantitative": "Quantitative"}
     rows = []
@@ -429,12 +472,17 @@ def criteria_table(criteria, by):
             f"<td class=\"num\">{esc(basis_years(by, c['id']))}</td>"
             "</tr>"
         )
-    return (
-        '<div class="table-wrap"><table>'
-        "<caption>Table 1 — The Criteria Ledger （出典：株主への手紙と保有の記録）</caption>"
-        "<thead><tr><th>ID</th><th>Criterion</th><th>Type</th><th>Linked Metrics</th><th class=\"num\">Letter Years</th></tr></thead>"
-        f"<tbody>{''.join(rows)}</tbody></table></div>"
-    )
+    thead = ("<thead><tr><th>ID</th><th>Criterion</th><th>Type</th>"
+             "<th>Linked Metrics</th><th class=\"num\">Letter Years</th></tr></thead>")
+    caption = "Table 1 — The Criteria Ledger （出典：株主への手紙と保有の記録）"
+    caption_rest = caption
+    if len(rows) > 3:
+        half = (len(rows) + 1) // 2
+        caption_rest = (
+            "Table 1 — The Criteria Ledger "
+            f"（続き：{esc(criteria[half]['id'])}–{esc(criteria[-1]['id'])}）"
+        )
+    return pane_tables(caption, caption_rest, thead, rows, kind="criteria")
 
 
 def passing_stocks(holdings, forward_rows):
@@ -635,18 +683,19 @@ def passing_table(passing, total_count, market, market_key):
             f'<td class="num">{fmt_signed_pct(f["excess_10y"])}</td>'
             "</tr>"
         )
-    caption = (
-        "<caption>Table 2 — Stocks That Passed the Ten-Year Judgement "
+    counts = (
         f"({len(passing)} of {total_count} holdings; market: {market['label_en']}; "
-        "出典：保有と結果の記録)</caption>"
+        "出典：保有と結果の記録)"
     )
-    return (
-        '<div class="table-wrap"><table>'
-        + caption
-        + f"<thead><tr><th>{esc(market['code_label'])}</th><th>Company</th><th class=\"num\">Acquisition Window</th>"
-        f'<th class="num">Entry Price ({esc(market["currency"])})</th><th class="num">10-Year Excess</th></tr></thead>'
-        f"<tbody>{''.join(rows)}</tbody></table></div>"
+    caption = f"Table 2 — Stocks That Passed the Ten-Year Judgement {counts}"
+    caption_rest = f"Table 2 — Stocks That Passed the Ten-Year Judgement （続き）{counts}"
+    thead = (
+        f"<thead><tr><th>{esc(market['code_label'])}</th><th>Company</th>"
+        f"<th class=\"num\">Acquisition Window</th>"
+        f"<th class=\"num\">Entry Price ({esc(market['currency'])})</th>"
+        f"<th class=\"num\">10-Year Excess</th></tr></thead>"
     )
+    return pane_tables(caption, caption_rest, thead, rows, kind="passing")
 
 
 def verdict_box(verdict_rows):
@@ -787,7 +836,9 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
   <p class="kicker">The Lead — A Research Paper in One Sheet</p>
   <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
   <p class="standfirst">株主への手紙の言葉だけからバフェットの基準の台帳を作り • 過去の買付時点で記録された数値と並べ • バックテスト・シミュレーションの判定を、不利な側も含めて全文載せる研究紙</p>
+  <div class="lead-split">
 {scene_figure()}
+  <div class="lead-text">
   <p class="byline">By The Letters Desk — Omaha</p>
   <div class="cols">
     <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトである。手紙が述べていないことは、基準として採用しない。</p>
@@ -795,6 +846,8 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
     <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、記録にある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、コードから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
     <p>基準を過去の銘柄に当てはめたシミュレーションでは、判定は窓によって分かれた。本紙はその結果を、下の判定ボックスに全文載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張しない。</p>
     <p>銘柄ファイルの例として <a href="stocks/{detail}.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページに明記してある。</p>
+  </div>
+  </div>
   </div>
 {market_index_band(market_datasets)}
 
