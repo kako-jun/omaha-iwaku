@@ -13,7 +13,7 @@
 <header>
   <div class="top-strip">
     <span>Shareholder Letters Research</span>
-    <span>Mockup Edition</span>
+    <span>Research Edition</span>
     <span>Omaha — Letters Desk</span>
   </div>
   <div class="masthead">
@@ -21,15 +21,15 @@
     <div class="masthead-sub">オマハ曰く</div>
   </div>
   <div class="date-strip">
-    <span>2026-12-04 (Friday)</span>
+    <span>2026-12-06 (Sunday)</span>
     <span class="slogan">The Evidence Is in the Letters</span>
-    <span>A Hands-On Mockup</span>
+    <span>Built from the Letters</span>
   </div>
 </header>
 <main>
   <p class="kicker">The Lead — A Research Paper in One Sheet</p>
   <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
-  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準の台帳を作り • 過去の買付時点で記録された数値と並べ • バックテスト・シミュレーションの判定を、不利な側も含めて全文載せる、研究モックアップ紙</p>
+  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準の台帳を作り • 過去の買付時点で記録された数値と並べ • バックテスト・シミュレーションの判定を、不利な側も含めて全文載せる研究紙</p>
 
   <figure class="scene">
     <img id="scene-img" alt="A castle on a hill ringed by a wide moat, rough hand-drawn black ink hatching">
@@ -39,14 +39,15 @@
       <p class="scene-note" id="scene-note">手紙が描く、持続する競争優位の姿そのもの。破れない堀に守られた経済的な城である（手紙 1993年・1995年、基準 C02）。</p>
     </figcaption>
   </figure>
-  <p class="byline">By The Letters Desk — Omaha / Repository</p>
+  <p class="byline">By The Letters Desk — Omaha</p>
   <div class="cols">
-    <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトであり、ここでは新聞のモックアップとして提示する。手紙が述べていないことは、基準として採用しない。</p>
+    <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトである。手紙が述べていないことは、基準として採用しない。</p>
     <p>台帳には現在14の基準が載る。数値で近似できるのはその一部にすぎず、多くの基準について手紙は閾値を定めていない――たとえばROEがどれだけ高ければよいかは述べていない。各基準には、その根拠となる手紙の一節を、原文の英語のまま、年と出典つきで添える。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。</p>
-    <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、データにある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、ティッカーから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
+    <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、記録にある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、コードから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
     <p>基準を過去の銘柄に当てはめたシミュレーションでは、判定は窓によって分かれた。本紙はその結果を、下の判定ボックスに全文載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張しない。</p>
-    <p>この面は実際に触れるモックアップであり、仕様は今後詰める。銘柄ファイルのサンプルとして <a href="stocks/ibm.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページと docs/site.md に明記してある。</p>
+    <p>銘柄ファイルの例として <a href="stocks/ibm.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページに明記してある。</p>
   </div>
+  <p class="market-index">Markets in This Issue: <a href="#market-us">Stocks That Passed — United States</a></p>
 
   
 <section class="verdict" aria-label="Simulation verdict">
@@ -59,107 +60,109 @@
   本紙はその両方を載せ、都合のよい側だけを切り取ることはしない。有意性は主張しない。
   コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
   26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に
-  事前登録で固定し、その後変更していない。正本は data/prereg_simulation_verdict.csv、
-  読み方は docs/simulation-results.md。</p>
+  事前登録で固定し、その後変更していない。出典は事前登録の判定記録であり、
+  その読み方はシミュレーション結果の記録に記されている。</p>
 </section>
 
+  <section class="market-section" id="market-us">
   <div class="section-head">
-    <h2 class="section-title">Stocks That Passed</h2>
-    <p class="section-sub">短く形式的な一覧。data/forward_returns.csv で win_10y = &ldquo;win&rdquo; と記録された保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格はデータに記録されたエントリー価格であり、この静的モックアップに実勢価格や前日終値は無い。ティッカーを選ぶと、その記録をこの面のまま読める。</p>
-    <p class="section-sub">本紙が対象とするのは基本として日本株である。ただし仕組みは市場を固定せず、表のコード表記と価格の通貨は、読み込んだデータの市場に従う。現行のモックアップには日本株のデータがリポジトリに無いため、米国市場のデータを「他国データの一例」として読み込んでいる（コードはティッカー、通貨は米ドル）。日本株のデータを data/ に置けば、既定の表示はそちらに切り替わる。</p>
+    <h2 class="section-title">Stocks That Passed — United States</h2>
+    <p class="section-sub">短く形式的な一覧。記録上の判定で「通る」とされた保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格は記録に残るエントリー価格であり、実勢価格や前日終値は掲載しない。コードを選ぶと、その記録をこの面のまま読める。</p>
+    <p class="section-sub">本紙は基本として日本市場を対象としている。この節に掲載するのは米国市場の記録で、コードはティッカー、価格の通貨は米ドル（USD）であり、表記はすべて米国市場の保有と結果の記録に従う。</p>
   </div>
-  <div class="table-wrap"><table><caption>Table 2 — Stocks That Passed the Ten-Year Judgement (6 of 27 holdings; market: United States; source of record: data/forward_returns.csv)</caption><thead><tr><th>Ticker</th><th>Company</th><th class="num">Acquisition Window</th><th class="num">Entry Price (USD)</th><th class="num">10-Year Excess</th></tr></thead><tbody><tr><td><button class="stock-open" type="button" data-dialog="stock-ma">MA</button></td><td>Mastercard</td><td class="num">2011-01-01 – 2011-03-31</td><td class="num">22.30</td><td class="num">+1,168.5%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-v">V</button></td><td>Visa</td><td class="num">2011-07-01 – 2011-09-30</td><td class="num">19.44</td><td class="num">+670.0%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-vrsn">VRSN</button></td><td>VeriSign</td><td class="num">2012-10-01 – 2012-12-31</td><td class="num">40.80</td><td class="num">+163.7%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-aapl">AAPL</button></td><td>Apple</td><td class="num">2016-01-01 – 2016-03-31</td><td class="num">22.47</td><td class="num">+728.7%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-jnj">JNJ</button></td><td>Johnson &amp; Johnson</td><td class="num">2006-01-01 – 2006-03-31</td><td class="num">32.72</td><td class="num">+48.2%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-cmcsa">CMCSA</button></td><td>Comcast</td><td class="num">2004-04-01 – 2004-06-30</td><td class="num">5.93</td><td class="num">+95.8%</td></tr></tbody></table></div>
+  <div class="table-wrap"><table><caption>Table 2 — Stocks That Passed the Ten-Year Judgement (6 of 27 holdings; market: United States; 出典：保有と結果の記録)</caption><thead><tr><th>Ticker</th><th>Company</th><th class="num">Acquisition Window</th><th class="num">Entry Price (USD)</th><th class="num">10-Year Excess</th></tr></thead><tbody><tr><td><button class="stock-open" type="button" data-dialog="stock-us-ma">MA</button></td><td>Mastercard</td><td class="num">2011-01-01 – 2011-03-31</td><td class="num">22.30</td><td class="num">+1,168.5%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-us-v">V</button></td><td>Visa</td><td class="num">2011-07-01 – 2011-09-30</td><td class="num">19.44</td><td class="num">+670.0%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-us-vrsn">VRSN</button></td><td>VeriSign</td><td class="num">2012-10-01 – 2012-12-31</td><td class="num">40.80</td><td class="num">+163.7%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-us-aapl">AAPL</button></td><td>Apple</td><td class="num">2016-01-01 – 2016-03-31</td><td class="num">22.47</td><td class="num">+728.7%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-us-jnj">JNJ</button></td><td>Johnson &amp; Johnson</td><td class="num">2006-01-01 – 2006-03-31</td><td class="num">32.72</td><td class="num">+48.2%</td></tr><tr><td><button class="stock-open" type="button" data-dialog="stock-us-cmcsa">CMCSA</button></td><td>Comcast</td><td class="num">2004-04-01 – 2004-06-30</td><td class="num">5.93</td><td class="num">+95.8%</td></tr></tbody></table></div>
 
-<dialog class="stock-dialog" id="stock-ma" aria-labelledby="dlg-ma">
+<dialog class="stock-dialog" id="stock-us-ma" aria-labelledby="dlg-stock-us-ma">
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
-  <h3 id="dlg-ma">MA — Mastercard</h3>
+  <h3 id="dlg-stock-us-ma">MA — Mastercard</h3>
   <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
-  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
-  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  ベンチマークを上回って終えた。記録上の判定で「通る」とされたことが、掲載の根拠である。
+  以下の数値は保有の記録に残る買付時点の数値と、10年の結果の記録である。
   歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
   <div class="table-wrap"><table>
-    <caption>Record — MA (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
+    <caption>Record — MA （出典：保有の記録と10年の結果の記録）</caption>
     <tbody><tr><td>Acquisition window</td><td class="num">2011-01-01 – 2011-03-31</td></tr><tr><td>Entry price (recorded)</td><td class="num">22.30 USD</td></tr><tr><td>PER at acquisition</td><td class="num">17.32</td></tr><tr><td>PBR at acquisition</td><td class="num">6.12</td></tr><tr><td>ROE at acquisition</td><td class="num">35.5%</td></tr><tr><td>Debt / equity</td><td class="num">—</td></tr><tr><td>Earnings variability (ni_cv)</td><td class="num">0.76</td></tr><tr><td>Loss years</td><td class="num">1</td></tr><tr><td>10-year return</td><td class="num">+1,443.9%</td></tr><tr><td>10-year benchmark return</td><td class="num">+275.3%</td></tr><tr><td>10-year excess return</td><td class="num">+1,168.5%</td></tr><tr><td>10-year record closes</td><td class="num">2021-03-31</td></tr></tbody>
   </table></div>
   <p class="byline">The Letters Behind the Criteria</p>
   <blockquote><p>&ldquo;Our goal is to find an outstanding business at a sensible price, not a mediocre business at a bargain price.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;The primary test of managerial economic performance is the achievement of a high earnings rate on equity capital employed (without undue leverage, accounting gimmickry, etc.)&rdquo;</p><footer>Berkshire Hathaway Letter 1979 — <a href="https://www.berkshirehathaway.com/letters/1979.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote>
 </dialog>
-<dialog class="stock-dialog" id="stock-v" aria-labelledby="dlg-v">
+<dialog class="stock-dialog" id="stock-us-v" aria-labelledby="dlg-stock-us-v">
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
-  <h3 id="dlg-v">V — Visa</h3>
+  <h3 id="dlg-stock-us-v">V — Visa</h3>
   <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
-  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
-  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  ベンチマークを上回って終えた。記録上の判定で「通る」とされたことが、掲載の根拠である。
+  以下の数値は保有の記録に残る買付時点の数値と、10年の結果の記録である。
   歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
   <div class="table-wrap"><table>
-    <caption>Record — V (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
+    <caption>Record — V （出典：保有の記録と10年の結果の記録）</caption>
     <tbody><tr><td>Acquisition window</td><td class="num">2011-07-01 – 2011-09-30</td></tr><tr><td>Entry price (recorded)</td><td class="num">19.44 USD</td></tr><tr><td>PER at acquisition</td><td class="num">—</td></tr><tr><td>PBR at acquisition</td><td class="num">—</td></tr><tr><td>ROE at acquisition</td><td class="num">11.9%</td></tr><tr><td>Debt / equity</td><td class="num">0.00</td></tr><tr><td>Earnings variability (ni_cv)</td><td class="num">1.24</td></tr><tr><td>Loss years</td><td class="num">1</td></tr><tr><td>10-year return</td><td class="num">+1,001.4%</td></tr><tr><td>10-year benchmark return</td><td class="num">+331.4%</td></tr><tr><td>10-year excess return</td><td class="num">+670.0%</td></tr><tr><td>10-year record closes</td><td class="num">2021-09-30</td></tr></tbody>
   </table></div>
   <p class="byline">The Letters Behind the Criteria</p>
   <blockquote><p>&ldquo;Our goal is to find an outstanding business at a sensible price, not a mediocre business at a bargain price.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;The primary test of managerial economic performance is the achievement of a high earnings rate on equity capital employed (without undue leverage, accounting gimmickry, etc.)&rdquo;</p><footer>Berkshire Hathaway Letter 1979 — <a href="https://www.berkshirehathaway.com/letters/1979.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote>
 </dialog>
-<dialog class="stock-dialog" id="stock-vrsn" aria-labelledby="dlg-vrsn">
+<dialog class="stock-dialog" id="stock-us-vrsn" aria-labelledby="dlg-stock-us-vrsn">
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
-  <h3 id="dlg-vrsn">VRSN — VeriSign</h3>
+  <h3 id="dlg-stock-us-vrsn">VRSN — VeriSign</h3>
   <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
-  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
-  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  ベンチマークを上回って終えた。記録上の判定で「通る」とされたことが、掲載の根拠である。
+  以下の数値は保有の記録に残る買付時点の数値と、10年の結果の記録である。
   歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
   <div class="table-wrap"><table>
-    <caption>Record — VRSN (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
+    <caption>Record — VRSN （出典：保有の記録と10年の結果の記録）</caption>
     <tbody><tr><td>Acquisition window</td><td class="num">2012-10-01 – 2012-12-31</td></tr><tr><td>Entry price (recorded)</td><td class="num">40.80 USD</td></tr><tr><td>PER at acquisition</td><td class="num">48.44</td></tr><tr><td>PBR at acquisition</td><td class="num">—</td></tr><tr><td>ROE at acquisition</td><td class="num">—</td></tr><tr><td>Debt / equity</td><td class="num">—</td></tr><tr><td>Earnings variability (ni_cv)</td><td class="num">2.94</td></tr><tr><td>Loss years</td><td class="num">2</td></tr><tr><td>10-year return</td><td class="num">+393.2%</td></tr><tr><td>10-year benchmark return</td><td class="num">+229.5%</td></tr><tr><td>10-year excess return</td><td class="num">+163.7%</td></tr><tr><td>10-year record closes</td><td class="num">2022-12-30</td></tr></tbody>
   </table></div>
   <p class="byline">The Letters Behind the Criteria</p>
   <blockquote><p>&ldquo;Our goal is to find an outstanding business at a sensible price, not a mediocre business at a bargain price.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;The primary test of managerial economic performance is the achievement of a high earnings rate on equity capital employed (without undue leverage, accounting gimmickry, etc.)&rdquo;</p><footer>Berkshire Hathaway Letter 1979 — <a href="https://www.berkshirehathaway.com/letters/1979.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote>
 </dialog>
-<dialog class="stock-dialog" id="stock-aapl" aria-labelledby="dlg-aapl">
+<dialog class="stock-dialog" id="stock-us-aapl" aria-labelledby="dlg-stock-us-aapl">
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
-  <h3 id="dlg-aapl">AAPL — Apple</h3>
+  <h3 id="dlg-stock-us-aapl">AAPL — Apple</h3>
   <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
-  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
-  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  ベンチマークを上回って終えた。記録上の判定で「通る」とされたことが、掲載の根拠である。
+  以下の数値は保有の記録に残る買付時点の数値と、10年の結果の記録である。
   歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
   <div class="table-wrap"><table>
-    <caption>Record — AAPL (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
+    <caption>Record — AAPL （出典：保有の記録と10年の結果の記録）</caption>
     <tbody><tr><td>Acquisition window</td><td class="num">2016-01-01 – 2016-03-31</td></tr><tr><td>Entry price (recorded)</td><td class="num">22.47 USD</td></tr><tr><td>PER at acquisition</td><td class="num">10.81</td></tr><tr><td>PBR at acquisition</td><td class="num">4.84</td></tr><tr><td>ROE at acquisition</td><td class="num">44.7%</td></tr><tr><td>Debt / equity</td><td class="num">0.47</td></tr><tr><td>Earnings variability (ni_cv)</td><td class="num">0.22</td></tr><tr><td>Loss years</td><td class="num">0</td></tr><tr><td>10-year return</td><td class="num">+1,026.6%</td></tr><tr><td>10-year benchmark return</td><td class="num">+297.9%</td></tr><tr><td>10-year excess return</td><td class="num">+728.7%</td></tr><tr><td>10-year record closes</td><td class="num">2026-03-31</td></tr></tbody>
   </table></div>
   <p class="byline">The Letters Behind the Criteria</p>
   <blockquote><p>&ldquo;Our goal is to find an outstanding business at a sensible price, not a mediocre business at a bargain price.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;The primary test of managerial economic performance is the achievement of a high earnings rate on equity capital employed (without undue leverage, accounting gimmickry, etc.)&rdquo;</p><footer>Berkshire Hathaway Letter 1979 — <a href="https://www.berkshirehathaway.com/letters/1979.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote>
 </dialog>
-<dialog class="stock-dialog" id="stock-jnj" aria-labelledby="dlg-jnj">
+<dialog class="stock-dialog" id="stock-us-jnj" aria-labelledby="dlg-stock-us-jnj">
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
-  <h3 id="dlg-jnj">JNJ — Johnson &amp; Johnson</h3>
+  <h3 id="dlg-stock-us-jnj">JNJ — Johnson &amp; Johnson</h3>
   <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
-  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
-  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  ベンチマークを上回って終えた。記録上の判定で「通る」とされたことが、掲載の根拠である。
+  以下の数値は保有の記録に残る買付時点の数値と、10年の結果の記録である。
   歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
   <div class="table-wrap"><table>
-    <caption>Record — JNJ (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
+    <caption>Record — JNJ （出典：保有の記録と10年の結果の記録）</caption>
     <tbody><tr><td>Acquisition window</td><td class="num">2006-01-01 – 2006-03-31</td></tr><tr><td>Entry price (recorded)</td><td class="num">32.72 USD</td></tr><tr><td>PER at acquisition</td><td class="num">17.21</td></tr><tr><td>PBR at acquisition</td><td class="num">4.74</td></tr><tr><td>ROE at acquisition</td><td class="num">27.5%</td></tr><tr><td>Debt / equity</td><td class="num">0.07</td></tr><tr><td>Earnings variability (ni_cv)</td><td class="num">0.21</td></tr><tr><td>Loss years</td><td class="num">0</td></tr><tr><td>10-year return</td><td class="num">+147.3%</td></tr><tr><td>10-year benchmark return</td><td class="num">+99.0%</td></tr><tr><td>10-year excess return</td><td class="num">+48.2%</td></tr><tr><td>10-year record closes</td><td class="num">2016-03-31</td></tr></tbody>
   </table></div>
   <p class="byline">The Letters Behind the Criteria</p>
   <blockquote><p>&ldquo;Our goal is to find an outstanding business at a sensible price, not a mediocre business at a bargain price.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;The primary test of managerial economic performance is the achievement of a high earnings rate on equity capital employed (without undue leverage, accounting gimmickry, etc.)&rdquo;</p><footer>Berkshire Hathaway Letter 1979 — <a href="https://www.berkshirehathaway.com/letters/1979.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote>
 </dialog>
-<dialog class="stock-dialog" id="stock-cmcsa" aria-labelledby="dlg-cmcsa">
+<dialog class="stock-dialog" id="stock-us-cmcsa" aria-labelledby="dlg-stock-us-cmcsa">
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
-  <h3 id="dlg-cmcsa">CMCSA — Comcast</h3>
+  <h3 id="dlg-stock-us-cmcsa">CMCSA — Comcast</h3>
   <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
-  ベンチマークを上回って終えた（data/forward_returns.csv の win_10y = &ldquo;win&rdquo;）。
-  以下の数値は data/holdings.csv の買付時点の記録と、10年の結果の記録である。
+  ベンチマークを上回って終えた。記録上の判定で「通る」とされたことが、掲載の根拠である。
+  以下の数値は保有の記録に残る買付時点の数値と、10年の結果の記録である。
   歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
   <div class="table-wrap"><table>
-    <caption>Record — CMCSA (sources of record: data/holdings.csv, data/forward_returns.csv)</caption>
+    <caption>Record — CMCSA （出典：保有の記録と10年の結果の記録）</caption>
     <tbody><tr><td>Acquisition window</td><td class="num">2004-04-01 – 2004-06-30</td></tr><tr><td>Entry price (recorded)</td><td class="num">5.93 USD</td></tr><tr><td>PER at acquisition</td><td class="num">20.23</td></tr><tr><td>PBR at acquisition</td><td class="num">1.57</td></tr><tr><td>ROE at acquisition</td><td class="num">7.8%</td></tr><tr><td>Debt / equity</td><td class="num">0.57</td></tr><tr><td>Earnings variability (ni_cv)</td><td class="num">0.91</td></tr><tr><td>Loss years</td><td class="num">1</td></tr><tr><td>10-year return</td><td class="num">+211.2%</td></tr><tr><td>10-year benchmark return</td><td class="num">+115.4%</td></tr><tr><td>10-year excess return</td><td class="num">+95.8%</td></tr><tr><td>10-year record closes</td><td class="num">2014-06-30</td></tr></tbody>
   </table></div>
   <p class="byline">The Letters Behind the Criteria</p>
   <blockquote><p>&ldquo;Our goal is to find an outstanding business at a sensible price, not a mediocre business at a bargain price.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;The primary test of managerial economic performance is the achievement of a high earnings rate on equity capital employed (without undue leverage, accounting gimmickry, etc.)&rdquo;</p><footer>Berkshire Hathaway Letter 1979 — <a href="https://www.berkshirehathaway.com/letters/1979.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote>
 </dialog>
+  </section>
 
 <noscript>
   <p class="note">JavaScript が無効なため、通過銘柄の記録はモーダルではなく、この面に展開して表示する。</p>
@@ -170,26 +173,26 @@
 </noscript>
   <div class="section-head">
     <h2 class="section-title">The Criteria Ledger</h2>
-    <p class="section-sub">手紙から引いた基準。質的基準は数値で直接近似できない。「Letter Years」は data/quotes.csv の引用の年である。</p>
+    <p class="section-sub">手紙から引いた基準。質的基準は数値で直接近似できない。「Letter Years」は引用した手紙の年である。</p>
   </div>
-  <div class="table-wrap"><table><caption>Table 1 — The Criteria Ledger (source of record: data/criteria.csv)</caption><thead><tr><th>ID</th><th>Criterion</th><th>Type</th><th>Linked Metrics</th><th class="num">Letter Years</th></tr></thead><tbody><tr><td>C01</td><td>Business within one&#x27;s circle of competence<span class="sub">理解できる事業</span></td><td>Qualitative</td><td>—</td><td class="num">1978, 1990, 1996, 1999, 2007, 2013</td></tr><tr><td>C02</td><td>Durable competitive advantage (moat)<span class="sub">経済的な堀（持続的な競争優位）</span></td><td>Qualitative</td><td>—</td><td class="num">1993, 1995, 2005, 2007, 2013</td></tr><tr><td>C03</td><td>Able and trustworthy management<span class="sub">有能で誠実な経営者</span></td><td>Qualitative</td><td>—</td><td class="num">1978, 1985, 1994, 2002, 2003, 2007, 2019</td></tr><tr><td>C04</td><td>Sensible price / margin of safety<span class="sub">妥当な価格と安全域</span></td><td>Qualitative</td><td>per, pbr</td><td class="num">1987, 1989, 1992, 1997, 2008</td></tr><tr><td>C05</td><td>High return on equity with little debt<span class="sub">借入に頼らない高い株主資本利益率</span></td><td>Quantitative</td><td>roe, debt_to_equity</td><td class="num">1979, 1982, 1987, 2014</td></tr><tr><td>C06</td><td>Consistent earning power<span class="sub">一貫した収益力</span></td><td>Quantitative</td><td>ni_cv, loss_years</td><td class="num">1982, 1986, 1989, 2014</td></tr><tr><td>C07</td><td>Owner earnings and intrinsic value<span class="sub">オーナー利益と内在価値</span></td><td>Quantitative</td><td>—</td><td class="num">1983, 1986, 1989</td></tr><tr><td>C08</td><td>Conservative use of debt<span class="sub">借入への慎重な姿勢</span></td><td>Quantitative</td><td>debt_to_equity</td><td class="num">1983, 1987, 2002, 2005, 2010, 2017</td></tr><tr><td>C09</td><td>Long-term holding<span class="sub">長期保有</span></td><td>Qualitative</td><td>—</td><td class="num">1987, 1988, 2010</td></tr><tr><td>C10</td><td>Pricing power<span class="sub">価格決定力</span></td><td>Qualitative</td><td>—</td><td class="num">1981, 1988, 1990, 1991, 2014</td></tr><tr><td>C11</td><td>Low capital requirements<span class="sub">少ない追加投資で成長できること</span></td><td>Quantitative</td><td>—</td><td class="num">1981, 1983, 1987, 2014, 2019</td></tr><tr><td>C12</td><td>Retained earnings must create market value<span class="sub">留保利益の使い道（1ドルの留保は1ドル以上の価値に）</span></td><td>Qualitative</td><td>—</td><td class="num">1982, 1983, 1984, 2012</td></tr><tr><td>C13</td><td>Predictable, slow-changing business<span class="sub">変化の少ない予測しやすい事業</span></td><td>Qualitative</td><td>—</td><td class="num">1987, 1996, 1999, 2007</td></tr><tr><td>C14</td><td>Ignore forecasts and market noise<span class="sub">予想と相場の雑音を無視する</span></td><td>Qualitative</td><td>—</td><td class="num">1980, 1987, 1992, 1994, 2012</td></tr></tbody></table></div>
+  <div class="table-wrap"><table><caption>Table 1 — The Criteria Ledger （出典：株主への手紙と保有の記録）</caption><thead><tr><th>ID</th><th>Criterion</th><th>Type</th><th>Linked Metrics</th><th class="num">Letter Years</th></tr></thead><tbody><tr><td>C01</td><td>Business within one&#x27;s circle of competence<span class="sub">理解できる事業</span></td><td>Qualitative</td><td>—</td><td class="num">1978, 1990, 1996, 1999, 2007, 2013</td></tr><tr><td>C02</td><td>Durable competitive advantage (moat)<span class="sub">経済的な堀（持続的な競争優位）</span></td><td>Qualitative</td><td>—</td><td class="num">1993, 1995, 2005, 2007, 2013</td></tr><tr><td>C03</td><td>Able and trustworthy management<span class="sub">有能で誠実な経営者</span></td><td>Qualitative</td><td>—</td><td class="num">1978, 1985, 1994, 2002, 2003, 2007, 2019</td></tr><tr><td>C04</td><td>Sensible price / margin of safety<span class="sub">妥当な価格と安全域</span></td><td>Qualitative</td><td>per, pbr</td><td class="num">1987, 1989, 1992, 1997, 2008</td></tr><tr><td>C05</td><td>High return on equity with little debt<span class="sub">借入に頼らない高い株主資本利益率</span></td><td>Quantitative</td><td>roe, debt_to_equity</td><td class="num">1979, 1982, 1987, 2014</td></tr><tr><td>C06</td><td>Consistent earning power<span class="sub">一貫した収益力</span></td><td>Quantitative</td><td>ni_cv, loss_years</td><td class="num">1982, 1986, 1989, 2014</td></tr><tr><td>C07</td><td>Owner earnings and intrinsic value<span class="sub">オーナー利益と内在価値</span></td><td>Quantitative</td><td>—</td><td class="num">1983, 1986, 1989</td></tr><tr><td>C08</td><td>Conservative use of debt<span class="sub">借入への慎重な姿勢</span></td><td>Quantitative</td><td>debt_to_equity</td><td class="num">1983, 1987, 2002, 2005, 2010, 2017</td></tr><tr><td>C09</td><td>Long-term holding<span class="sub">長期保有</span></td><td>Qualitative</td><td>—</td><td class="num">1987, 1988, 2010</td></tr><tr><td>C10</td><td>Pricing power<span class="sub">価格決定力</span></td><td>Qualitative</td><td>—</td><td class="num">1981, 1988, 1990, 1991, 2014</td></tr><tr><td>C11</td><td>Low capital requirements<span class="sub">少ない追加投資で成長できること</span></td><td>Quantitative</td><td>—</td><td class="num">1981, 1983, 1987, 2014, 2019</td></tr><tr><td>C12</td><td>Retained earnings must create market value<span class="sub">留保利益の使い道（1ドルの留保は1ドル以上の価値に）</span></td><td>Qualitative</td><td>—</td><td class="num">1982, 1983, 1984, 2012</td></tr><tr><td>C13</td><td>Predictable, slow-changing business<span class="sub">変化の少ない予測しやすい事業</span></td><td>Qualitative</td><td>—</td><td class="num">1987, 1996, 1999, 2007</td></tr><tr><td>C14</td><td>Ignore forecasts and market noise<span class="sub">予想と相場の雑音を無視する</span></td><td>Qualitative</td><td>—</td><td class="num">1980, 1987, 1992, 1994, 2012</td></tr></tbody></table></div>
 
   <div class="section-head">
     <h2 class="section-title">From the Letters Themselves</h2>
-    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は data/quotes.csv にある。</p>
+    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は手紙の引用の記録に収めている。</p>
   </div>
   <div class="quotes"><p class="byline">C01 — Business within one&#x27;s circle of competence</p><blockquote><p>&ldquo;We get excited enough to commit a big percentage of insurance company net worth to equities only when we find (1) businesses we can understand, (2) with favorable long-term prospects, (3) operated by honest and competent people, and (4) priced very attractively.&rdquo;</p><footer>Berkshire Hathaway Letter 1978 — <a href="https://www.berkshirehathaway.com/letters/1978.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;we will look at any category of investment, so long as we understand the business we&#x27;re buying into and believe that price and value may differ significantly.&rdquo;</p><footer>Berkshire Hathaway Letter 1990 — <a href="https://www.berkshirehathaway.com/letters/1990.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C02 — Durable competitive advantage (moat)</p><blockquote><p>&ldquo;The might of their brand names, the attributes of their products, and the strength of their distribution systems give them an enormous competitive advantage, setting up a protective moat around their economic castles.&rdquo;</p><footer>Berkshire Hathaway Letter 1993 — <a href="https://www.berkshirehathaway.com/letters/1993.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;In business, I look for economic castles protected by unbreachable &quot;moats.&quot;&rdquo;</p><footer>Berkshire Hathaway Letter 1995 — <a href="https://www.berkshirehathaway.com/letters/1995.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C03 — Able and trustworthy management</p><blockquote><p>&ldquo;(3) operated by honest and competent people&rdquo;</p><footer>Berkshire Hathaway Letter 1978 — <a href="https://www.berkshirehathaway.com/letters/1978.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;Such purchases appeal to us only when we are very comfortable with both the economics of the business and the ability and integrity of the people running the operation.&rdquo;</p><footer>Berkshire Hathaway Letter 1985 — <a href="https://www.berkshirehathaway.com/letters/1985.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C04 — Sensible price / margin of safety</p><blockquote><p>&ldquo;Our goal is to find an outstanding business at a sensible price, not a mediocre business at a bargain price.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;It&#x27;s far better to buy a wonderful company at a fair price than a fair company at a wonderful price.&rdquo;</p><footer>Berkshire Hathaway Letter 1989 — <a href="https://www.berkshirehathaway.com/letters/1989.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C05 — High return on equity with little debt</p><blockquote><p>&ldquo;The primary test of managerial economic performance is the achievement of a high earnings rate on equity capital employed (without undue leverage, accounting gimmickry, etc.)&rdquo;</p><footer>Berkshire Hathaway Letter 1979 — <a href="https://www.berkshirehathaway.com/letters/1979.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;(3) businesses earning good returns on equity while employing little or no debt&rdquo;</p><footer>Berkshire Hathaway Letter 1982 — <a href="https://www.berkshirehathaway.com/letters/1982.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C06 — Consistent earning power</p><blockquote><p>&ldquo;(2) demonstrated consistent earning power (future projections are of little interest to us, nor are “turn-around” situations)&rdquo;</p><footer>Berkshire Hathaway Letter 1982 — <a href="https://www.berkshirehathaway.com/letters/1982.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;(2) demonstrated consistent earning power (future projections are of little interest to us, nor are &quot;turn-around&quot; situations)&rdquo;</p><footer>Berkshire Hathaway Letter 1986 — <a href="https://www.berkshirehathaway.com/letters/1986.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C07 — Owner earnings and intrinsic value</p><blockquote><p>&ldquo;Intrinsic business value is an economic concept, estimating future cash output discounted to present value. Book value tells you what has been put in; intrinsic business value estimates what can be taken out.&rdquo;</p><footer>Berkshire Hathaway Letter 1983 — <a href="https://www.berkshirehathaway.com/letters/1983.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;Despite this problem, we consider the owner earnings figure, not the GAAP figure, to be the relevant item for valuation purposes - both for investors in buying stocks and for managers in buying entire businesses.&rdquo;</p><footer>Berkshire Hathaway Letter 1986 — <a href="https://www.berkshirehathaway.com/letters/1986.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C08 — Conservative use of debt</p><blockquote><p>&ldquo;We rarely use much debt and, when we do, we attempt to structure it on a long-term fixed rate basis. We will reject interesting opportunities rather than over-leverage our balance sheet.&rdquo;</p><footer>Berkshire Hathaway Letter 1983 — <a href="https://www.berkshirehathaway.com/letters/1983.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;Good business or investment decisions will eventually produce quite satisfactory economic results, with no aid from leverage. Therefore, it seems to us to be both foolish and improper to risk what is important (including, necessarily, the welfare of innocent bystanders such as policyholders and employees) for some extra returns that are relatively unimportant.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C09 — Long-term holding</p><blockquote><p>&ldquo;We do not have in mind any time or price for sale. Indeed, we are willing to hold a stock indefinitely so long as we expect the business to increase in intrinsic value at a satisfactory rate.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;We need to emphasize, however, that we do not sell holdings just because they have appreciated or because we have held them for a long time.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C10 — Pricing power</p><blockquote><p>&ldquo;(1) an ability to increase prices rather easily (even when product demand is flat and capacity is not fully utilized) without fear of significant loss of either market share or unit volume&rdquo;</p><footer>Berkshire Hathaway Letter 1981 — <a href="https://www.berkshirehathaway.com/letters/1981.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;The cereal companies regularly impose price increases, few of them related to a significant jump in their costs. Yet not a peep is heard from consumers.&rdquo;</p><footer>Berkshire Hathaway Letter 1988 — <a href="https://www.berkshirehathaway.com/letters/1988.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C11 — Low capital requirements</p><blockquote><p>&ldquo;(2) an ability to accommodate large dollar volume increases in business (often produced more by inflation than by real growth) with only minor additional investment of capital.&rdquo;</p><footer>Berkshire Hathaway Letter 1981 — <a href="https://www.berkshirehathaway.com/letters/1981.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;Ultimately, business experience, direct and vicarious, produced my present strong preference for businesses that possess large amounts of enduring Goodwill and that utilize a minimum of tangible assets.&rdquo;</p><footer>Berkshire Hathaway Letter 1983 — <a href="https://www.berkshirehathaway.com/letters/1983.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C12 — Retained earnings must create market value</p><blockquote><p>&ldquo;Within this gigantic auction arena, it is our job to select businesses with economic characteristics allowing each dollar of retained earnings to be translated eventually into at least a dollar of market value.&rdquo;</p><footer>Berkshire Hathaway Letter 1982 — <a href="https://www.berkshirehathaway.com/letters/1982.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;We test the wisdom of retaining earnings by assessing whether retention, over time, delivers shareholders at least $1 of market value for each $1 retained.&rdquo;</p><footer>Berkshire Hathaway Letter 1983 — <a href="https://www.berkshirehathaway.com/letters/1983.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C13 — Predictable, slow-changing business</p><blockquote><p>&ldquo;Furthermore, economic terrain that is forever shifting violently is ground on which it is difficult to build a fortress-like business franchise. Such a franchise is usually the key to sustained high returns.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;But I would rather be certain of a good result than hopeful of a great one.&rdquo;</p><footer>Berkshire Hathaway Letter 1996 — <a href="https://www.berkshirehathaway.com/letters/1996.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><p class="byline">C14 — Ignore forecasts and market noise</p><blockquote><p>&ldquo;We believe that short-term forecasts of stock or bond prices are useless.&rdquo;</p><footer>Berkshire Hathaway Letter 1980 — <a href="https://www.berkshirehathaway.com/letters/1980.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote><blockquote><p>&ldquo;Mr. Market is there to serve you, not to guide you.&rdquo;</p><footer>Berkshire Hathaway Letter 1987 — <a href="https://www.berkshirehathaway.com/letters/1987.html" class="source-link">Source&nbsp;(original&nbsp;letter)</a></footer></blockquote></div>
 
   <footer class="colophon">
-    <p>発行: オマハ曰く研究デスク（モックアップ）。正本はリポジトリの data/*.csv。基準の説明は docs/criteria.md、シミュレーションは docs/simulation-results.md。デザインの根拠は docs/design-references.md、サイトの作り方は docs/site.md。</p>
-    <p>本紙は情報提供・教育目的の研究モックアップであり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。</p>
+    <p>発行: オマハ曰く研究デスク。掲載内容の出典は、株主への手紙の原文と、保有・基準・判定の記録である。基準は手紙の引用に基づき、シミュレーションの結果は事前登録の判定記録に基づく。</p>
+    <p>本紙は情報提供・教育目的の研究紙であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。</p>
   </footer>
 </main>
 </div>
-<div class="guidance-bar" role="note">本紙は情報提供・教育目的の研究モックアップであり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。</div>
+<div class="guidance-bar" role="note">本紙は情報提供・教育目的の研究紙であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。</div>
 
 <script>
-var SCENES = [{"src": "assets/scene-moat.webp", "alt": "A castle on a hill ringed by a wide moat, rough hand-drawn black ink hatching", "title": "The Castle and the Moat", "note": "手紙が描く、持続する競争優位の姿そのもの。破れない堀に守られた経済的な城である（手紙 1993年・1995年、基準 C02）。"}, {"src": "assets/scene-mill.webp", "alt": "Rows of silent looms inside a textile mill, rough hand-drawn black ink hatching", "title": "The Mill That Closed in 1985", "note": "バークシャーはもともと繊維業だった。18年の苦闘の末、その事業は1985年に閉鎖された――手紙自身の台帳に残る最初の失敗である（手紙 1989年・2014年、記録 M01）。"}, {"src": "assets/scene-shoes.webp", "alt": "Shelves of finished shoes in a shoe stockroom, rough hand-drawn black ink hatching", "title": "The Shoe Stockroom", "note": "1993年にバークシャー株で買ったデクスター・シューは、数年で競争優位を失った――手紙の中で最悪の取引と呼ばれる（手紙 2000年・2007年、記録 M09）。"}];
+var SCENES = [{"src": "assets/scene-moat.webp", "alt": "A castle on a hill ringed by a wide moat, rough hand-drawn black ink hatching", "title": "The Castle and the Moat", "note": "手紙が描く、持続する競争優位の姿そのもの。破れない堀に守られた経済的な城である（手紙 1993年・1995年、基準 C02）。"}, {"src": "assets/scene-mill.webp", "alt": "Rows of silent looms inside a textile mill, rough hand-drawn black ink hatching", "title": "The Mill That Closed in 1985", "note": "バークシャーはもともと繊維業だった。18年の苦闘の末、その事業は1985年に閉鎖された――手紙自身の台帳に残る最初の失敗である（手紙 1989年・2014年、記録 M01）。"}, {"src": "assets/scene-shoes.webp", "alt": "Shelves of finished shoes in a shoe stockroom, rough hand-drawn black ink hatching", "title": "The Shoe Stockroom", "note": "1993年にバークシャー株で買ったデクスター・シューは、数年で競争優位を失った――手紙の中で最悪の取引と呼ばれる（手紙 2000年・2007年、記録 M09）。"}, {"src": "assets/scene-rail.webp", "alt": "A long freight train crossing open plains, rough hand-drawn black ink hatching", "title": "The Railroad Across the Plains", "note": "2009年に買収を決めた鉄道 BNSF は、バークシャーが買った最大の事業である。その買収を発表した手紙と、取得後の鉄道の記録が手紙に残る（手紙 2009年・2010年）。"}, {"src": "assets/scene-candy.webp", "alt": "Shelves of boxed candies in a confectioner's shop, rough hand-drawn black ink hatching", "title": "The Candy Shelves", "note": "1972年に買ったシーズ・キャンディは、資本をほとんど足さずに、値上げの余地を活かして稼ぎ続けた――手紙が繰り返し引く店である（手紙 1991年・2014年、基準 C10・C11）。"}, {"src": "assets/scene-market.webp", "alt": "A shopfront door swinging in the wind at a market stall, rough hand-drawn black ink hatching", "title": "Mr. Market's Door", "note": "市場の店主は気分で値札を変え、扉は気まぐれに揺れる。手紙は彼を「仕える相手であって、導く相手ではない」と書く（手紙 1987年、基準 C14）。"}];
 (function () {
   var pick = SCENES[Math.floor(Math.random() * SCENES.length)];
   var img = document.getElementById("scene-img");
@@ -203,6 +206,20 @@ var SCENES = [{"src": "assets/scene-moat.webp", "alt": "A castle on a hill ringe
   });
   document.querySelectorAll("[data-close]").forEach(function (btn) {
     btn.addEventListener("click", function () { btn.closest("dialog").close(); });
+  });
+  // backdrop click to close: close only when both the pointerdown start point
+  // and the click point fall outside the dialog rect, so a drag that starts
+  // inside and is released outside does not close it by mistake.
+  document.querySelectorAll("dialog").forEach(function (dlg) {
+    var downOutside = false;
+    function isOutside(e) {
+      var r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    }
+    dlg.addEventListener("pointerdown", function (e) { downOutside = isOutside(e); });
+    dlg.addEventListener("click", function (e) {
+      if (downOutside && isOutside(e)) { dlg.close(); }
+    });
   });
 })();
 </script>

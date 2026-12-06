@@ -1,4 +1,4 @@
-/* The Omaha Iwaku — newspaper sheet styles (v6)
+/* The Omaha Iwaku — newspaper sheet styles (v7)
    Only the two theme colours below are used. No colour values anywhere else.
    Dimensions never go in the theme block (theme = colour only).
    v5: figures use tabular numerals everywhere they stack; Japanese prose
@@ -6,7 +6,11 @@
    with mix-blend-mode: multiply over white-normalised ink images.
    v6: numeric cells switch to the --num stack (equal-width figures by
    default); tabular-nums alone did not align digits in the rendered
-   sheet — see the --num note in :root. */
+   sheet — see the --num note in :root.
+   v7: table cells are vertically centred (middle) so horizontal rows
+   align by their centres; the sheet fills the document height
+   (min-height: 100dvh, guidance-bar clearance as inside bottom padding)
+   so its side rules reach the bottom edge with nothing below it. */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -40,7 +44,11 @@ html { margin: 0; padding: 0; }
 
 body {
   margin: 0;
-  padding: 0 0 56px 0; /* room for the fixed guidance bar */
+  /* v7: no padding under the sheet. The room for the fixed guidance bar
+     is carried by the sheet's own bottom padding instead, so the sheet
+     (and its side rules) runs the full document height and reaches the
+     bottom edge of the viewport — nothing is left below it. */
+  padding: 0;
   background-color: var(--paper);
   background-image: url("assets/paper.webp");
   background-repeat: repeat;
@@ -61,7 +69,14 @@ body {
 .sheet {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 12px 22px 28px;
+  /* v7: min-height fills the viewport even on short pages, so the side
+     rules reach the bottom edge (behind the fixed guidance bar) just as
+     they touch the top edge. Bottom padding = the sheet's own 28px plus
+     56px of clearance for the fixed guidance bar, absorbed INSIDE the
+     sheet so the last line of copy is never hidden behind the bar. */
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 12px 22px calc(28px + 56px);
   border-left: 1px solid var(--ink);
   border-right: 1px solid var(--ink);
 }
@@ -69,6 +84,7 @@ body {
 /* ---------- Nameplate (wide and short) ---------- */
 .top-strip {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   font-size: 10px;
@@ -100,6 +116,7 @@ body {
 
 .date-strip {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
@@ -162,7 +179,7 @@ h2.section-title {
 @media (max-width: 900px) { .cols { columns: 2; } }
 @media (max-width: 620px) {
   .cols { columns: 1; }
-  .sheet { padding: 10px 12px 24px; border-left: none; border-right: none; }
+  .sheet { padding: 10px 12px calc(24px + 56px); border-left: none; border-right: none; }
 
   /* --- Mobile header (v4): deliberate breaks, no mid-phrase splits --- */
   /* Top strip: the three units wrap as whole units, centred, never split. */
@@ -252,7 +269,11 @@ th, td {
   border-top: 1px solid var(--ink);
   padding: 3px 6px 3px 2px;
   text-align: left;
-  vertical-align: top;
+  /* v7: middle, not top. In a horizontal row the cells' contents centre
+     against each other — a 17px verdict word against 13px figures, a
+     one-line label against a two-line criterion cell — instead of all
+     hanging from the top rule with their centres scattered. */
+  vertical-align: middle;
 }
 thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-size: 11.5px; letter-spacing: 0.05em; }
 tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
@@ -320,6 +341,18 @@ a:focus-visible,
    nowrap keeps the whole word on one line instead of orphaning its
    final 「い」 on the next line at narrow widths. */
 .verdict .verdict-word { font-size: 17px; font-weight: 900; white-space: nowrap; }
+
+/* ---------- Market index band and stacked market sections (v7) ---------- */
+.market-index {
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  padding: 4px 2px;
+  margin: 14px 0 2px;
+}
+.market-section { margin: 0; }
 
 /* ---------- Passing-stocks list and modal ---------- */
 .stock-open {

@@ -4,9 +4,10 @@
 使わず、data/forward_returns.csv と仕様（viewBox 320x190、余白 L40/R8/T12/B24、
 実日付比例の x、範囲の 6% パッド・全点同値なら 10、座標は小数1桁）から
 テスト側で独立に再計算する。関数を直接叩くのは境界系（CNT / ABS / NEG の合成行）のみ。
-重量は正確値を固定せず、予算上限と、親コミット 0f18eda のビルド成果物を
-チェックインしたスナップショット fixture（tests/fixtures/parent_dist/）との
-差分で担保する（git 履歴には依存しない）。
+重量は正確値を固定せず、予算上限と、親状態（このブランチの v7 コミット
+69b20eb。チャートとカウンタが入る前の状態）のビルド成果物をチェックインした
+スナップショット fixture（tests/fixtures/parent_dist/）との差分で担保する
+（git 履歴には依存しない）。
 
 観点とテストの対応:
   GEO-01..09 座標・点マーカー・直線のみ・軸と viewBox・最大最小ラベル・
@@ -104,8 +105,9 @@ def passing_tickers():
 
 # ---------- 図の切り出し ----------
 def dialog_segment(page, ticker):
+    # ダイアログ id は v7 から市場キー付き（stock-<市場>-<ティッカー>）
     m = re.search(
-        r'<dialog[^>]*id="stock-%s"[^>]*>(.*?)</dialog>' % ticker.lower(),
+        r'<dialog[^>]*id="stock-[a-z]+-%s"[^>]*>(.*?)</dialog>' % ticker.lower(),
         page, flags=re.S,
     )
     assert m, ticker
@@ -428,7 +430,8 @@ def test_abs_sparse_tickers_have_no_figure_anywhere(index_html, detail_html):
     for ticker in ("DPZ", "POOL", "USG", "BNI"):
         for page in (index_html, detail_html):
             assert f">{ticker}<" not in page, ticker
-            assert f'id="stock-{ticker.lower()}"' not in page, ticker
+            assert not re.search(
+                r'id="stock-[a-z]+-%s"' % ticker.lower(), page), ticker
     assert index_html.count('<figure class="chart-figure">') == 6
     assert detail_html.count('<figure class="chart-figure">') == 1
 
@@ -639,9 +642,12 @@ def test_js_chart_loads_no_external_resource(figures_by_ticker, css):
 
 
 # ---------- WGT: 重量 ----------
-# 親状態（チャート追加前のコミット 0f18eda）のビルド成果物は、git 履歴に
-# 依存しないよう tests/fixtures/parent_dist/ にスナップショットとして
-# チェックインしてある（2026-12-04 に当該コミットをビルドして保存したもの）。
+# 親状態（このブランチの v7 コミット 69b20eb。チャートとカウンタが入る前の
+# 状態）のビルド成果物は、git 履歴に依存しないよう
+# tests/fixtures/parent_dist/ にスナップショットとしてチェックインしてある
+# （2026-12-06 に当該コミットをビルドして保存したもの。当初は main 側で
+# 0f18eda のスナップショットだったが、v7 との統合にあたり、このブランチの
+# 統合前の状態を取り直した）。
 PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # docs/site.md 記録の per-file 増加分（bytes）。日付行などの日付依存差を
 # 吸収するため ±128 bytes の許容を持たせ、正確値の固定はしない。
@@ -666,7 +672,8 @@ def dist_total(out_dir):
 
 
 def test_wgt_total_within_budget(built):
-    # WGT-01: dist 総量が既存予算（260KB）内に収まる。正確値は固定しない
+    # WGT-01: dist 総量が既存予算（test_build_site の TOTAL_BUDGET）内に収まる。
+    # 正確値は固定しない
     total = dist_total(built)
     assert 0 < total <= TOTAL_BUDGET, total
 
@@ -794,10 +801,12 @@ def _normalized_without_chart(page):
 def test_reg_modal_content_unharmed(index_html, parent_built):
     # REG-01: モーダルの既存内容（根拠・Record 表・引用）が親状態スナップショットと同一
     parent_index = (parent_built / "index.html").read_text(encoding="utf-8")
+    # ダイアログ id は市場キー付き（stock-<市場>-<ティッカー>）なので末尾の
+    # ティッカーで対応付ける
     current = dict(re.findall(
-        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
+        r'<dialog[^>]*id="stock-[a-z]+-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
     parent = dict(re.findall(
-        r'<dialog[^>]*id="stock-([a-z]+)"[^>]*>(.*?)</dialog>', parent_index, flags=re.S))
+        r'<dialog[^>]*id="stock-[a-z]+-([a-z]+)"[^>]*>(.*?)</dialog>', parent_index, flags=re.S))
     assert set(current) == set(parent)  # dialog 総数・対応ティッカー不変
     for ticker, seg in current.items():
         assert _normalized_without_chart(seg) == _normalized_without_chart(parent[ticker]), \
