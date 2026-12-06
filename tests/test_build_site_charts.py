@@ -624,7 +624,8 @@ def test_size_label_effective_font_size_stays_readable(css, figures_by_ticker):
 # ---------- JS: スクリプトと外部リソース ----------
 def test_js_chart_adds_no_script(index_html, detail_html):
     # JS-01: チャートは JS を追加していない（script は従来の1つだけ・chart 言及なし）
-    # （Issue #24 以降: 外部ファイル counter.js の <script src> は別に両ページにある）
+    # （Issue #24 以降: 外部ファイル counter.js の <script src> は別に両ページにある。
+    #  Issue #32 以降は clearance.js も同様に両ページにある）
     assert len(re.findall(r"<script>", index_html)) == 1
     assert "<script>" not in detail_html
     script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
@@ -655,9 +656,13 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # Issue #27 の最下部構造変更分（.guidance-clear の文言が各ページに1つ・
 # colophon の移動・style.css の flex 化と双子の規則）と、
 # Issue #30 の .build-version { margin-left: auto } とその説明コメント
-# （style.css のみ +259 bytes）を含む（2026-12-06 実測）。
-EXPECTED_DELTAS = {"index.html": 9579, "stocks/ibm.html": 1988, "style.css": 3196}
-EXPECTED_TOTAL_DELTA = 15350
+# （style.css のみ +259 bytes）と、
+# Issue #32 の clearance.js 828 bytes と両ページの読み込みタグ
+# （index +37 bytes / detail +40 bytes）と style.css の改訂
+# （コメント改訂と双子の overflow: hidden で +996 bytes）を含む
+# （2026-12-06 実測）。
+EXPECTED_DELTAS = {"index.html": 9616, "stocks/ibm.html": 2028, "style.css": 4192}
+EXPECTED_TOTAL_DELTA = 17251
 
 
 @pytest.fixture(scope="module")
@@ -802,6 +807,9 @@ def _normalized_without_chart(page):
     # Issue #27 の余白要素（固定ガイダンスバーの双子）も内容比較の対象外
     stripped = re.sub(
         r'<div class="guidance-clear"[^>]*>.*?</div>', "", stripped, flags=re.S)
+    # Issue #32 の clearance.js 読み込み（双子の高さをバーの実高さに合わせる）も対象外
+    stripped = re.sub(
+        r'<script src="[^"]*clearance\.js"></script>', "", stripped, flags=re.S)
     colophon = re.search(r'<footer class="colophon">.*?</footer>', stripped, flags=re.S)
     colophon_text = colophon.group(0) if colophon else ""
     if colophon:
