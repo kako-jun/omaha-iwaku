@@ -673,7 +673,8 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # （列幅規則とコメントで style.css +2,942 bytes、買付期間の日付の包みなどで
 # index.html +292 bytes）を含む（2026-12-09 実測）。
 EXPECTED_DELTAS = {"index.html": 30292, "stocks/ibm.html": 2039, "style.css": 11833}
-EXPECTED_TOTAL_DELTA = 68333
+# Issue #41 の場面イラストの描き直しで総量が 176,630 bytes 減った。
+EXPECTED_TOTAL_DELTA = -108297
 
 
 @pytest.fixture(scope="module")
@@ -710,11 +711,8 @@ def test_wgt_growth_is_chart_only(built, parent_built):
         assert delta <= 32 * 1024, (rel, delta)  # Issue #44 で 12KB から引き上げ
     total_delta = dist_total(built) - dist_total(parent_built)
     assert abs(total_delta - EXPECTED_TOTAL_DELTA) <= 256, total_delta
-    # 場面イラスト3点はバイト不変（paper.webp は Issue #35 で作り替えたため、
-    # その差分 +22,754 bytes は総量差分の側で説明する）
-    for name in ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp"):
-        assert (built / "assets" / name).read_bytes() == \
-            (parent_built / "assets" / name).read_bytes(), name
+    # paper.webp（Issue #35）と場面イラスト（Issue #41）の作り替え分は
+    # 総量差分の側で説明する
 
 
 def test_wgt_single_figure_size(figures_by_ticker):

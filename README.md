@@ -52,7 +52,7 @@
 | [docs/design-references.md](docs/design-references.md) | 英国タブロイド紙面と FT のピンク紙のデザイン調査（実物の観察記録。Issue #12） |
 | [docs/site.md](docs/site.md) | 新聞紙面モックアップのビルド・プレビュー・デプロイ方法とデザイン根拠の要約（Issue #12） |
 | [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は第一面のランダム表示・モーダル開閉と、訪問カウンタの最小限のみ） |
-| [site/](site/) | サイトの素材（`style.css`・`counter.js` と `assets/` の紙テクスチャ・場面イラスト3点。生成物は `dist/` で gitignore 済み） |
+| [site/](site/) | サイトの素材（`style.css`・`counter.js` と `assets/` の紙テクスチャ・場面イラスト6点。生成物は `dist/` で gitignore 済み） |
 
 ## 使い方
 
@@ -74,5 +74,5 @@ uv run python3 scripts/build_site.py       # 静的サイトを dist/ へ生成�
 ## テストの実行方法
 
 ```
-uv run --with pytest python3 -m pytest   # tests/（観点表は各テストの冒頭 docstring）。ネットワーク不使用
+uv run --with pytest --with pillow --with numpy python3 -m pytest   # tests/（観点表は各テストの冒頭 docstring）。ネットワーク不使用
 ```
