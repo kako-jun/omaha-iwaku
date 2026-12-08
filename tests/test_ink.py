@@ -133,7 +133,7 @@ def test_glyph_effects_are_withheld_from_webkit():
 
 # ---------- 配布と参照 ----------
 def test_referenced_images_and_filters_are_shipped(tmp_path):
-    assert build_site.main(["--out", str(tmp_path), "--build-date", "2026-12-09"]) == 0
+    assert build_site.main(["--out", str(tmp_path), "--checked-date", "2026-12-09", "--updated-date", "2026-12-09"]) == 0
     used = set(re.findall(r'url\("assets/(ink-[a-z0-9-]+\.webp)"\)', CSS))
     assert used == set(IMAGES)
     assert used <= {re.sub(r"\.[0-9a-f]{8}(?=\.webp)", "", p.name) for p in (tmp_path / "assets").iterdir()}

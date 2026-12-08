@@ -1,10 +1,11 @@
 """data/*.csv から「オマハ曰く / The Omaha Iwaku」の第一面（静的サイト）を生成する。
 
-載せるのは、手紙から取った基準、その条件で株を買っていたらどうなったか、（今後）今日当てはまる株。
+載せるのは、手紙から取った基準、その条件で株を買っていたらどうなったか、今当てはまる株。
 バークシャーが実際に買った銘柄は紙面に書かない（README の「このサイトの目的」、Issue #60）。
 組版と言葉の決まりは docs/site.md、デザインの根拠は docs/design-references.md。
 
 使い方: uv run python3 scripts/build_site.py [--out DIR]
+市場（米国・日本）の面と銘柄の組版は scripts/site_picks.py。
 標準ライブラリのみ。数値の正本は data/ の CSV で、ここでは表示のために整形するだけである。
 """
 import argparse
@@ -19,6 +20,10 @@ import os
 import re
 import shutil
 import statistics
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import site_picks  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -31,20 +36,25 @@ GUIDANCE = (
 )
 
 COUNTER_ID = "omaha-iwaku-c61dd68b"  # Nostalgic Counter の ID（site/counter.js と一致させる）
-JST = datetime.timezone(datetime.timedelta(hours=9))
 
 
-def jst_build_date():
-    """題字の日付と版表記に使うビルド日（日本時間）。"""
-    return datetime.datetime.now(JST).date()
+def site_dates(checked=None, updated=None):
+    """題字の日付（最終チェック日）と末尾の最終更新日（中身が変わった日）。正本は data/site_dates.json。"""
+    with open(os.path.join(DATA, "site_dates.json"), encoding="utf-8") as f:
+        saved = json.load(f)
+    checked = checked or datetime.date.fromisoformat(saved["checked"])
+    updated = updated or datetime.date.fromisoformat(saved["updated"])
+    if checked < updated:
+        raise ValueError("最終チェック日が最終更新日より古い（data/site_dates.json）")
+    return checked, updated
 
 
-def site_foot(build_date):
+def site_foot(updated):
     """ページ最下部の1行: 左=訪問カウンタ（JS が値を得られたときだけ表示）、右=バージョン。"""
     return (
         '<div class="site-foot">\n'
         '  <span id="visit-counter" hidden>閲覧 <span id="visit-count"></span> 回</span>\n'
-        f'  <span class="build-version">最終更新 {build_date.isoformat()}</span>\n'
+        f'  <span class="build-version">最終更新 {updated.isoformat()}</span>\n'
         '</div>\n'
         '<script src="counter.js"></script>'
     )
@@ -232,13 +242,13 @@ def clearance_script():
     return '<script src="clearance.js"></script>'
 
 
-def page_head(title):
+def page_head(title, root=""):
     return (
         "<!DOCTYPE html>\n"
         '<html lang="ja">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{esc(title)}</title>\n"
-        f'<link rel="stylesheet" href="style.css">\n</head>\n<body>\n'
+        f'<link rel="stylesheet" href="{root}style.css">\n</head>\n<body>\n'
     )
 
 
@@ -394,6 +404,45 @@ def scene_figure():
   </figure>"""
 
 
+def market_block(verdict_rows, picks):
+    """市場ごとの面。タブは1組で、JS が無ければ2面を縦に並べて全部出す（Issue #73）。"""
+    return f"""
+  <div class="markets" id="markets">
+  <nav class="market-tabs" aria-label="市場" hidden><a href="#us"><span class="tab-en">United States</span><span class="tab-ja">米国株</span></a><a href="#japan"><span class="tab-en">Japan</span><span class="tab-ja">日本株</span></a></nav>
+  <section class="market" id="us">
+  <h2 class="market-name">United States — 米国株</h2>
+{verdict_box(verdict_rows)}
+{year_table(verdict_rows)}
+{site_picks.us_section(picks)}
+  </section>
+  <section class="market" id="japan">
+  <h2 class="market-name">Japan — 日本株</h2>
+{site_picks.jp_section(picks)}
+  </section>
+  </div>
+  <dialog id="company-dialog" aria-labelledby="company-title">
+    <form method="dialog"><button class="dialog-close">閉じる</button></form>
+    <div class="dialog-body"></div>
+  </dialog>"""
+
+
+def detail_page(title, market, body):
+    """会社ごとのページ。第一面からは本文（article）だけを読み込んで重ねて出す。"""
+    return f"""{page_head(f"{title} — The Omaha Iwaku", "../")}
+<div class="sheet">
+<header><div class="top-strip"><span>The Omaha Iwaku</span><span><a href="../#{market}">第一面へ</a></span></div></header>
+<main>
+{body}
+</main>
+{guidance_clear()}
+</div>
+{guidance_bar()}
+<script src="../clearance.js"></script>
+</body>
+</html>
+"""
+
+
 def index_script():
     scenes_js = json.dumps(SCENES, ensure_ascii=False)
     return f"""
@@ -473,27 +522,26 @@ def quote_index(criteria, by):
     return "".join(out)
 
 
-def build_index(criteria, quotes, verdict_rows, today, build_date=None):
-    build_date = build_date or jst_build_date()
+def build_index(criteria, quotes, verdict_rows, picks, checked, updated):
     by = quotes_by_criterion(quotes)
     quote_blocks = quote_index(criteria, by)
     return f"""{page_head("The Omaha Iwaku — A Research Paper Built from the Letters")}
 <div class="sheet">
-{masthead(today)}
+{masthead(checked)}
 <main>
+  <div class="lead-split">
+  <div class="lead-text">
   <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
   <p class="standfirst">米国の投資家ウォーレン・バフェットが、自ら率いる会社バークシャー・ハサウェイ（本社はオマハ）の株主に書いてきた手紙を読み解く</p>
-  <div class="lead-split">
-{scene_figure()}
-  <div class="lead-text">
     <ul>
       <li>手紙から、投資の基準を{len(criteria)}件取り出した（下の一覧。英語の原文つき）</li>
       <li>その一部を4つの数値の条件にして、その条件で米国株を買っていたらどうなったかを調べた</li>
+      <li>同じ条件に今当てはまる米国と日本の会社を載せる</li>
     </ul>
-  {verdict_box(verdict_rows)}
   </div>
-{year_table(verdict_rows)}
+{scene_figure()}
   </div>
+{market_block(verdict_rows, picks)}
   <div class="fold" aria-hidden="true"></div>
   <div class="section-head">
     <h2 class="section-title">The Criteria — From the Letters Themselves</h2>
@@ -505,11 +553,12 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
   </div>
   {quote_blocks}
 </main>
-{site_foot(build_date)}
+{site_foot(updated)}
 {guidance_clear()}
 </div>
 {guidance_bar()}
 {clearance_script()}
+<script src="markets.js"></script>
 {index_script()}
 {ink_defs()}
 </body>
@@ -519,7 +568,7 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
 
 # 版を付ける参照（Issue #63・#74）。HTML 側は、引用符で囲まれた参照すべて（属性の値と、
 # 挿絵を差し替えるインライン JS の SCENES の src）を拾う。
-HTML_REF = re.compile(r'"(style\.css|counter\.js|clearance\.js|assets/[^"?]+)"')
+HTML_REF = re.compile(r'"(style\.css|counter\.js|clearance\.js|markets\.js|assets/[^"?]+)"')
 CSS_REF = re.compile(r'url\("(assets/[^"?]+)"\)')
 
 # 存在しないパスへの応答。Cloudflare Pages は出力直下に 404.html が無いと index.html を
@@ -549,7 +598,7 @@ def versioned(ref, data):
 
 def remove_old_static(out):
     """以前のビルドが出力した静的ファイル（版なし・版つき）を消す。他のファイルは触らない。"""
-    for name in ("style.css", "counter.js", "clearance.js", *(f"assets/{n}" for n in ASSET_NAMES)):
+    for name in ("style.css", "counter.js", "clearance.js", "markets.js", *(f"assets/{n}" for n in ASSET_NAMES)):
         stem, ext = os.path.splitext(name)
         pattern = re.compile(re.escape(os.path.basename(stem)) + r"(\.[0-9a-f]{8})?" + re.escape(ext))
         folder = os.path.join(out, os.path.dirname(name))
@@ -578,7 +627,7 @@ def write_static(out):
 
     for name in ASSET_NAMES:
         emit(f"assets/{name}", source(f"assets/{name}"))
-    for name in ("counter.js", "clearance.js"):
+    for name in ("counter.js", "clearance.js", "markets.js"):
         emit(name, source(name))
     css = source("style.css").decode("utf-8")
     emit("style.css", CSS_REF.sub(lambda m: f'url("{refs[m[1]]}")', css).encode("utf-8"))
@@ -595,25 +644,41 @@ def version_refs(page, refs):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="静的サイトを生成する")
     ap.add_argument("--out", default=os.path.join(ROOT, "dist"), help="出力先ディレクトリ")
-    ap.add_argument("--build-date", type=datetime.date.fromisoformat, default=None,
-                    help="題字の日付と最終更新日 YYYY-MM-DD（省略時は日本時間の今日）")
+    ap.add_argument("--checked-date", type=datetime.date.fromisoformat, default=None,
+                    help="題字の日付（最終チェック日）YYYY-MM-DD（省略時は data/site_dates.json）")
+    ap.add_argument("--updated-date", type=datetime.date.fromisoformat, default=None,
+                    help="末尾の最終更新日 YYYY-MM-DD（省略時は data/site_dates.json）")
     args = ap.parse_args(argv)
-    # 題字の日付と最終更新日は同じ日（日本時間。--build-date で固定できる）
-    today = args.build_date or jst_build_date()
+    checked, updated = site_dates(args.checked_date, args.updated_date)
+    picks = site_picks.load(DATA)
 
     out = args.out
     os.makedirs(os.path.join(out, "assets"), exist_ok=True)
     # 以前のビルドが残した銘柄ページは配信しない
-    shutil.rmtree(os.path.join(out, "stocks"), ignore_errors=True)
+    for stale in ("stocks", "company"):
+        shutil.rmtree(os.path.join(out, stale), ignore_errors=True)
     refs = write_static(out)
 
     page = build_index(load_csv("criteria.csv"), load_csv("quotes.csv"),
-                       load_csv("prereg_simulation_verdict.csv"), today, today)
+                       load_csv("prereg_simulation_verdict.csv"), picks, checked, updated)
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(version_refs(page, refs))
 
+    os.makedirs(os.path.join(out, "company"))
+    for path, market, title, body in site_picks.details(picks):
+        text = detail_page(title, market, body)
+        for name in ("style.css", "clearance.js"):
+            text = text.replace(f'"../{name}"', f'"../{refs[name]}"')
+        with open(os.path.join(out, path), "w", encoding="utf-8") as f:
+            f.write(text)
+
     total = 0
     for dirpath, _dirs, files in os.walk(out):
+        if os.path.basename(dirpath) == "company":
+            sizes = [os.path.getsize(os.path.join(dirpath, n)) for n in files]
+            total += sum(sizes)
+            print(f"company/: {len(sizes)} files, {sum(sizes)} bytes (max {max(sizes)})")
+            continue
         for name in sorted(files):
             p = os.path.join(dirpath, name)
             size = os.path.getsize(p)

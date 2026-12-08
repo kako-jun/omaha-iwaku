@@ -18,7 +18,7 @@ def load():
 
 
 def build(mod, out):
-    assert mod.main(["--out", str(out), "--build-date", "2026-01-02"]) == 0
+    assert mod.main(["--out", str(out), "--checked-date", "2026-01-02", "--updated-date", "2026-01-02"]) == 0
     return out
 
 
@@ -54,7 +54,7 @@ def built(tmp_path_factory):
 
 def static_files(out):
     files = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
-    return files - {"index.html", "404.html", "_redirects"}
+    return {f for f in files if not f.startswith("company/")} - {"index.html", "404.html", "_redirects"}
 
 
 def test_every_reference_is_versioned_with_file_content(built):

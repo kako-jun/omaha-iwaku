@@ -1,8 +1,30 @@
 # 日本株への当てはめ（定義の正本・Issue #47）
 
-EDINET の有価証券報告書から会社ごとの正規化レコードを作り、[事前登録](simulation-preregistration.md) §4 の 4 条件を当てる。現在は第 1 段（判定の計算と取得・抽出の層）で、**紙面には載せていない**。実データは 2026-12-09 に一部（19 社）を確かめた（§7）。
+EDINET の有価証券報告書から会社ごとの正規化レコードを作り、[事前登録](simulation-preregistration.md) §4 の 4 条件を当てる。紙面の日本の面には、該当した会社の全件を載せる（§0）。実データは 2026-12-09 に一部（19 社）を確かめた（§7）。
 
 > 情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。
+
+## 0. 紙面に載せるデータ
+
+判定の出力と正規化レコードから、載せる分だけを `data/` に書き出す（判定はしない）。
+
+全件の入力（正規化レコードと判定の出力）があるのは、取得を実行している kako-rog のリポ（`C:\Users\kako-jun\repos\omaha-iwaku`）の `.cache\`。そこで実行するか、次の2つを手元の同じ場所へコピーして実行する。
+
+- `.cache/edinet/records-<基準日>.jsonl`
+- `.cache/japan/<基準日>/`（`japan_screen.py` の出力。`passed.csv` と `summary.json`）
+
+```
+uv run python3 scripts/japan_screen.py --records .cache/edinet/records-YYYY-MM-DD.jsonl --as-of YYYY-MM-DD   # 出力は .cache/japan/YYYY-MM-DD/
+uv run python3 scripts/build_picks_japan.py --screen .cache/japan/YYYY-MM-DD --records .cache/edinet/records-YYYY-MM-DD.jsonl
+```
+
+| ファイル | 内容 |
+| --- | --- |
+| `data/picks_japan.csv` | 該当した会社と判定に使った値。`per` は決算期末の株価の値 |
+| `data/picks_japan_history.csv` | その会社の純利益（当期を含む最大5期。決算月は当期末から1年ずつ戻す） |
+| `data/picks_japan.meta.json` | 基準日、母集団の社数、条件の線、出典の文（紙面にそのまま出す） |
+
+書き出したら `data/site_dates.json` の日付も直す。
 
 ## 1. 条件
 
@@ -34,7 +56,7 @@ EDINET の有価証券報告書から会社ごとの正規化レコードを作�
 | EPS・分割の扱い | 10-K の希薄化後 EPS を分割補正 | 報告書の PER をそのまま使う（自分で計算しない） |
 | 母集団の線 | 総資産 20 億ドル以上・米国の州で設立 | 総資産 3,000 億円以上・内国会社の有価証券報告書の提出者 |
 | 金融業 | SIC 6000〜6499 | EDINET の提出者業種（上の 4 つ。リース会社などを含みうる）。**コードリストの現在の値**で、提出時点の値ではない |
-| 有利子負債 | us-gaap のタグ | 借入金・社債・CP を足す。リース債務・営業債務は含めない（合算の科目「有利子負債」を使う IFRS の会社は、中身にリースが入りうる） |
+| 有利子負債 | us-gaap のタグ | 借入金・社債・CP を足す。リース債務・営業債務・預り金・保証金は含めない（日本基準の範囲は下の「借入の範囲」。合算の科目「有利子負債」を使う IFRS の会社は、中身にリースが入りうる） |
 | 基準日 | 毎年 4 月末の形成日 | 実行時に指定する日（`--as-of`） |
 
 シミュレーションの結果（[simulation-results.md](simulation-results.md)。5 年「通らない」・10 年「通る」・全体「混在」、有意性は主張しない）は米国の過去データのもので、日本株について何かを示すものではない。

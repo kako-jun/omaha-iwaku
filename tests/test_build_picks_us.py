@@ -293,15 +293,19 @@ def test_committed_data_matches_prereg_including_2012():
     assert len(y2012) == 34 and "48465" in y2012
 
 
-def test_checked_debt_replaces_only_matching_period():
+def test_checked_debt_replaces_only_matching_period_filed_in_time():
     snaps = {1: {"end": D("2025-12-31"), "debt": 1.0, "debt_tag": "NotesPayable (partial)"},
              2: {"end": D("2026-12-31"), "debt": 2.0, "debt_tag": "NotesPayable (partial)"}}
-    out = bp.apply_checked_debt(snaps, {(1, "2025-12-31"): 9.0, (2, "2025-12-31"): 9.0})
+    checked = {(1, "2025-12-31"): (9.0, D("2026-02-01")), (2, "2025-12-31"): (9.0, D("2026-02-01"))}
+    out = bp.apply_checked_debt(snaps, checked, D("2026-04-30"))
     assert (out[1]["debt"], out[1]["debt_tag"]) == (9.0, bp.CHECKED_TAG)
-    assert out[2]["debt"] == 2.0
-    rows = bp.checked_history([{"fy_end": "2025-12-31", "equity_usd": 18, "debt_usd": 1, "debt_to_equity": 0.1}],
-                              1, {(1, "2025-12-31"): 9.0})
+    assert out[2]["debt"] == 2.0 and snaps[1]["debt"] == 1.0
+    assert bp.apply_checked_debt(snaps, checked, D("2026-01-31"))[1]["debt"] == 1.0
+    rows = [{"fy_end": "2025-12-31", "equity_usd": 18, "debt_usd": 1, "debt_to_equity": 0.1},
+            {"fy_end": "2024-12-31", "equity_usd": 18, "debt_usd": 1, "debt_to_equity": 0.1}]
+    rows = bp.checked_history(rows, 1, checked, D("2026-04-30"))
     assert (rows[0]["debt_usd"], rows[0]["debt_to_equity"]) == (9, 0.5)
+    assert (rows[1]["debt_usd"], rows[1]["debt_to_equity"]) == ("", "")
 
 
 def test_latest_picks_have_no_partial_debt():

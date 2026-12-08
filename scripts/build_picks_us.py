@@ -44,7 +44,7 @@ ROOT = pas.ROOT
 DATA = os.path.join(ROOT, "data")
 DEFAULT_CACHE_ROOT = os.path.join(ROOT, ".cache", "sec")
 PREREG_COHORTS = os.path.join(DATA, "prereg_simulation_cohorts.csv")
-# 借入のタグが一部しか取れない会社の、貸借対照表で確かめた総額。直近（latest）の判定と表示だけに使う
+# 借入のタグが一部しか取れない会社の、10-K の貸借対照表で確かめた総額（期ごと。提出日以降の回にだけ使う）
 DEBT_CHECKED = os.path.join(DATA, "us_debt_checked.csv")
 CHECKED_TAG = "balance_sheet_checked"
 UA_FILE = os.path.expanduser("~/.config/omaha-iwaku/sec-user-agent")
@@ -134,7 +134,7 @@ PICK_FIELDS = [
     "per_ftd", "per_median", "ftd_symbol", "ftd_price_date", "ftd_price", "n_population",
 ]
 HISTORY_FIELDS = ["kind", "cohort_year", "as_of", "cik", "fy_end", "net_income_usd", "equity_usd",
-                  "debt_usd", "roe", "debt_to_equity"]
+                  "debt_usd", "roe", "debt_to_equity", "debt_tag"]
 PER_FIELDS = ["cik", "kind", "cohort_year", "per_ftd", "ftd_price_date", "per_median", "per_median_basis", "selected"]
 PRICE_FIELDS = ["cik", "point", "point_date", "price_date", "ftd_symbol", "close", "close_split_adjusted",
                 "spy_close", "segment"]
@@ -445,12 +445,15 @@ def history_rows(records, F):
         if (last - pas.int_to_date(e)).days > pas.HIST_DAYS:
             continue
         eq, _ = pas.pick_instant(vals, pas.EQ_TAGS, e)
-        debt, _ = pas.pick_debt(vals, e)
+        debt, how = pas.pick_debt(vals, e)
+        if how and how.endswith("(partial)"):
+            debt = None                       # 一部のタグの値は総額ではないので出さない
         ok = eq is not None and eq > 0
         out.append({"fy_end": pas.int_to_date(e).isoformat(), "net_income_usd": int(ni[e]),
                     "equity_usd": "" if eq is None else int(eq), "debt_usd": "" if debt is None else int(debt),
                     "roe": ni[e] / eq if ok else "",
-                    "debt_to_equity": debt / eq if ok and debt is not None else ""})
+                    "debt_to_equity": debt / eq if ok and debt is not None else "",
+                    "debt_tag": how or ""})
     return out
 
 
@@ -475,27 +478,40 @@ def prereg_median(year):
 
 
 def load_checked_debt(path=DEBT_CHECKED):
-    """{(cik, 期末 ISO): 有利子負債の総額（ドル）}。"""
+    """{(cik, 期末 ISO): (有利子負債の総額（ドル）, その 10-K の提出日)}。"""
     with open(path, encoding="utf-8") as f:
-        return {(int(r["cik"]), r["fy_end"]): float(r["debt_usd"]) for r in csv.DictReader(f)}
+        return {(int(r["cik"]), r["fy_end"]): (float(r["debt_usd"]), date.fromisoformat(r["filed"]))
+                for r in csv.DictReader(f)}
 
 
-def apply_checked_debt(snaps, checked):
+def checked_total(checked, cik, fy_end, F):
+    """判定日 F までに提出された書類で確かめた総額。無ければ None。"""
+    total, filed = checked.get((cik, fy_end), (None, None))
+    return total if total is not None and filed <= F else None
+
+
+def apply_checked_debt(snaps, checked, F):
     """参照決算期の総額が確かめてある会社の借入を置き換える（A 段はこのあと判定し直す）。"""
+    out = dict(snaps)
     for c, s in snaps.items():
-        total = checked.get((c, s["end"].isoformat()))
+        total = checked_total(checked, c, s["end"].isoformat(), F)
         if total is not None:
-            snaps[c] = dict(s, debt=total, debt_tag=CHECKED_TAG)
-    return snaps
+            out[c] = dict(s, debt=total, debt_tag=CHECKED_TAG)
+    return out
 
 
-def checked_history(rows, cik, checked):
-    """推移の借入も、確かめてある期は総額にする。"""
+def checked_history(rows, cik, checked, F):
+    """推移の借入。確かめた会社は総額の期だけを出す（一部のタグの値と混ぜない）。"""
+    if not any(c == cik for c, _end in checked):
+        return rows
     for h in rows:
-        total = checked.get((cik, h["fy_end"]))
-        if total is not None:
-            eq = h["equity_usd"]
-            h.update(debt_usd=int(total), debt_to_equity=total / eq if eq != "" and eq > 0 else "")
+        total = checked_total(checked, cik, h["fy_end"], F)
+        eq = h["equity_usd"]
+        if total is None:
+            h.update(debt_usd="", debt_to_equity="")
+        else:
+            h.update(debt_usd=int(total), debt_to_equity=total / eq if eq != "" and eq > 0 else "",
+                     debt_tag=CHECKED_TAG)
     return rows
 
 
@@ -941,8 +957,11 @@ def compute(root, as_of, out_dir):
     verify_ctx = {y: psim.trading_calendar_context(index_series, y, data_end) for y in VERIFY_YEARS}
     fin = [snapshots(latest_records if k == "latest" else records, subs_by_cik, F) for k, _y, F in tg]
     checked = load_checked_debt()
-    snaps = apply_checked_debt(fin[-1][0], checked)      # 末尾が latest。事前登録の年と毎年 4 月は変えない
-    fin[-1] = (snaps, *pas.a_stage(snaps))
+    for i, (k, y, F) in enumerate(tg):
+        if k == "april" and y in VERIFY_YEARS:
+            continue                          # 事前登録の年は、選定も中央値も当時の集計のまま
+        snaps = apply_checked_debt(fin[i][0], checked, F)
+        fin[i] = (snaps, *pas.a_stage(snaps))
 
     verify_results = {y: {} for y in VERIFY_YEARS}
     pops = {y: {c: fin[i][0][c]["end"] for c in fin[i][2]} for i, (k, y, _F) in enumerate(tg)
@@ -1006,17 +1025,19 @@ def compute(root, as_of, out_dir):
         judged.append({"kind": kind, "year": year, "F": F, "window": window, "per_median": per_med,
                        "selected": set(b), "pop": pop, "eps": eps_src, "basis": basis})
         src = latest_records if kind == "latest" else records
+        shown = apply_checked_debt(snaps, checked, F)      # 事前登録の年は表示の値だけが総額になる
         for c in b:
             ref = ftd_judge(c, pop[c], F, window, companies, steps, eps_src)
+            metrics = pick_metrics(snaps, res, c)
+            if shown[c] is not snaps[c]:
+                metrics.update(debt_to_equity=shown[c]["debt"] / shown[c]["equity"], debt_tag=shown[c]["debt_tag"])
             picks.append(dict(
-                base, **pick_metrics(snaps, res, c), cik=c, company_name=companies.title(c),
+                base, **metrics, cik=c, company_name=companies.title(c),
                 in_prereg_test=int(verify),
                 ticker=(pc.choose_ticker(ticker_map[c]["tickers"]) if verify else ref["symbol"]),
                 per_ftd=None if ref["per"] is None else float(ref["per"]), per_median=float(per_med),
                 ftd_symbol=ref["symbol"], ftd_price_date=ref["price_date"], ftd_price=ref["price"]))
-            rows_c = history_rows(src[c], F)
-            if kind == "latest":
-                rows_c = checked_history(rows_c, c, checked)
+            rows_c = checked_history(history_rows(src[c], F), c, checked, F)
             hist.extend(dict(h, kind=kind, cohort_year=year, as_of=F.isoformat(), cik=c) for h in rows_c)
 
     chosen = sorted(set().union(*(j["selected"] for j in judged)))

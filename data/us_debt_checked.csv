@@ -1,33 +1,78 @@
-cik,company_name,fy_end,debt_usd,source_accn,components_thousand_usd
-1373670,"Green Brick Partners, Inc.",2021-12-31,335656000,0001373670-22-000008,senior_notes=335446 notes_payable=210
-1373670,"Green Brick Partners, Inc.",2022-12-31,367842000,0001373670-24-000008,lines_of_credit=17395 senior_notes=335825 notes_payable=14622
-1373670,"Green Brick Partners, Inc.",2023-12-31,349188000,0001373670-24-000008,senior_notes=336207 notes_payable=12981
-1373670,"Green Brick Partners, Inc.",2024-12-31,336606000,0001628280-26-011798,lines_of_credit=22645 senior_notes=299090 notes_payable=14871
-1373670,"Green Brick Partners, Inc.",2025-12-31,322741000,0001628280-26-011798,warehouse_borrowings=46398 senior_notes=261972 notes_payable=14371
-794170,"Toll Brothers, Inc.",2021-10-31,3563035000,0000794170-22-000049,loans_payable=1011534 senior_notes=2403989 mortgage_loan_facility=147512
-794170,"Toll Brothers, Inc.",2022-10-31,3329409000,0000794170-22-000049,loans_payable=1185275 senior_notes=1995271 mortgage_loan_facility=148863
-794170,"Toll Brothers, Inc.",2023-10-31,2860467000,0000794170-23-000066,loans_payable=1164224 senior_notes=1596185 mortgage_loan_facility=100058
-794170,"Toll Brothers, Inc.",2024-10-31,2832919000,0000794170-25-000112,loans_payable=1085817 senior_notes=1597102 mortgage_loan_facility=150000
-794170,"Toll Brothers, Inc.",2025-10-31,2787913000,0000794170-25-000112,loans_payable=896388 senior_notes=1741525 mortgage_loan_facility=150000
-822416,PULTEGROUP INC/MI/,2021-12-31,2655166000,0000822416-22-000007,notes_payable=2029043 financial_services_debt=626123
-822416,PULTEGROUP INC/MI/,2022-12-31,2632238000,0000822416-24-000010,notes_payable=2045527 financial_services_debt=586711
-822416,PULTEGROUP INC/MI/,2023-12-31,2461845000,0000822416-24-000010,notes_payable=1962218 financial_services_debt=499627
-822416,PULTEGROUP INC/MI/,2024-12-31,2145492000,0000822416-26-000007,notes_payable=1618586 financial_services_debt=526906
-822416,PULTEGROUP INC/MI/,2025-12-31,2163436000,0000822416-26-000007,notes_payable=1631098 financial_services_debt=532338
-720005,RAYMOND JAMES FINANCIAL INC,2022-09-30,3329000000,0000720005-22-000066,other_borrowings=1291000 senior_notes=2038000
-720005,RAYMOND JAMES FINANCIAL INC,2023-09-30,3139000000,0000720005-24-000069,other_borrowings=1100000 senior_notes=2039000
-720005,RAYMOND JAMES FINANCIAL INC,2024-09-30,3089000000,0000720005-24-000069,other_borrowings=1049000 senior_notes=2040000
-720005,RAYMOND JAMES FINANCIAL INC,2025-09-30,4220000000,0000720005-26-000086,other_borrowings=700000 senior_notes=3520000
-720005,RAYMOND JAMES FINANCIAL INC,2026-09-30,4282000000,0000720005-26-000086,other_borrowings=760000 senior_notes=3522000
-1464343,Atlanticus Holdings Corp,2021-12-31,1421815000,0001437749-22-006296,notes_payable_vie=1278864 senior_notes=142951
-1464343,Atlanticus Holdings Corp,2022-12-31,1797691000,0001437749-24-006440,notes_payable_vie=1653306 senior_notes=144385
-1464343,Atlanticus Holdings Corp,2023-12-31,2006138000,0001437749-24-006440,notes_payable_vie=1861685 senior_notes=144453
-1464343,Atlanticus Holdings Corp,2024-12-31,2481000000,0001437749-26-007972,notes_payable_vie=2199448 senior_notes=281552
-1464343,Atlanticus Holdings Corp,2025-12-31,6517323000,0001437749-26-007972,notes_payable_vie=5818761 senior_notes=698562
-1475922,"Primerica, Inc.",2021-12-31,1985687000,0000950170-23-005208,notes_short=15000 notes_long=592102 surplus_note=1378585
-1475922,"Primerica, Inc.",2022-12-31,2037374000,0000950170-24-022262,notes_payable=592905 surplus_note=1444469
-1475922,"Primerica, Inc.",2023-12-31,1980301000,0000950170-24-022262,notes_payable=593709 surplus_note=1386592
-1475922,"Primerica, Inc.",2024-12-31,1898068000,0001193125-26-082233,notes_payable=594512 surplus_note=1303556
-1475922,"Primerica, Inc.",2025-12-31,1770434000,0001193125-26-082233,notes_payable=595315 surplus_note=1175119
-2046042,"Jefferson Capital, Inc. / DE",2024-12-31,1194726000,0001104659-26-027199,notes_payable=1194726
-2046042,"Jefferson Capital, Inc. / DE",2025-12-31,1409039000,0001104659-26-027199,notes_payable=1409039
+cik,company_name,fy_end,filed,debt_usd,source_accn,components_thousand_usd,basis
+833079,Meritage Homes CORP,2016-12-31,2017-02-17,1127314000,0000833079-17-000041,loans_payable_and_other=32195 senior_notes=1095119,sum_of_balance_sheet_lines
+833079,Meritage Homes CORP,2017-12-31,2018-02-12,1283804000,0000833079-18-000007,loans_payable_and_other=17354 senior_notes=1266450,sum_of_balance_sheet_lines
+833079,Meritage Homes CORP,2018-12-31,2019-02-15,1310057000,0000833079-19-000035,loans_payable_and_other=14773 senior_notes=1295284,sum_of_balance_sheet_lines
+833079,Meritage Homes CORP,2019-12-31,2020-02-18,1018981000,0000833079-20-000026,loans_payable_and_other=22876 senior_notes=996105,sum_of_balance_sheet_lines
+833079,Meritage Homes CORP,2020-12-31,2021-02-12,1020085000,0000833079-21-000019,loans_payable_and_other=23094 senior_notes=996991,sum_of_balance_sheet_lines
+1253986,ARBOR REALTY TRUST INC,2016-12-31,2017-03-03,1968119000,0001047469-17-001214,credit_and_repurchase=906637 clo=728441 senior_notes=94522 convertible_notes=80660 junior_subordinated=157859,sum_of_balance_sheet_lines
+1253986,ARBOR REALTY TRUST INC,2017-12-31,2018-02-23,2481236000,0001047469-18-000985,credit_and_repurchase=528573 clo=1418422 debt_fund=68084 senior_notes=95280 convertible_notes=231287 junior_subordinated=139590,sum_of_balance_sheet_lines
+1253986,ARBOR REALTY TRUST INC,2018-12-31,2019-02-15,3314869000,0001047469-19-000508,credit_and_repurchase=1135627 clo=1593548 debt_fund=68183 senior_notes=122484 convertible_notes=254768 junior_subordinated=140259,sum_of_balance_sheet_lines
+1253986,ARBOR REALTY TRUST INC,2019-12-31,2020-02-14,4621938000,0001047469-20-000885,credit_and_repurchase=1678288 clo=2130121 debt_fund=68629 senior_notes=319799 convertible_notes=284152 junior_subordinated=140949,sum_of_balance_sheet_lines
+1253986,ARBOR REALTY TRUST INC,2020-12-31,2021-02-19,5824664000,0001104659-21-025551,credit_and_repurchase=2234883 clo=2517309 senior_notes=662843 convertible_notes=267973 junior_subordinated=141656,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2017-12-31,2018-02-07,3444771000,0000822416-18-000009,notes_payable=3006967 financial_services_debt=437804,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2018-12-31,2019-01-31,3376478000,0000822416-19-000008,notes_payable=3028066 financial_services_debt=348412,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2019-12-31,2020-01-30,3091613000,0000822416-20-000007,notes_payable=2765040 financial_services_debt=326573,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2020-12-31,2021-02-02,3164123000,0000822416-21-000007,notes_payable=2752302 financial_services_debt=411821,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2021-12-31,2022-02-07,2655166000,0000822416-22-000007,notes_payable=2029043 financial_services_debt=626123,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2022-12-31,2023-02-06,2632238000,0000822416-23-000007,notes_payable=2045527 financial_services_debt=586711,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2023-12-31,2024-02-05,2461845000,0000822416-24-000010,notes_payable=1962218 financial_services_debt=499627,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2024-12-31,2025-02-06,2145492000,0000822416-25-000007,notes_payable=1618586 financial_services_debt=526906,sum_of_balance_sheet_lines
+822416,PULTEGROUP INC/MI/,2025-12-31,2026-02-04,2163436000,0000822416-26-000007,notes_payable=1631098 financial_services_debt=532338,sum_of_balance_sheet_lines
+794170,"Toll Brothers, Inc.",2019-10-31,2019-12-26,3921347000,0000794170-19-000067,loans_payable=1111449 senior_notes=2659898 mortgage_loan_facility=150000,sum_of_balance_sheet_lines
+794170,"Toll Brothers, Inc.",2020-10-31,2020-12-22,3958284000,0000794170-20-000066,loans_payable=1147955 senior_notes=2661718 mortgage_loan_facility=148611,sum_of_balance_sheet_lines
+794170,"Toll Brothers, Inc.",2021-10-31,2021-12-17,3563035000,0000794170-21-000079,loans_payable=1011534 senior_notes=2403989 mortgage_loan_facility=147512,sum_of_balance_sheet_lines
+794170,"Toll Brothers, Inc.",2022-10-31,2022-12-19,3329409000,0000794170-22-000049,loans_payable=1185275 senior_notes=1995271 mortgage_loan_facility=148863,sum_of_balance_sheet_lines
+794170,"Toll Brothers, Inc.",2023-10-31,2023-12-21,2860467000,0000794170-23-000066,loans_payable=1164224 senior_notes=1596185 mortgage_loan_facility=100058,sum_of_balance_sheet_lines
+794170,"Toll Brothers, Inc.",2024-10-31,2024-12-20,2832919000,0000794170-24-000051,loans_payable=1085817 senior_notes=1597102 mortgage_loan_facility=150000,sum_of_balance_sheet_lines
+794170,"Toll Brothers, Inc.",2025-10-31,2025-12-19,2787913000,0000794170-25-000112,loans_payable=896388 senior_notes=1741525 mortgage_loan_facility=150000,sum_of_balance_sheet_lines
+752714,MCGRATH RENTCORP,2020-12-31,2021-02-23,222754000,0001564590-21-007546,notes_payable=222754,single_line_is_total
+752714,MCGRATH RENTCORP,2021-12-31,2022-02-23,426451000,0001564590-22-006230,notes_payable=426451,single_line_is_total
+752714,MCGRATH RENTCORP,2022-12-31,2023-02-22,413742000,0000950170-23-003738,notes_payable=413742,single_line_is_total
+752714,MCGRATH RENTCORP,2023-12-31,2024-02-21,762975000,0000950170-24-017876,notes_payable=762975,single_line_is_total
+752714,MCGRATH RENTCORP,2024-12-31,2025-02-19,590208000,0000950170-25-023116,notes_payable=590208,single_line_is_total
+882184,HORTON D R INC /DE/,2020-09-30,2020-11-20,4283300000,0000882184-20-000143,notes_payable=4283300,single_line_is_total
+882184,HORTON D R INC /DE/,2021-09-30,2021-11-18,5412400000,0000882184-21-000190,notes_payable=5412400,single_line_is_total
+882184,HORTON D R INC /DE/,2022-09-30,2022-11-18,6066900000,0000882184-22-000184,notes_payable=6066900,single_line_is_total
+882184,HORTON D R INC /DE/,2023-09-30,2023-11-17,5094500000,0000882184-23-000115,notes_payable=5094500,single_line_is_total
+882184,HORTON D R INC /DE/,2024-09-30,2024-11-19,5917700000,0000882184-24-000057,notes_payable=5917700,single_line_is_total
+1825088,"Dream Finders Homes, Inc.",2020-12-31,2022-03-16,319532000,0001140361-22-009752,construction_lines=289879 notes_payable=29653,sum_of_balance_sheet_lines
+1825088,"Dream Finders Homes, Inc.",2021-12-31,2022-03-16,763291000,0001140361-22-009752,construction_lines=760000 notes_payable=3291,sum_of_balance_sheet_lines
+1825088,"Dream Finders Homes, Inc.",2022-12-31,2023-03-02,966248000,0001825088-23-000011,construction_lines=966248,sum_of_balance_sheet_lines
+1825088,"Dream Finders Homes, Inc.",2023-12-31,2024-02-29,824302000,0001825088-24-000015,construction_lines=530384 senior_notes=293918,sum_of_balance_sheet_lines
+1825088,"Dream Finders Homes, Inc.",2024-12-31,2025-02-25,1286052000,0001825088-25-000014,construction_lines=701386 senior_notes=295049 mortgage_warehouse=289617,sum_of_balance_sheet_lines
+1373670,"Green Brick Partners, Inc.",2020-12-31,2021-03-08,219868000,0001373670-21-000016,lines_of_credit=106687 senior_notes=111056 notes_payable=2125,sum_of_balance_sheet_lines
+1373670,"Green Brick Partners, Inc.",2021-12-31,2022-03-01,335656000,0001373670-22-000008,senior_notes=335446 notes_payable=210,sum_of_balance_sheet_lines
+1373670,"Green Brick Partners, Inc.",2022-12-31,2023-02-27,367842000,0001373670-23-000006,lines_of_credit=17395 senior_notes=335825 notes_payable=14622,sum_of_balance_sheet_lines
+1373670,"Green Brick Partners, Inc.",2023-12-31,2024-02-29,349188000,0001373670-24-000008,senior_notes=336207 notes_payable=12981,sum_of_balance_sheet_lines
+1373670,"Green Brick Partners, Inc.",2024-12-31,2025-02-26,336606000,0001373670-25-000007,lines_of_credit=22645 senior_notes=299090 notes_payable=14871,sum_of_balance_sheet_lines
+1373670,"Green Brick Partners, Inc.",2025-12-31,2026-02-25,322741000,0001628280-26-011798,warehouse_borrowings=46398 senior_notes=261972 notes_payable=14371,sum_of_balance_sheet_lines
+720005,RAYMOND JAMES FINANCIAL INC,2020-09-30,2020-11-24,2933000000,0000720005-20-000063,other_borrowings=888000 senior_notes=2045000,sum_of_balance_sheet_lines
+720005,RAYMOND JAMES FINANCIAL INC,2021-09-30,2021-11-23,2895000000,0000720005-21-000106,other_borrowings=858000 senior_notes=2037000,sum_of_balance_sheet_lines
+720005,RAYMOND JAMES FINANCIAL INC,2022-09-30,2022-11-22,3329000000,0000720005-22-000066,other_borrowings=1291000 senior_notes=2038000,sum_of_balance_sheet_lines
+720005,RAYMOND JAMES FINANCIAL INC,2023-09-30,2023-11-21,3139000000,0000720005-23-000079,other_borrowings=1100000 senior_notes=2039000,sum_of_balance_sheet_lines
+720005,RAYMOND JAMES FINANCIAL INC,2024-09-30,2024-11-26,3089000000,0000720005-24-000069,other_borrowings=1049000 senior_notes=2040000,sum_of_balance_sheet_lines
+720005,RAYMOND JAMES FINANCIAL INC,2025-09-30,2025-11-25,4220000000,0000720005-25-000093,other_borrowings=700000 senior_notes=3520000,sum_of_balance_sheet_lines
+720005,RAYMOND JAMES FINANCIAL INC,2026-09-30,2026-11-24,4282000000,0000720005-26-000086,other_borrowings=760000 senior_notes=3522000,sum_of_balance_sheet_lines
+1464343,Atlanticus Holdings Corp,2020-12-31,2021-03-31,909915000,0001437749-21-007849,notes_payable_vie=882610 structured_financing_notes=2919 convertible_notes=24386,sum_of_balance_sheet_lines
+1464343,Atlanticus Holdings Corp,2021-12-31,2022-03-15,1421815000,0001437749-22-006296,notes_payable_vie=1278864 senior_notes=142951,sum_of_balance_sheet_lines
+1464343,Atlanticus Holdings Corp,2022-12-31,2023-03-15,1797691000,0001437749-23-006513,notes_payable_vie=1653306 senior_notes=144385,sum_of_balance_sheet_lines
+1464343,Atlanticus Holdings Corp,2023-12-31,2024-03-04,2006138000,0001437749-24-006440,notes_payable_vie=1861685 senior_notes=144453,sum_of_balance_sheet_lines
+1464343,Atlanticus Holdings Corp,2024-12-31,2025-03-13,2481000000,0001437749-25-007559,notes_payable_vie=2199448 senior_notes=281552,sum_of_balance_sheet_lines
+1464343,Atlanticus Holdings Corp,2025-12-31,2026-03-12,6517323000,0001437749-26-007972,notes_payable_vie=5818761 senior_notes=698562,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2011-12-31,2012-02-28,300000000,0001445305-12-000508,notes_payable=300000,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2012-12-31,2013-02-27,374433000,0001475922-13-000004,notes_payable=374433,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2013-12-31,2014-02-27,374481000,0001475922-14-000011,notes_payable=374481,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2014-12-31,2015-02-26,594532000,0001564590-15-001024,notes_payable=374532 surplus_note=220000,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2015-12-31,2016-02-25,739805000,0001564590-16-013368,notes_payable=374585 surplus_note=365220,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2016-12-31,2017-02-27,875410000,0001564590-17-002594,notes_payable=372919 surplus_note=502491,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2017-12-31,2018-02-26,1109669000,0001564590-18-003151,notes_payable=373288 surplus_note=736381,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2018-12-31,2019-02-26,1343346000,0001564590-19-004515,notes_payable=373661 surplus_note=969685,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2019-12-31,2020-02-28,1557765000,0001564590-20-007489,notes_payable=374037 surplus_note=1183728,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2020-12-31,2021-03-01,1720187000,0001564590-21-009754,notes_payable=374415 surplus_note=1345772,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2021-12-31,2022-03-01,1985687000,0001564590-22-007995,notes_payable=607102 surplus_note=1378585,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2022-12-31,2023-02-28,2037374000,0000950170-23-005208,notes_payable=592905 surplus_note=1444469,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2023-12-31,2024-02-28,1980301000,0000950170-24-022262,notes_payable=593709 surplus_note=1386592,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2024-12-31,2025-02-28,1898068000,0000950170-25-029882,notes_payable=594512 surplus_note=1303556,sum_of_balance_sheet_lines
+1475922,"Primerica, Inc.",2025-12-31,2026-02-27,1770434000,0001193125-26-082233,notes_payable=595315 surplus_note=1175119,sum_of_balance_sheet_lines
+2046042,"Jefferson Capital, Inc. / DE",2024-12-31,2026-03-13,1194726000,0001104659-26-027199,notes_payable=1194726,sum_of_balance_sheet_lines
+2046042,"Jefferson Capital, Inc. / DE",2025-12-31,2026-03-13,1409039000,0001104659-26-027199,notes_payable=1409039,sum_of_balance_sheet_lines
