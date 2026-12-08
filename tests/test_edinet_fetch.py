@@ -586,3 +586,15 @@ def test_codelist_date():
     data = zip_bytes({"EdinetcodeDlInfo.csv": "ダウンロード実行日,2026年12月08日現在,件数,1件\r\n".encode("cp932")})
     assert ef.codelist_date(data) == "2026-12-08"
     assert ef.codelist_date(codelist_zip()) == ""
+
+
+@pytest.mark.parametrize("desc, history, expected", [
+    ("", [entry("OLD", periodEnd="2024-03-31")], []),                    # 親は古い期の有報
+    ("訂正有価証券報告書－第71期(2023/04/01－2024/03/31)", [], []),        # 親が一覧に無いが概要で別の期
+    ("訂正有価証券報告書－第73期(2025/04/01－2026/03/31)", [], ["B"]),     # 対象の期
+    ("訂正有価証券報告書", [], ["B"]),                                      # 分からない
+])
+def test_amendment_without_period_end(desc, history, expected):
+    amend = entry("B", "130", parentDocID="OLD", periodEnd=None, docDescription=desc)
+    sel = ef.select_reports([entry("A"), amend], history)["E1"]
+    assert sel["unresolved"] == expected and sel["amendments"] == []
