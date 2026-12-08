@@ -310,7 +310,10 @@ tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--num); }
 td .sub { display: block; font-size: 11px; }
 td .date { white-space: nowrap; }
-/* The split tables have fixed columns at every width. New rows may bring
+/* The split tables have fixed columns at every width. The text column
+   (the second: criterion, company) is deliberately given no width in any
+   block, so it takes whatever the others leave; if every column had one,
+   the surplus would spread into the px code columns. New rows may bring
    longer metric or company names: those wrap inside their cell instead
    of running over. */
 .panes-criteria td:nth-child(2), .panes-criteria td:nth-child(4),
@@ -379,21 +382,18 @@ blockquote footer .source-link { white-space: nowrap; }
      Linked Metrics widened past the width where its header wraps. */
   .table-panes table { table-layout: fixed; }
   .panes-criteria col:nth-child(1) { width: 6%; }
-  .panes-criteria col:nth-child(2) { width: 34%; }
   .panes-criteria col:nth-child(3) { width: 15%; }
   .panes-criteria col:nth-child(4) { width: 21%; }
   .panes-criteria col:nth-child(5) { width: 24%; }
   /* The code column is px: a share was narrower than "CMCSA" at every
      pane width (Issue #42). */
   .panes-passing col:nth-child(1) { width: 58px; }
-  .panes-passing col:nth-child(2) { width: 20.5%; }
   .panes-passing col:nth-child(3) { width: 26.5%; }
   .panes-passing col:nth-child(4) { width: 20%; }
   .panes-passing col:nth-child(5) { width: 18.5%; }
 }
 /* At the sheet's full width the window has room to sit on one line. */
 @media (min-width: 1180px) {
-  .panes-passing col:nth-child(2) { width: 21%; }
   .panes-passing col:nth-child(3) { width: 27%; }
   .panes-passing col:nth-child(4) { width: 22%; }
 }
@@ -401,7 +401,6 @@ blockquote footer .source-link { white-space: nowrap; }
    "Quantitative", so those two columns are px. */
 @media (min-width: 901px) and (max-width: 1179px) {
   .panes-criteria col:nth-child(1) { width: 30px; }
-  .panes-criteria col:nth-child(2) { width: 30%; }
   .panes-criteria col:nth-child(3) { width: 70px; }
 }
 /* Below the breakpoint the panes stack back into the single column and
@@ -414,12 +413,10 @@ blockquote footer .source-link { white-space: nowrap; }
 @media (max-width: 900px) {
   .table-panes table { table-layout: fixed; }
   .panes-criteria col:nth-child(1) { width: 30px; }
-  .panes-criteria col:nth-child(2) { width: 24%; }
   .panes-criteria col:nth-child(3) { width: 70px; }
   .panes-criteria col:nth-child(4) { width: 26%; }
   .panes-criteria col:nth-child(5) { width: 18%; }
   .panes-passing col:nth-child(1) { width: 58px; }
-  .panes-passing col:nth-child(2) { width: 20%; }
   .panes-passing col:nth-child(3) { width: 26%; }
   .panes-passing col:nth-child(4) { width: 15%; }
   .panes-passing col:nth-child(5) { width: 19%; }
@@ -444,14 +441,12 @@ blockquote footer .source-link { white-space: nowrap; }
 }
 /* From 375px up there is room for two letter years per line. */
 @media (min-width: 375px) and (max-width: 900px) {
-  .panes-criteria col:nth-child(2) { width: 24.5%; }
   .panes-criteria col:nth-child(4) { width: 25%; }
   .panes-criteria col:nth-child(5) { width: 22%; }
 }
 /* From 390px up the ledger's metric names fit a narrower share, so the
    room goes to the criterion. */
 @media (min-width: 390px) and (max-width: 900px) {
-  .panes-criteria col:nth-child(2) { width: 28%; }
   .panes-criteria col:nth-child(4) { width: 23.8%; }
   .panes-criteria col:nth-child(5) { width: 21.2%; }
 }
@@ -463,12 +458,10 @@ blockquote footer .source-link { white-space: nowrap; }
   .table-panes th, .table-panes td { padding-right: 4px; }
   .table-panes td .sub { font-size: 10.5px; }
   .panes-criteria col:nth-child(1) { width: 28px; }
-  .panes-criteria col:nth-child(2) { width: 24%; }
   .panes-criteria col:nth-child(3) { width: 66px; }
   .panes-criteria col:nth-child(4) { width: 27.5%; }
   .panes-criteria col:nth-child(5) { width: 16%; }
   .panes-passing col:nth-child(1) { width: 54px; }
-  .panes-passing col:nth-child(2) { width: 19.6%; }
   .panes-passing col:nth-child(3) { width: 25.7%; }
   .panes-passing col:nth-child(4) { width: 14%; }
   .panes-passing col:nth-child(5) { width: 21.7%; }

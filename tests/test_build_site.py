@@ -103,8 +103,8 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
 # 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
-# Issue #42: 分割表の列幅規則などで style.css が +5,227 bytes となり、
-# 520KB（残り 778 bytes）を超えたため 528KB に改める（実測 535,631 bytes）。
+# Issue #42: 分割表の列幅規則などで style.css が +3,317 bytes となり、
+# 520KB（残り 778 bytes）を超えたため 528KB に改める（実測 535,317 bytes）。
 TOTAL_BUDGET = 528 * 1024
 
 
@@ -836,12 +836,12 @@ def test_v12_narrow_split_tables_read_as_one(css, index_html):
 
 
 @pytest.mark.parametrize("query, criteria_cols, passing_cols", [
-    ("(max-width: 900px)", {1, 2, 3, 4, 5}, {1, 2, 3, 4, 5}),
-    ("(min-width: 375px) and (max-width: 900px)", {2, 4, 5}, set()),
-    ("(min-width: 390px) and (max-width: 900px)", {2, 4, 5}, set()),
-    ("(max-width: 359px)", {1, 2, 3, 4, 5}, {1, 2, 3, 4, 5}),
-    ("(min-width: 901px) and (max-width: 1179px)", {1, 2, 3}, set()),
-    ("(min-width: 1180px)", set(), {2, 3, 4}),
+    ("(max-width: 900px)", {1, 3, 4, 5}, {1, 3, 4, 5}),
+    ("(min-width: 375px) and (max-width: 900px)", {4, 5}, set()),
+    ("(min-width: 390px) and (max-width: 900px)", {4, 5}, set()),
+    ("(max-width: 359px)", {1, 3, 4, 5}, {1, 3, 4, 5}),
+    ("(min-width: 901px) and (max-width: 1179px)", {1, 3}, set()),
+    ("(min-width: 1180px)", set(), {3, 4}),
 ])
 def test_v12_split_table_column_blocks(css, query, criteria_cols, passing_cols):
     block = media_block(css, query)
@@ -850,6 +850,23 @@ def test_v12_split_table_column_blocks(css, query, criteria_cols, passing_cols):
         assert set(widths) == expected, (query, kind, widths)
         # 割合の合計は 100% 未満（px 列の分の余地を残す）
         assert sum(float(v[:-1]) for v in widths.values() if v.endswith("%")) < 100
+
+
+def test_v12_split_tables_have_one_col_per_column(index_html):
+    # <col> が列数より多いと、固定レイアウトで表の右に空きが出る（"<thead" を
+    # "<th" と数えていた不具合）
+    panes = re.findall(r'<div class="table-panes[^"]*">(.*?</table></div>)</div>',
+                       index_html, flags=re.S)
+    tables = [t for p in panes for t in re.findall(r"<table>.*?</table>", p, re.S)]
+    assert tables and len(tables) == 2 * len(panes)
+    for t in tables:
+        n_th = len(re.findall(r"<th[ >]", t))
+        first_row = re.search(r"<tbody><tr>(.*?)</tr>", t, re.S).group(1)
+        assert t.count("<col>") == n_th == len(re.findall(r"<td[ >]", first_row)) == 5
+
+
+def test_v12_text_column_takes_the_surplus(css):
+    assert not re.search(r"\.panes-(criteria|passing) col:nth-child\(2\)", css)
 
 
 def test_v12_column_blocks_override_in_cascade_order(css):

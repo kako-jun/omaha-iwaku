@@ -115,6 +115,7 @@ import html
 import json
 import math
 import os
+import re
 import shutil
 import sys
 
@@ -450,7 +451,8 @@ def pane_tables(caption, caption_rest, thead, rows, kind=None):
     wrap_class = "table-panes" + (f" panes-{kind}" if kind else "")
     colgroup = ""
     if kind:
-        colgroup = "<colgroup>" + "<col>" * thead.count("<th") + "</colgroup>"
+        n_cols = len(re.findall(r"<th[ >]", thead))  # "<thead" は数えない
+        colgroup = "<colgroup>" + "<col>" * n_cols + "</colgroup>"
     return (
         f'<div class="{wrap_class}">'
         + _single_table(caption, thead, rows[:half], colgroup)
