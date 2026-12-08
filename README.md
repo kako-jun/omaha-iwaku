@@ -46,6 +46,9 @@
 | [scripts/prereg_simulation.py](scripts/prereg_simulation.py) | `fetch-universe`（母集団の価格・EPS・社名を `.cache/` に取得）と `compute`（コホート別の成績・(a)(b)(c)・感度分析・判定を計算。ネットワーク無し） |
 | [scripts/diag_outliers.py](scripts/diag_outliers.py) | フェーズ2の外れ値診断（成績 +1000% 超の銘柄・指定 CIK を除いた再計算・抽出回数・調整前後の比。Issue #17。主結果の CSV は書き換えない） |
 | [docs/prereg-simulation.md](docs/prereg-simulation.md#探索的改訂版issue-16・17事前登録後に見つかった不具合への対応) | 探索的・改訂版: `--series-rule listed_equity`（出力は `data/prereg_simulation_*_listed_equity.csv`）と `inventory-multiclass`（Issue #16） |
+| [docs/japan-screen.md](docs/japan-screen.md) | 日本株への当てはめの定義（4 条件・正規化レコードの形式・事前登録との違い・EDINET の利用条件と未確認点。Issue #47。実データでは未実行） |
+| [scripts/edinet_fetch.py](scripts/edinet_fetch.py) | EDINET API から有価証券報告書の CSV を取り、正規化レコードを作る（要 APIキー。取得物は `.cache/edinet/`） |
+| [scripts/japan_screen.py](scripts/japan_screen.py) | 正規化レコードに 4 条件を当て、通過した会社の全件と除外・欠損の件数を出す（`.cache/japan/`） |
 | [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
 | [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
@@ -69,6 +72,9 @@ uv run python3 scripts/fetch_letters.py    # 手紙を .cache/letters/ に取得
 uv run python3 scripts/verify_quotes.py    # 引用の検証（全件通れば終了コード 0）
 uv run python3 scripts/verify_mistakes.py  # 失敗の台帳の引用・整合の検証（全件通れば終了コード 0）
 uv run python3 scripts/build_site.py       # 静的サイトを dist/ へ生成（詳細は docs/site.md）
+uv run python3 scripts/edinet_fetch.py fetch    # EDINET から有報の CSV を取得（要ネットワーク・APIキー。詳細は docs/japan-screen.md）
+uv run python3 scripts/edinet_fetch.py extract  # 正規化レコードを作る
+uv run python3 scripts/japan_screen.py --records .cache/edinet/records-YYYY-MM-DD.jsonl --as-of YYYY-MM-DD  # 日本株の判定
 ```
 
 `build_forward_returns.py` は `.cache` に日足が無いと Yahoo から取得するため、Yahoo 側の調整値の変化で `data/forward_returns.csv` の値が数 ppm 程度ずれることがある。
