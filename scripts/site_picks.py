@@ -60,7 +60,6 @@ def load(data_dir):
                                key=symbol_order)
                      for y in sorted({r["cohort_year"] for r in us if r["kind"] == "april"})},
         "us_history": group(rows("picks_us_history.csv"), "cik"),
-        "us_debt_checked": {(r["cik"], r["fy_end"]) for r in rows("us_debt_checked.csv")},
         "us_per": group(rows("picks_us_per.csv"), "cik"),
         "us_prices": group(rows("picks_us_prices.csv"), "cik"),
         "us_meta": meta("picks_us.meta.json"),
@@ -118,10 +117,17 @@ US_COLUMNS = (("code", "記号"), ("name", "会社名"), ("roe", "ROE"),
               ("de", "負債÷<br>自己資本"), ("per", "PER"))
 
 
+def over_debt_line(r):
+    """確かめた総額では借入の基準を超える回。事前登録の年は当時の集計で選んだまま載せている。"""
+    de, line = num(r["debt_to_equity"]), num(r["debt_to_equity_median"])
+    return r["financial_debt_rule_skipped"] != "1" and de is not None and line is not None and de > line
+
+
 def de_cell(r):
     if r["financial_debt_rule_skipped"] == "1":
         return '<span class="state">対象外</span>'
-    return fmt(r["debt_to_equity"], ".2f")
+    over = '<span class="state">基準超</span>' if over_debt_line(r) else ""
+    return fmt(r["debt_to_equity"], ".2f") + over
 
 
 def us_table(rows, caption):
@@ -335,26 +341,15 @@ def simple_table(heads, rows, cls=""):
 
 # ---------- 米国の詳細 ----------
 
-def history_for(rows, pick, checked=()):
-    """決算期ごとの値。選んだ時点の判定に使った期は、その時点で分かっていた値にする。
-
-    借入の総額を確かめた会社（checked は (cik, 期末) の集まり）は、総額の期と一部のタグの期で
-    基準が違うので、直近の判定には総額の期だけ、過去の選定にはそれ以外だけの借入を出す。
-    """
+def history_for(rows, pick):
+    """決算期ごとの値。選んだ時点の判定に使った期は、その時点で分かっていた値にする。"""
     def own(r):
         return (r["cohort_year"], r["kind"]) == (pick["cohort_year"], pick["kind"])
 
     chosen = {}
     for r in sorted(rows, key=lambda r: (own(r), r["as_of"])):
         chosen[r["fy_end"]] = r
-    checked_ends = {end for cik, end in checked if cik == pick.get("cik")}
-    out = []
-    for end in sorted(chosen):
-        r = chosen[end]
-        if checked_ends and (r["kind"] == "latest" and end in checked_ends) != (pick["kind"] == "latest"):
-            r = dict(r, debt_usd="", debt_to_equity="")
-        out.append(r)
-    return out
+    return [chosen[end] for end in sorted(chosen)]
 
 
 def price_path(prices, pick):
@@ -434,8 +429,9 @@ def us_conditions(pick):
         value = "—" if "(partial)" in pick["debt_tag"] else fmt(pick["debt_to_equity"], ".2f", suffix="倍")
         de = ["負債÷自己資本", value, "当てはめない<br>（銀行や保険など）"]
     else:
+        over = "<br>基準超（当時の集計は借入の一部）" if over_debt_line(pick) else ""
         de = ["負債÷自己資本", fmt(pick["debt_to_equity"], ".2f", suffix="倍"),
-              f"まんなかの値<br>{fmt(pick['debt_to_equity_median'], '.2f')}倍以下"]
+              f"まんなかの値<br>{fmt(pick['debt_to_equity_median'], '.2f')}倍以下{over}"]
     return [
         ["ROE", f"{pct(pick['roe'])}<br>上位{max(1, round((1 - quantile) * 100))}%", "上位25%以内"],
         de,
@@ -453,11 +449,8 @@ def us_detail(data, pick):
     mark = None if latest else year_frac(pick["as_of"])
     # 決算期の軸では、選定に使った最後の期と次の期のあいだに印を置く
     fiscal_mark = None if latest else fiscal_x(pick["ref_fy_end"]) + 0.5
-    history = history_for(data["us_history"].get(pick["cik"], []), pick, data["us_debt_checked"])
+    history = history_for(data["us_history"].get(pick["cik"], []), pick)
     financial = pick["financial_debt_rule_skipped"] == "1"
-    # 金融業で借入のタグが一部しか取れない回は、条件の欄と同じく図と表にも出さない
-    if financial and "(partial)" in pick["debt_tag"]:
-        history = [dict(r, debt_usd="", debt_to_equity="") for r in history]
     per = sorted((r for r in data["us_per"].get(pick["cik"], []) if num(r["per_ftd"]) is not None),
                  key=lambda r: r["ftd_price_date"])
 
@@ -493,6 +486,9 @@ def us_detail(data, pick):
         gaps.append("ROE・負債・純利益は選定の判定に使った決算期の値で、選ばれなかった時期は空く")
     if has_gap([year_frac(r["ftd_price_date"]) for r in per]):
         gaps.append("PER が空く年は、株価か1株利益の値がデータに無い")
+    missing = [r for r in history if num(r["debt_to_equity"]) is None]
+    if 0 < len(missing) < len(history):
+        gaps.append("負債÷自己資本の「—」は、借入の総額か自己資本の値が提出書類から取れない期")
     gap_note = "".join(f'<p class="gap-note">{g}</p>' for g in gaps)
     when = (f"直近の該当銘柄（{pick['as_of']} 時点）" if latest
             else f"{pick['cohort_year']}年4月末の書類に条件を後から当てはめた再現")

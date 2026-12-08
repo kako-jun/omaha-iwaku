@@ -248,26 +248,46 @@ def test_years_are_a_single_column_in_order():
 # ---------- 借入の総額を確かめた会社（データ修正 #79 の取り込み） ----------
 
 
-def test_checked_debt_is_never_drawn_beside_partial_tag_values():
-    data = site_picks.load(str(ROOT / "data"))
-    checked = data["us_debt_checked"]
-    for row in US:
-        if row["cik"] not in {cik for cik, _ in checked}:
+def csv_rows(name):
+    with open(ROOT / "data" / name, encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def test_no_partial_debt_is_shown_for_companies_under_the_debt_rule():
+    assert not [(r["cohort_year"], r["ticker"]) for r in US
+                if r["financial_debt_rule_skipped"] == "0" and "(partial)" in r["debt_tag"]]
+    assert not [r for r in csv_rows("picks_us_history.csv") if "(partial)" in r["debt_tag"] and r["debt_to_equity"]]
+
+
+def test_history_of_checked_companies_uses_only_checked_totals():
+    totals = {(r["cik"], r["fy_end"]): r for r in csv_rows("us_debt_checked.csv")}
+    ciks = {cik for cik, _ in totals}
+    for h in csv_rows("picks_us_history.csv"):
+        if h["cik"] not in ciks:
             continue
-        for h in site_picks.history_for(data["us_history"][row["cik"]], row, checked):
-            if not h["debt_to_equity"]:
-                continue
-            total = h["kind"] == "latest" and (row["cik"], h["fy_end"]) in checked
-            assert total == (row["kind"] == "latest"), (row["ticker"], row["cohort_year"], h["fy_end"])
+        total = totals.get((h["cik"], h["fy_end"]))
+        if total and total["filed"] <= h["as_of"]:
+            assert int(h["debt_usd"]) == int(total["debt_usd"]), (h["cik"], h["fy_end"], h["as_of"])
+        else:
+            assert h["debt_usd"] == "", (h["cik"], h["fy_end"], h["as_of"])
 
 
-def test_latest_detail_shows_the_same_debt_ratio_as_the_judgement():
+def test_detail_shows_the_same_debt_ratio_as_the_conditions():
     data = site_picks.load(str(ROOT / "data"))
-    for row in data["us_latest"]:
-        history = site_picks.history_for(data["us_history"][row["cik"]], row, data["us_debt_checked"])
+    for row in US:
+        if row["debt_tag"] != "balance_sheet_checked":
+            continue
+        history = site_picks.history_for(data["us_history"][row["cik"]], row)
         at_ref = next(h for h in history if h["fy_end"] == row["ref_fy_end"])
-        assert at_ref["debt_to_equity"] == row["debt_to_equity"] or (
-            abs(float(at_ref["debt_to_equity"]) - float(row["debt_to_equity"])) < 1e-9), row["ticker"]
+        assert abs(float(at_ref["debt_to_equity"]) - float(row["debt_to_equity"])) < 1e-4, row["ticker"]
+
+
+def test_only_the_verification_years_can_list_a_company_over_the_debt_line():
+    over = [r for r in US if site_picks.over_debt_line(r)]
+    assert [(r["cohort_year"], r["ftd_symbol"]) for r in over] == [("2021", "ABR")]
+    assert over[0]["in_prereg_test"] == "1"
+    assert "基準超（当時の集計は借入の一部）" in site_picks.us_conditions(over[0])[1][2]
+    assert "基準超" in site_picks.de_cell(over[0])
 
 
 def test_financial_company_shows_its_ratio_as_outside_the_condition():

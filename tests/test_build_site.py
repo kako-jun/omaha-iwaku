@@ -524,7 +524,7 @@ def test_v4_mobile_header_rules(css):
     mobile = re.search(r"@media \(max-width: 620px\) \{(?P<body>.*?)\n\}", css, flags=re.S)
     assert mobile, "モバイル用メディアクエリが無い"
     body = mobile.group("body")
-    assert ".masthead h1" in body and "8.4vw" in body and "white-space: nowrap" in body
+    assert ".masthead h1" in body and "7.9vw" in body and "white-space: nowrap" in body
     assert "flex-basis: 100%" not in body
     for strip in (r"\.top-strip", r"\.date-strip"):
         assert re.search(rf"^{strip} \{{[^}}]*justify-content: space-between", css, flags=re.M)
