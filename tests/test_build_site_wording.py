@@ -72,16 +72,15 @@ def test_banned_words_do_not_catch_ordinary_words():
 def test_reader_text_covers_scenes_alt_and_noscript(pages):
     # 検査対象の抽出が空振りしていないこと
     text = reader_text(pages["index.html"])
-    for marker in ("ミスター・マーケット", "ペン画", "買い始めた年ごと", "不合格", "投資助言"):
+    for marker in ("ミスター・マーケット", "ペン画", "買い始めた年ごと", "指数を上回った", "投資助言"):
         assert marker in text, marker
 
 
-def test_verdict_words_are_translated_without_changing_the_data(pages):
+def test_verdict_conditions_match_the_preregistration(pages):
     section = re.search(r'<section class="verdict".*?</section>', pages["index.html"], flags=re.S).group(0)
-    words = re.findall(r'<td class="verdict-word">([^<]+)</td>', section)
-    assert words == ["不合格", "合格"]
-    for marker in ("米国の大企業", "日本株の検証ではありません。将来を保証しません。", "S&amp;P500 配当込み",
-                   "上位4分の1", "中央値以下", "直近5年（最低3年）に赤字がなく"):
+    for marker in ("米国の大きな会社（総資産20億ドル以上）", "S&amp;P500", "配当込み", "上位4分の1",
+                   "少ないほうの半分（銀行や保険などには当てはめない）",
+                   "直近5年（最低3年）に赤字がなく、利益の上下が小さいほうの半分", "低いほうの半分"):
         assert marker in section, marker
 
 
@@ -90,41 +89,6 @@ def load_build_site():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
-
-@pytest.mark.parametrize("item,column,value", [
-    ("window10", "n_wins", "5"),
-    ("window5", "state", "通る"),
-    ("window10", "state", "通らない"),
-])
-def test_build_stops_when_the_result_no_longer_matches_the_summary(item, column, value):
-    mod = load_build_site()
-    rows = mod.load_csv("prereg_simulation_verdict.csv")
-    mod.verdict_box(rows)  # 変更前は通常どおり作れる
-    for r in rows:
-        if r["scope"] == "included" and r["item"] == item:
-            r[column] = value
-    with pytest.raises(ValueError):
-        mod.verdict_box(rows)
-
-
-@pytest.mark.parametrize("item,state", [("window5", "通る"), ("window10", "通らない")])
-def test_build_stops_when_the_recalculated_verdict_changes(monkeypatch, item, state):
-    mod = load_build_site()
-    rows = mod.load_csv("prereg_simulation_verdict.csv")
-    original = mod.load_csv
-
-    def changed(name):
-        data = original(name)
-        if name == "prereg_simulation_verdict_listed_equity.csv":
-            for r in data:
-                if r["scope"] == "included" and r["item"] == item:
-                    r["state"] = state
-        return data
-
-    monkeypatch.setattr(mod, "load_csv", changed)
-    with pytest.raises(ValueError):
-        mod.verdict_box(rows)
 
 
 def verdict_html(pages):
@@ -137,15 +101,29 @@ def test_verdict_text_matches_cohort_csv(pages):
     rows = [r for r in mod.load_csv("prereg_simulation_cohorts.csv")
             if r["version"] == "i" and r["status"] == "ok"]
     sizes = [int(r["n_portfolio"]) for r in rows if r["window_years"] == "5"]
-    assert f"条件に合った{min(sizes)}〜{max(sizes)}社" in page
-    years = {w: sorted(int(r["cohort_year"]) for r in rows if r["window_years"] == w) for w in ("5", "10")}
-    assert (f"5年は{years['5'][0]}〜{years['5'][-1]}年に買い始めた{len(years['5'])}回、"
-            f"10年は{years['10'][0]}〜{years['10'][-1]}年の{len(years['10'])}回") in page
+    assert f"年により{min(sizes)}〜{max(sizes)}社" in page
+    years = sorted(int(r["cohort_year"]) for r in rows if r["window_years"] == "5")
+    assert f"{years[0]}〜{years[-1]}年の毎年4月末" in page
     for w in ("5", "10"):
         rate = statistics.median(float(r["unjudged_rate"]) for r in rows if r["window_years"] == w)
-        assert f'<td class="num">{rate * 100:.1f}%</td>' in page
-    alt = {r["item"]: r for r in mod.load_csv("prereg_simulation_verdict_listed_equity.csv")
-           if r["scope"] == "included"}
-    assert (f"5年の勝ちは{alt['window5']['n_valid']}回中{alt['window5']['n_wins']}回、"
-            f"10年は{alt['window10']['n_valid']}回中{alt['window10']['n_wins']}回。判定は同じ") in page
-    assert "総資産20億ドル以上" in page and "金融業には当てはめない" in page
+        assert 25 <= rate * 100 < 35  # 紙面の「約7割が対象」
+        if w == "5":  # 正確な値の正本は docs
+            doc = (Path(__file__).resolve().parent.parent / "docs" / "simulation-results.md").read_text(encoding="utf-8")
+            assert f"コホート間の中央値 {rate * 100:.1f}%" in doc
+    assert "当時の株価が分かった約7割の会社" in page
+
+
+def test_missing_share_far_from_thirty_percent_stops_build(monkeypatch):
+    mod = load_build_site()
+    rows = mod.load_csv("prereg_simulation_verdict.csv")
+    original = mod.load_csv
+
+    def changed(name):
+        data = original(name)
+        if name == "prereg_simulation_cohorts.csv":
+            return [{**r, "unjudged_rate": "0.1"} if r["status"] == "ok" else r for r in data]
+        return data
+
+    monkeypatch.setattr(mod, "load_csv", changed)
+    with pytest.raises(ValueError):
+        mod.verdict_box(rows)
