@@ -58,14 +58,19 @@ def test_print_turns_guidance_bar_into_plain_text(css):
 
 
 # ---------- 米国株の検証欄 ----------
-def test_verdict_shows_both_windows_side_by_side(index_html):
+def test_verdict_shows_one_row_per_window(index_html):
     outside = re.sub(r"<(details|noscript)\b.*?</\1>", "", index_html, flags=re.S)
     section = re.search(r'<section class="verdict".*?</section>', outside, flags=re.S).group(0)
-    assert '<th class="num">5年持つ</th><th class="num">10年持つ</th>' in section
     body = re.search(r"<tbody>(.*?)</tbody>", section, flags=re.S).group(1)
-    rows = [re.findall(r"<td[^>]*>(.*?)</td>", r) for r in re.findall(r"<tr>(.*?)</tr>", body)]
-    assert rows == [["11回中7回（64%） ×", "6回中4回（67%） ○"], ["+2.9 ○", "+16.3 ○"],
-                    ["上位36% ×", "上位22% ○"], ["不合格", "合格"]]
+    rows = [[re.sub(r"<[^>]+>", " ", c).split() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", r)]
+            for r in re.findall(r"<tr>(.*?)</tr>", body)]
+    assert rows == [
+        [["5年持つ"], ["11回中7回", "×", "64%"], ["+2.9", "○"], ["上位36%", "×"], ["不合格"]],
+        [["10年持つ"], ["6回中4回", "○", "67%"], ["+16.3", "○"], ["上位22%", "○"], ["合格"]]]
+    # 合格ラインは各列の見出しに添える
+    assert re.findall(r'<span class="verdict-note">(.*?)</span>', section) == [
+        "3分の2以上", "プラス", "上位25%以内", "3つ○で<br>合格"]
+    assert "列名の下は合格ライン" in section
 
 
 # ---------- 基準の一覧 ----------
@@ -131,6 +136,7 @@ def test_narrow_width_fixes_are_present(css):
     rules = _rules(css)
     # 320px の判定表の縮小は、基本の規則より後ろにある
     narrow = re.findall(r"@media \(max-width: 359px\) \{(.*?)\n\}", rules, flags=re.S)
-    assert any(".verdict table { font-size: 12px; }" in b for b in narrow)
+    assert any(".verdict table { font-size: 11px; }" in b for b in narrow)
     base = rules.index(".verdict .verdict-word {")
-    assert base < rules.index(".verdict table { font-size: 12px; }")
+    phone = rules.index(".verdict table { font-size: 12px; }")
+    assert base < phone < rules.index(".verdict table { font-size: 11px; }")

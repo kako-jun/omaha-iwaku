@@ -272,29 +272,34 @@ def verdict_box(verdict_rows):
     w5, w10, _alt = checked_verdict(verdict_rows)
     sizes = [int(r["n_portfolio"]) for r in cohort_rows() if r["window_years"] == "5"]
 
-    def row(label, cell):
-        return f'<tr><th scope="row">{label}</th>' + "".join(cell(r) for r in (w5, w10)) + "</tr>"
+    def judged(value, passed, sub=""):
+        # 印は固定幅にして、列の中で数字の右端と印の位置がそれぞれ縦にそろう
+        below = f'<span class="rate">{sub}</span>' if sub else ""
+        return f'<td class="num">{value}<span class="mark">{MARK[passed]}</span>{below}</td>'
 
-    def wins(r):
+    def row(label, r):
         n, w = int(r["n_valid"]), int(r["n_wins"])
-        return (f'<td class="num">{n}回中{w}回（{w / n * 100:.0f}%） '
-                f'{MARK[r["cond_win_rate"]]}</td>')
-
-    def median(r):
-        return f'<td class="num">{fmt_points(r["median_excess"])} {MARK[r["cond_median_positive"]]}</td>'
-
-    def rank(r):
         # median_T / 2000 が分位（事前登録 §6）。上位何%かに直す
-        return (f'<td class="num">上位{100 - float(r["median_T"]) / 20:.0f}% '
-                f'{MARK[r["cond_quantile"]]}</td>')
+        top = 100 - float(r["median_T"]) / 20
+        return (
+            f'<tr><th scope="row">{label}</th>'
+            + judged(f"{n}回中{w}回", r["cond_win_rate"], f"{w / n * 100:.0f}%")
+            + judged(fmt_points(r["median_excess"]), r["cond_median_positive"])
+            + judged(f"上位{top:.0f}%", r["cond_quantile"])
+            + f'<td class="verdict-word">{VERDICT_JA[r["state"]]}</td></tr>'
+        )
 
-    rows = (
-        row("指数（S&amp;P500 配当込み）に勝った回数<span class=\"verdict-note\">合格ライン: 3分の2以上</span>", wins)
-        + row("指数との差の中央値（ポイント）<span class=\"verdict-note\">中央値は、値の順に並べた真ん中の値。合格ライン: プラス</span>", median)
-        + row("無作為に選んだ場合との順位<span class=\"verdict-note\">合格ライン: 上位25%以内</span>", rank)
-        + row("判定<span class=\"verdict-note\">3つとも○なら合格</span>",
-              lambda r: f'<td class="verdict-word">{VERDICT_JA[r["state"]]}</td>')
+    def head(name, line, cls="num"):
+        return f'<th scope="col" class="{cls}">{name}<span class="verdict-note">{line}</span></th>'
+
+    heads = (
+        '<th scope="col">期間</th>'
+        + head("勝った<br>回数", "3分の2以上")
+        + head("指数との<br>差の中央値", "プラス")
+        + head("無作為<br>との順位", "上位25%以内")
+        + head("判定", "3つ○で<br>合格", "judge")
     )
+    rows = row("5年持つ", w5) + row("10年持つ", w10)
     return f"""
 <section class="verdict" aria-label="米国株の検証">
   <h2>4条件に合う米国の大企業を、毎年まとめて買っていたら<span class="verdict-sub">2011〜2021年の毎年4月末に、条件に合った{min(sizes)}〜{max(sizes)}社を同じ金額ずつ購入した場合</span></h2>
@@ -304,9 +309,10 @@ def verdict_box(verdict_rows):
   </ul>
   <p class="verdict-warning">日本株の検証ではありません。将来を保証しません。</p>
   <div class="table-wrap"><table>
-    <thead><tr><th>判定の内訳</th><th class="num">5年持つ</th><th class="num">10年持つ</th></tr></thead>
+    <thead><tr>{heads}</tr></thead>
     <tbody>{rows}</tbody>
   </table></div>
+  <p class="verdict-key">列名の下は合格ライン。指数はS&amp;P500 配当込みで、差の単位はポイント。中央値は、値の順に並べた真ん中の値。</p>
   <h3>4つの条件</h3>
   <ol>
     <li><b>ROEが高い</b>: 対象の会社の上位4分の1。ROEは、純資産（株主の持ち分）に対する1年の利益の割合</li>
@@ -347,13 +353,14 @@ def verdict_notes(verdict_rows):
   </ul>
   <ul>
     <li>合格ラインと手順は結果を見る前に決め、見てから変えていない</li>
-    <li>「無作為に選んだ場合との順位」は、同じ社数を無作為に選ぶ試行1,000回の中での位置（買い始めた年ごとの順位の中央値）</li>
-    <li>後で株価の取り方（銘柄コードの選び方）を直して計算し直すと、5年の勝ちは{a5['n_valid']}回中{a5['n_wins']}回、10年は{a10['n_valid']}回中{a10['n_wins']}回。判定は同じ。合格ラインの表は、最初に決めた方法の数字</li>
+    <li>「無作為との順位」は、同じ社数を無作為に選ぶ試行1,000回の中での位置（買い始めた年ごとの順位の中央値）</li>
+    <li>後で株価の取り方（銘柄コードの選び方）を直して計算し直すと、5年の勝ちは{a5['n_valid']}回中{a5['n_wins']}回、10年は{a10['n_valid']}回中{a10['n_wins']}回。判定は同じ。判定の表は、最初に決めた方法の数字</li>
   </ul>
+  <p class="table-title">PER以外の3条件に合ったのに、株価がなく外した会社の割合（買い始めた年ごとの割合の中央値）</p>
   <table>
-    <thead><tr><th>PER以外の3条件に合ったのに、株価がなく外した会社の割合（買い始めた年ごとの割合の中央値）</th><th class="num">割合</th></tr></thead>
-    <tbody><tr><td>2011〜2021年に買い始めた{len([r for r in rows if r['window_years'] == '5'])}回</td><td class="num">{missing['5']:.1f}%</td></tr>
-    <tr><td>2011〜2016年に買い始めた{w10['n_valid']}回</td><td class="num">{missing['10']:.1f}%</td></tr></tbody>
+    <thead><tr><th scope="col">期間</th><th scope="col">買い始めた年</th><th scope="col" class="num">回数</th><th scope="col" class="num">外した割合</th></tr></thead>
+    <tbody><tr><th scope="row">5年持つ</th><td>2011〜2021年</td><td class="num">{len([r for r in rows if r['window_years'] == '5'])}回</td><td class="num">{missing['5']:.1f}%</td></tr>
+    <tr><th scope="row">10年持つ</th><td>2011〜2016年</td><td class="num">{w10['n_valid']}回</td><td class="num">{missing['10']:.1f}%</td></tr></tbody>
   </table>
 </section>"""
 

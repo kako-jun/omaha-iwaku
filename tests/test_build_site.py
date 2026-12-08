@@ -545,8 +545,9 @@ def test_v5_numeric_alignment_rules(index_html, css):
     assert css.count("font-variant-numeric: tabular-nums") >= 2
     assert re.search(r"td\.num, th\.num \{ text-align: right", css)
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert '<td class="num">11回中7回（64%） ×</td>' in verdict
-    assert '<td class="num">+16.3 ○</td>' in verdict
+    assert ('<td class="num">11回中7回<span class="mark">×</span>'
+            '<span class="rate">64%</span></td>') in verdict
+    assert '<td class="num">+16.3<span class="mark">○</span></td>' in verdict
 
 
 def test_all_full_dates_are_iso(index_html):
