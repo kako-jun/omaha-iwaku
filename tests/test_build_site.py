@@ -513,8 +513,9 @@ def test_radar_svg_hexagon_with_six_axes(detail_html):
     assert shape and len(shape.group(1).split()) == 6  # 六角形の頂点6つ
     assert svg.count('class="radar-grid"') == 4  # グリッド4環
     for label in ("ROE", "Debt / Equity", "Earnings Stability", "PER",
-                  "PBR (provisional)", "Years Observed (provisional)"):
+                  "PBR", "Years Observed"):
         assert f">{label}</text>" in svg, label
+    assert svg.count(">(provisional)</text>") == 2  # 仮の2軸は2行目に注記
     # 仮の2軸であることの説明がページ側にもある
     assert "仮の2軸" in detail_html
 

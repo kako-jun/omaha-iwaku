@@ -934,9 +934,13 @@ def radar_svg(h):
         pts.append(f"{px:.1f},{py:.1f}")
         lx, ly = cx + (r_max + 30) * math.cos(ang), cy + (r_max + 26) * math.sin(ang)
         anchor = "middle" if abs(math.cos(ang)) < 0.3 else ("start" if math.cos(ang) > 0 else "end")
-        labels.append(
-            f'<text class="radar-label" x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}">{esc(name)}</text>'
-            f'<text class="radar-value" x="{lx:.1f}" y="{ly + 15:.1f}" text-anchor="{anchor}">{esc(raw)}</text>'
+        # 注記「(provisional)」は2行目に送る: 1行だと左側の軸名が viewBox から欠ける
+        head, paren, rest = name.partition(" (")
+        lines = [("radar-label", head)] + ([("radar-value", "(" + rest)] if paren else [])
+        lines.append(("radar-value", raw))
+        labels.extend(
+            f'<text class="{cls}" x="{lx:.1f}" y="{ly + 15 * n:.1f}" text-anchor="{anchor}">{esc(text)}</text>'
+            for n, (cls, text) in enumerate(lines)
         )
         if score is not None:
             labels.append(f'<circle class="radar-dot" cx="{px:.1f}" cy="{py:.1f}" r="3.5"/>')

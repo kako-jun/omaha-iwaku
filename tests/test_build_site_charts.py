@@ -672,10 +672,10 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # Issue #44（基準と代表引用の追加・原文欄の折りたたみ）と、Issue #42 の分割表
 # （列幅規則とコメントで style.css +2,942 bytes、買付期間の日付の包みなどで
 # index.html +292 bytes）を含む（2026-12-09 実測）。
-# Issue #50（基準の表の廃止ほか重複の解消）で index.html は -12.3KB、詳細ページと
+# Issue #50（基準の表の廃止ほか重複の解消）で index.html は約 -12KB、詳細ページと
 # style.css も縮んだ（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 17989, "stocks/ibm.html": 1582, "style.css": 11074}
-EXPECTED_TOTAL_DELTA = 54814
+EXPECTED_DELTAS = {"index.html": 17965, "stocks/ibm.html": 1716, "style.css": 11665}
+EXPECTED_TOTAL_DELTA = 55515
 
 
 @pytest.fixture(scope="module")
@@ -875,10 +875,30 @@ _ISSUE50_REWRITES = (
 )
 
 
+def _split_provisional(m):
+    """レーダーの「軸名 (provisional)」を2行に分けた現行の形にする。"""
+    cls, x, y, anchor, name, value = m.groups()
+    attrs = f'x="{x}" y="{{}}" text-anchor="{anchor}"'
+    return (f'<text class="{cls}" {attrs.format(y)}>{name}</text>'
+            f'<text class="radar-value" {attrs.format(f"{float(y) + 15:.1f}")}>(provisional)</text>'
+            f'<text class="radar-value" {attrs.format(f"{float(y) + 30:.1f}")}>{value}</text>')
+
+
 def _apply_issue50(page):
     for pattern, new in _ISSUE50_REWRITES:
         page = re.sub(pattern, new, page, flags=re.S)
-    return page
+    page = re.sub(
+        r'<text class="(radar-label)" x="([^"]+)" y="([^"]+)" text-anchor="([^"]+)">'
+        r'([^<]+) \(provisional\)</text><text class="radar-value"[^>]*>([^<]*)</text>',
+        _split_provisional, page)
+    # C06 の代表引用の片方を、同じ定型文の1986年から1995年の一節へ差し替えた
+    return re.sub(
+        r'<blockquote><p>(?:(?!</p>).)*</p><footer>Berkshire Hathaway Letter 1986 — '
+        r'<a href="[^"]*/1986\.html"',
+        '<blockquote><p>&ldquo;In any case, why potential buyers even look at projections '
+        'prepared by sellers baffles me. Charlie and I never give them a glance&rdquo;</p>'
+        '<footer>Berkshire Hathaway Letter 1995 — '
+        '<a href="https://www.berkshirehathaway.com/letters/1995.html"', page)
 
 
 def _normalized_without_chart(page):

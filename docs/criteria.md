@@ -30,7 +30,7 @@
 | C03 | 事業そのものの経済性が良いこと<br>Sound business economics first | 銘柄選び | qualitative | — | 1979, 1980, 1982, 1989, 1990, 2006, 2007 |
 | C04 | 経済的な堀（持続的な競争優位）<br>Durable competitive advantage (moat) | 銘柄選び | qualitative | — | 1978, 1982, 1983, 1991, 1992, 1993, 1994, 1995, 2000, 2005, 2007, 2012, 2013, 2023 |
 | C05 | 価格決定力<br>Pricing power | 銘柄選び | qualitative | — | 1981, 1983, 1988, 1990, 1991, 2011, 2014 |
-| C06 | 一貫した収益力<br>Consistent earning power | 銘柄選び | quantitative | ni_cv, loss_years | 1982, 1986, 1989, 2014 |
+| C06 | 一貫した収益力<br>Consistent earning power | 銘柄選び | quantitative | ni_cv, loss_years | 1982, 1986, 1989, 1995, 2014 |
 | C07 | 借入に頼らない高い株主資本利益率<br>High return on equity with little debt | 銘柄選び | quantitative | roe, debt_to_equity | 1977, 1979, 1982, 1987, 2014 |
 | C08 | 少ない追加投資で、または高い収益率の再投資で成長できること<br>Capital-light or high-return growth | 銘柄選び | quantitative | — | 1981, 1983, 1985, 1987, 1991, 1992, 2000, 2007, 2009, 2014, 2019, 2020, 2023 |
 | C09 | オーナー利益と内在価値<br>Owner earnings and intrinsic value | 銘柄選び | quantitative | — | 1980, 1983, 1986, 1989, 1990, 1992, 1994, 2000, 2018, 2021 |

@@ -484,6 +484,15 @@ a:focus-visible,
    final 「い」 on the next line at narrow widths. */
 .verdict .verdict-word { font-size: 17px; font-weight: 900; white-space: nowrap; }
 
+/* At 320px the verdict table steps down so it fits without scrolling. */
+@media (max-width: 359px) {
+  .verdict { padding-left: 10px; padding-right: 10px; }
+  .verdict table { font-size: 12px; }
+  .verdict th, .verdict td { padding-right: 3px; }
+  .verdict thead th { font-size: 10.5px; letter-spacing: 0; }
+  .verdict .verdict-word { font-size: 15px; }
+}
+
 /* ---------- Market index band and stacked market sections (v7) ---------- */
 .market-index {
   font-size: 11.5px;
@@ -543,6 +552,10 @@ a:focus-visible,
   text-underline-offset: 2px;
 }
 .stock-dialog p { font-size: 13.5px; line-height: 1.45; margin: 6px 0; text-align: justify; }
+/* The spaced-out English labels must not be justified like the prose. */
+.stock-dialog p.kicker, .stock-dialog p.byline { text-align: left; }
+.stock-dialog p.kicker { font-size: 12px; }
+.stock-dialog p.byline { font-size: 10.5px; }
 
 /* ---------- Cumulative return chart (per-stock figure) ---------- */
 /* Same figure treatment as the scene illustration: a hairline frame on the
