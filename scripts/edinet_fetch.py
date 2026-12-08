@@ -27,7 +27,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from datetime import date, timedelta
+import zlib
+from datetime import date, datetime, timedelta, timezone
 
 import prereg_a_stage as pas
 
@@ -41,6 +42,7 @@ UA = "omaha-iwaku research"
 DEFAULT_INTERVAL = 2.0     # 秒。仕様書に上限の数値は無い（短時間の大量アクセスは禁止・429 あり）
 MIN_INTERVAL = 1.0
 SCHEMA = 1
+JST = timezone(timedelta(hours=9))   # EDINET の日付は日本時間
 CSV_FIELD_LIMIT = 100_000_000   # 注記の本文（TextBlock）は csv の既定の上限 128KB を超える
 
 # 内国会社の有価証券報告書（府令 010、第三号様式・第三号の二様式）。外国会社・投資信託などは入れない
@@ -76,7 +78,11 @@ DEBT_JGAAP = [_PFS % t for t in (
     "CommercialPapersLiabilities", "ShortTermBondsPayable", "CurrentPortionOfBonds", "BondsPayable",
     "ConvertibleBonds", "CurrentPortionOfConvertibleBonds", "ConvertibleBondTypeBondsWithSubscriptionRightsToShares",
     "BondsWithSubscriptionRightsToSharesNCL", "CurrentPortionOfBondsWithSubscriptionRightsToShares")]
-# IFRS は区分（流動 CL・非流動 NCL・流動性配列 Liabilities）ごとに、合算の科目があればそれ、無ければ内訳を足す
+# 日本基準の固定負債の科目。1 つも取れなければ欠損（事前登録の pick_debt も流動分だけでは値にしない）
+DEBT_JGAAP_NONCURRENT = {_PFS % t for t in (
+    "LongTermLoansPayable", "BondsPayable", "ConvertibleBonds",
+    "ConvertibleBondTypeBondsWithSubscriptionRightsToShares", "BondsWithSubscriptionRightsToSharesNCL")}
+# IFRS は区分（流動 CL・非流動 NCL・区分なし Liabilities）の合算の科目と内訳から合計を作る（規則は docs/japan-screen.md）
 IFRS_DEBT_SIDES = ["CL", "NCL"]
 IFRS_DEBT_TOTALS = ["InterestBearingLiabilities%sIFRS", "BondsAndBorrowings%sIFRS"]
 IFRS_DEBT_PARTS = ["BondsPayable%sIFRS", "Borrowings%sIFRS"]
@@ -94,7 +100,8 @@ class EdinetError(Exception):
 
 def select_reports(entries):
     """書類一覧の行（全日分を日付順に連結）から、会社ごとの最新の有価証券報告書と訂正を選ぶ。
-    戻り値: {edinetCode: {"doc": 行, "amendments": [行（提出順）]}}。取下げ・不開示の書類は使わない。"""
+    戻り値: {edinetCode: {"doc": 行, "amendments": [行（提出順）], "unresolved": [書類管理番号]}}。
+    取下げ・不開示の書類は使わない。unresolved は親をたどれない訂正（適用せず、印を付ける）。"""
     dropped, hidden = set(), set()
     for e in entries:
         if e.get("withdrawalStatus") == "2":
@@ -122,14 +129,32 @@ def select_reports(entries):
         cur = best.get(e["edinetCode"])
         if cur is None or key > cur[0]:
             best[e["edinetCode"]] = (key, e)
-    out = {code: {"doc": e, "amendments": []} for code, (_, e) in best.items()}
+    out = {code: {"doc": e, "amendments": [], "unresolved": []} for code, (_, e) in best.items()}
     for e in sorted(docs.values(), key=lambda x: (x.get("submitDateTime") or "", x["docID"])):
         if e.get("docTypeCode") != AMEND_TYPE or e.get("formCode") not in AMEND_FORMS:
             continue
         sel = out.get(e["edinetCode"])
-        if sel and e.get("parentDocID") == sel["doc"]["docID"]:
+        if not sel:
+            continue
+        root = amendment_root(e, docs)
+        if root == sel["doc"]["docID"]:
             sel["amendments"].append(e)
+        elif root is None and (e.get("periodEnd") or "") in ("", sel["doc"].get("periodEnd")):
+            sel["unresolved"].append(e["docID"])
     return out
+
+
+def amendment_root(entry, docs):
+    """訂正の親をたどって（訂正の訂正も）、元の有価証券報告書の書類管理番号を返す。たどれなければ None。"""
+    seen = set()
+    while entry.get("docTypeCode") == AMEND_TYPE:
+        if entry["docID"] in seen:
+            return None
+        seen.add(entry["docID"])
+        entry = docs.get(entry.get("parentDocID"))
+        if entry is None:
+            return None
+    return entry["docID"] if entry.get("docTypeCode") == REPORT_TYPE else None
 
 
 # ---------- 純粋関数: CSV と抽出 ----------
@@ -143,22 +168,20 @@ def decode_csv(raw):
 
 def parse_csv(text):
     """未確認: タブ区切りで「要素ID・コンテキストID・ユニットID・値」の列がある想定。
-    {(要素ID, コンテキストID): (ユニットID, 値の文字列)}。必須の列が無ければ ValueError。"""
+    {(要素ID, コンテキストID): (ユニットID, 値の文字列)}。必須の列（単位を含む）が無ければ ValueError。"""
     csv.field_size_limit(CSV_FIELD_LIMIT)
     rows = csv.reader(io.StringIO(text, newline=""), delimiter="\t")
     header = next(rows, [])
     ix = {h.strip(): i for i, h in enumerate(header)}
-    missing = [c for c in ("要素ID", "コンテキストID", "値") if c not in ix]
+    missing = [c for c in ("要素ID", "コンテキストID", "ユニットID", "値") if c not in ix]
     if missing:
         raise ValueError("CSV に想定の列が無い: %s" % ", ".join(missing))
-    unit = ix.get("ユニットID")
-    need = max(ix["要素ID"], ix["コンテキストID"], ix["値"])
+    need = max(ix["要素ID"], ix["コンテキストID"], ix["ユニットID"], ix["値"])
     facts = {}
     for r in rows:
         if len(r) <= need:
             continue
-        u = r[unit].strip() if unit is not None and unit < len(r) else ""
-        facts[(r[ix["要素ID"]].strip(), r[ix["コンテキストID"]].strip())] = (u, r[ix["値"]].strip())
+        facts[(r[ix["要素ID"]].strip(), r[ix["コンテキストID"]].strip())] = (r[ix["ユニットID"]].strip(), r[ix["値"]].strip())
     return facts
 
 
@@ -176,8 +199,8 @@ def read_zip_facts(path):
 
 
 def to_number(unit, text, want_unit):
-    """数値にできないもの（空・「－」など）と、単位が違うもの（外貨建てなど）は None。"""
-    if unit and unit != want_unit:
+    """数値にできないもの（空・「－」など）と、単位が違う・無いもの（外貨建てなど）は None。"""
+    if unit != want_unit:
         return None
     try:
         v = float(text)
@@ -217,34 +240,61 @@ def pick_equity(facts, ctx):
     return None, ""
 
 
+def found_values(facts, elements, ctx):
+    """取れた要素を全部 [(値, 要素ID)] で返す。"""
+    return [x for x in (first_value(facts, [el], ctx) for el in elements) if x[0] is not None]
+
+
+def added(found):
+    return sum(v for v, _ in found), [el for _, el in found]
+
+
+def ifrs_side(facts, ctx, side):
+    """流動（CL）か非流動（NCL）の合計 (値, 要素ID のリスト)。作れなければ None。"""
+    candidates = [(v, [el]) for v, el in found_values(facts, [_IGP % (t % side) for t in IFRS_DEBT_TOTALS], ctx)]
+    parts = found_values(facts, [_IGP % (t % side) for t in IFRS_DEBT_PARTS], ctx)
+    extra = found_values(facts, [_IGP % IFRS_DEBT_CL_EXTRA], ctx) if side == "CL" else []
+    # 「借入金」が「1年内返済予定の長期借入金」を含むかは未確認。両方あるときは内訳を足さない
+    overlap = extra and any(el == _IGP % "BorrowingsCLIFRS" for _, el in parts)
+    if (parts or extra) and not overlap:
+        candidates.append(added(parts + extra))
+    return max(candidates, key=lambda c: c[0]) if candidates else None
+
+
+def ifrs_debt(facts, ctx):
+    """(値または None, 要素ID のリスト, IFRS の負債の要素が 1 つでもあったか)。"""
+    sides = [ifrs_side(facts, ctx, s) for s in IFRS_DEBT_SIDES]
+    whole = [(v, [el]) for v, el in
+             found_values(facts, [_IGP % (t % "Liabilities") for t in IFRS_DEBT_TOTALS], ctx)]
+    lone = found_values(facts, [_IGP % (t % "Liabilities") for t in IFRS_DEBT_PARTS], ctx)
+    if len(lone) == len(IFRS_DEBT_PARTS):
+        whole.append(added(lone))
+    candidates = list(whole)
+    if all(sides):   # 片側だけでは合計とみなさない
+        candidates.append((sides[0][0] + sides[1][0], sides[0][1] + sides[1][1]))
+    any_found = bool(whole or lone or any(sides) or found_values(facts, [_IGP % IFRS_DEBT_CL_EXTRA], ctx)
+                     or found_values(facts, [_IGP % "BorrowingsCLIFRS"], ctx))
+    if not candidates:
+        return None, [], any_found
+    value, tags = max(candidates, key=lambda c: c[0])
+    if value < added(lone)[0]:   # 区分なしの内訳より小さい合計は、拾い漏れがある
+        return None, [], any_found
+    return value, tags, any_found
+
+
 def pick_debt(facts, ctx, standard):
-    """(有利子負債, 足した要素ID)。1 つも取れなければ (None, [])。0 とはみなさない（事前登録と同じく欠損）。
+    """(有利子負債, 使った要素ID)。合計と言えるものが作れなければ (None, [])。0 とはみなさない。
     米国基準は要素の候補が無いので常に欠損。"""
     if standard == "US GAAP":
         return None, []
-    found = []
     if standard in ("IFRS", "JMIS", ""):
-        for side in IFRS_DEBT_SIDES:
-            total, el = first_value(facts, [_IGP % (t % side) for t in IFRS_DEBT_TOTALS], ctx)
-            if total is not None:
-                found.append((total, el))
-                continue
-            parts = [_IGP % (t % side) for t in IFRS_DEBT_PARTS]
-            if side == "CL":
-                parts.append(_IGP % IFRS_DEBT_CL_EXTRA)
-            found += [x for x in (first_value(facts, [p], ctx) for p in parts) if x[0] is not None]
-        if not found:   # 流動・非流動に分けない表示
-            total, el = first_value(facts, [_IGP % (t % "Liabilities") for t in IFRS_DEBT_TOTALS], ctx)
-            if total is not None:
-                found.append((total, el))
-            else:
-                found += [x for x in (first_value(facts, [_IGP % (t % "Liabilities")], ctx)
-                                      for t in IFRS_DEBT_PARTS) if x[0] is not None]
-    if standard == "Japan GAAP" or (standard == "" and not found):
-        found = [x for x in (first_value(facts, [el], ctx) for el in DEBT_JGAAP) if x[0] is not None]
-    if not found:
+        value, tags, any_found = ifrs_debt(facts, ctx)
+        if standard or any_found:
+            return value, tags
+    found = found_values(facts, DEBT_JGAAP, ctx)
+    if not any(el in DEBT_JGAAP_NONCURRENT for _, el in found):
         return None, []
-    return sum(v for v, _ in found), [el for _, el in found]
+    return added(found)
 
 
 def is_consolidated(facts):
@@ -281,6 +331,26 @@ def parse_codelist(raw_zip):
         header = next(rows)
         code, industry = header.index("ＥＤＩＮＥＴコード"), header.index("提出者業種")
         return {r[code]: r[industry] for r in rows if len(r) > max(code, industry)}
+
+
+def is_entry_list(rows):
+    return isinstance(rows, list) and all(isinstance(r, dict) for r in rows)
+
+
+def is_valid_zip(source):
+    """ZIP として開けて、中身の検査値が合うか。source はパスかファイル風のオブジェクト。"""
+    try:
+        with zipfile.ZipFile(source) as z:
+            return z.testzip() is None
+    except (OSError, zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError):
+        return False
+
+
+def valid_codelist(raw):
+    try:
+        return bool(parse_codelist(raw))
+    except (zipfile.BadZipFile, zlib.error, StopIteration, ValueError, csv.Error, EOFError, RuntimeError):
+        return False
 
 
 # ---------- 副作用: 取得 ----------
@@ -337,8 +407,12 @@ class Client:
 
     def document_list(self, day):
         _, body = self._api("documents.json", {"date": day.isoformat(), "type": 2}, "書類一覧 %s" % day)
-        data = json.loads(body.decode("utf-8"))
-        if str(data.get("metadata", {}).get("status")) != "200" or not isinstance(data.get("results"), list):
+        try:
+            data = json.loads(body.decode("utf-8"))
+            ok = str(data["metadata"]["status"]) == "200" and is_entry_list(data["results"])
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
             raise EdinetError("書類一覧の形が想定と違います（%s）" % day)
         return data["results"]
 
@@ -346,7 +420,7 @@ class Client:
         if not re.fullmatch(r"[0-9A-Za-z]+", doc_id):
             raise EdinetError("書類管理番号の形が想定と違います")
         ctype, body = self._api("documents/%s" % doc_id, {"type": 5}, "CSV %s" % doc_id)
-        if not body.startswith(b"PK"):
+        if not is_valid_zip(io.BytesIO(body)):
             raise EdinetError("CSV の応答が ZIP ではありません（%s、Content-Type %s）" % (doc_id, ctype))
         return body
 
@@ -394,19 +468,49 @@ def csv_path(cache, doc_id):
     return os.path.join(cache, "csv", doc_id + ".zip")
 
 
+def read_list(path):
+    """キャッシュの書類一覧。無い・壊れているときは None（fetch が取り直す）。"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            rows = json.load(f)
+    except (FileNotFoundError, ValueError):
+        return None
+    return rows if is_entry_list(rows) else None
+
+
 def load_entries(cache, as_of):
     """キャッシュ済みの書類一覧を日付順に連結する。1 日でも欠けたら母集団が欠けるので止める。"""
     entries, missing = [], []
     for day in list_dates(as_of):
-        try:
-            with open(list_path(cache, day), encoding="utf-8") as f:
-                entries += json.load(f)
-        except FileNotFoundError:
+        rows = read_list(list_path(cache, day))
+        if rows is None:
             missing.append(day)
+        else:
+            entries += rows
     if missing:
-        raise EdinetError("書類一覧が未取得の日が %d 日あります（最初は %s）。先に fetch してください。"
+        raise EdinetError("書類一覧が未取得または壊れている日が %d 日あります（最初は %s）。先に fetch してください。"
                           % (len(missing), missing[0]))
     return entries
+
+
+def update_codelist(client, cache):
+    """取れたものが読めるときだけ置き換える。読めなければ手元の正常なものを残す。"""
+    path = os.path.join(cache, "Edinetcode.zip")
+    try:
+        raw = client.codelist()
+    except EdinetError:
+        raw = b""
+    if valid_codelist(raw):
+        write_atomic(path, raw)
+        return
+    try:
+        with open(path, "rb") as f:
+            usable = valid_codelist(f.read())
+    except FileNotFoundError:
+        usable = False
+    if not usable:
+        raise EdinetError("EDINET コードリストを取得できません（応答が読めない）。")
+    print("警告: EDINET コードリストを更新できないので、手元のものを使います", file=sys.stderr)
 
 
 def wanted_docs(selected):
@@ -421,13 +525,13 @@ def wanted_docs(selected):
 def fetch(client, cache, as_of, limit=None, refresh_list=False):
     """戻り値: CSV を取れなかった書類管理番号のリスト。"""
     for day in list_dates(as_of):
-        if refresh_list or not os.path.exists(list_path(cache, day)):
+        if refresh_list or read_list(list_path(cache, day)) is None:
             rows = client.document_list(day)
             write_atomic(list_path(cache, day), json.dumps(rows, ensure_ascii=False).encode("utf-8"))
             print("list", day, len(rows), flush=True)
-    write_atomic(os.path.join(cache, "Edinetcode.zip"), client.codelist())
+    update_codelist(client, cache)
     todo = [d for d in wanted_docs(select_reports(load_entries(cache, as_of)))
-            if not os.path.exists(csv_path(cache, d))]
+            if not is_valid_zip(csv_path(cache, d))]
     print("CSV 未取得 %d 件" % len(todo), flush=True)
     failed, streak = [], 0
     for i, doc_id in enumerate(todo[:limit], 1):
@@ -445,33 +549,38 @@ def fetch(client, cache, as_of, limit=None, refresh_list=False):
     return failed
 
 
-def build_record(sel, industries, cache):
+def build_record(sel, industries, cache, as_of):
     """1 社のレコード。CSV が使えないときも extract_error を持つレコードにして、件数を落とさない。"""
     doc = sel["doc"]
     sec = (doc.get("secCode") or "").strip()
-    rec = {"schema": SCHEMA, "edinet_code": doc["edinetCode"], "sec_code": sec,
+    rec = {"schema": SCHEMA, "as_of": as_of.isoformat(), "edinet_code": doc["edinetCode"], "sec_code": sec,
            "name": doc.get("filerName") or "", "industry": industries.get(doc["edinetCode"], ""),
            "doc_id": doc["docID"], "period_end": doc.get("periodEnd") or "",
-           "submitted": doc.get("submitDateTime") or "", "amended_doc_ids": [], "extract_error": ""}
+           "submitted": doc.get("submitDateTime") or "", "amended_doc_ids": [],
+           "unapplied_amendment_ids": list(sel["unresolved"]), "extract_error": ""}
     if doc.get("csvFlag") != "1":
         rec["extract_error"] = "no_csv"
         return rec
     if not os.path.exists(csv_path(cache, doc["docID"])):
         rec["extract_error"] = "csv_not_downloaded"
         return rec
-    try:
+    errors = (ValueError, csv.Error, zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError)
+    try:                      # UnicodeDecodeError は ValueError に含まれる
         facts = read_zip_facts(csv_path(cache, doc["docID"]))
-        for a in sel["amendments"]:      # 訂正に載った値で上書きする（未確認: 訂正の CSV の中身）
-            if a.get("csvFlag") != "1":
-                continue
-            if not os.path.exists(csv_path(cache, a["docID"])):
-                rec["extract_error"] = "csv_not_downloaded"
-                return rec
-            facts.update(read_zip_facts(csv_path(cache, a["docID"])))
-            rec["amended_doc_ids"].append(a["docID"])
-    except (ValueError, csv.Error, zipfile.BadZipFile):   # UnicodeDecodeError は ValueError に含まれる
+    except errors:
         rec["extract_error"] = "csv_parse_failed"
         return rec
+    for a in sel["amendments"]:      # 訂正に載った値で上書きする（未確認: 訂正の CSV の中身）
+        if a.get("csvFlag") == "1" and not os.path.exists(csv_path(cache, a["docID"])):
+            rec["extract_error"] = "csv_not_downloaded"
+            return rec
+        try:
+            if a.get("csvFlag") != "1":
+                raise ValueError("訂正に CSV が無い")
+            facts.update(read_zip_facts(csv_path(cache, a["docID"])))
+            rec["amended_doc_ids"].append(a["docID"])
+        except errors:
+            rec["unapplied_amendment_ids"].append(a["docID"])
     rec.update(extract(facts))
     return rec
 
@@ -480,17 +589,24 @@ def build_records(cache, as_of):
     selected = select_reports(load_entries(cache, as_of))
     try:
         with open(os.path.join(cache, "Edinetcode.zip"), "rb") as f:
-            industries = parse_codelist(f.read())
+            raw = f.read()
     except FileNotFoundError:
-        raise EdinetError("EDINET コードリストがありません。先に fetch してください。") from None
-    return [build_record(selected[c], industries, cache) for c in sorted(selected)]
+        raw = b""
+    if not valid_codelist(raw):
+        raise EdinetError("EDINET コードリストが無いか壊れています。先に fetch してください。")
+    industries = parse_codelist(raw)
+    return [build_record(selected[c], industries, cache, as_of) for c in sorted(selected)]
+
+
+def jst_yesterday(now=None):
+    return (now or datetime.now(JST)).astimezone(JST).date() - timedelta(days=1)
 
 
 def main(argv=None):
-    yesterday = date.today() - timedelta(days=1)
+    yesterday = jst_yesterday()
     ap = argparse.ArgumentParser(description="EDINET の有価証券報告書から正規化レコードを作る（Issue #47）")
     ap.add_argument("cmd", choices=["fetch", "extract"])
-    ap.add_argument("--as-of", type=date.fromisoformat, default=yesterday, help="基準日（既定は昨日）")
+    ap.add_argument("--as-of", type=date.fromisoformat, default=yesterday, help="基準日（既定は日本時間の昨日）")
     ap.add_argument("--cache", default=DEFAULT_CACHE)
     ap.add_argument("--out", help="extract の出力（既定 <cache>/records-<基準日>.jsonl）")
     ap.add_argument("--interval", type=float, default=DEFAULT_INTERVAL, help="リクエスト間隔の秒数（下限 1）")
@@ -498,7 +614,7 @@ def main(argv=None):
     ap.add_argument("--refresh-list", action="store_true", help="書類一覧を取り直す（取下げ・不開示の反映）")
     a = ap.parse_args(argv)
     if a.as_of > yesterday:
-        ap.error("--as-of は昨日以前にしてください（当日の書類一覧は更新中）")
+        ap.error("--as-of は日本時間の昨日以前にしてください（当日の書類一覧は更新中）")
     if a.limit is not None and a.limit < 0:
         ap.error("--limit は 0 以上")
     try:

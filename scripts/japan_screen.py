@@ -7,6 +7,7 @@ A 段（C07・C17・C06）の判定は凍結済みの scripts/prereg_a_stage.py 
 使い方:
   uv run python3 scripts/japan_screen.py --records .cache/edinet/records-YYYY-MM-DD.jsonl --as-of YYYY-MM-DD [--out DIR]
 通過した会社は全件を証券コード順に出す（順位付け・手による取捨はしない）。
+欠けている・疑わしいときは合格にしない。データが足りないとき（complete=false）は passed.csv を出さず、終了コード 2。
 """
 import argparse
 import csv
@@ -32,13 +33,18 @@ ATTRIBUTION = ("出典：EDINET閲覧（提出）サイト（https://disclosure2
 DISCLAIMER = "情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。"
 
 # 母集団から除く理由（上から順に最初に当たったもの 1 つに数える）
-EXCLUSIONS = ["extract_error", "period_end_missing", "filed_after_as_of", "period_after_as_of", "stale_period",
+EXCLUSIONS = ["extract_error", "period_end_missing", "submitted_missing", "filed_after_as_of", "period_after_as_of", "stale_period",
               "total_assets_missing", "below_size", "equity_missing", "non_positive_equity", "net_income_missing"]
 
 COMPANY_FIELDS = ["sec_code", "name", "edinet_code", "doc_id", "period_end", "submitted", "industry", "financial",
                   "accounting_standard", "consolidated", "excluded", "total_assets", "equity", "equity_basis",
                   "roe", "debt", "debt_to_equity", "ni_periods", "loss_years", "ni_cv", "per",
-                  "c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "passed"]
+                  "c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "ni_gap", "unapplied_amendments",
+                  "passed"]
+
+# 結果として使わない線（4 条件の閾値ではなく、データの欠けの検査。実データを見る前に置いた暫定値）
+QUALITY_LIMITS = {"extract_error": 0.05, "key_value_missing": 0.05,
+                  "debt_missing_nonfinancial": 0.5, "per_missing_listed": 0.5}
 
 
 def number(v):
@@ -61,6 +67,14 @@ def history(rec):
     return [v for v in (number(x) for x in ni[:5]) if v is not None]
 
 
+def has_gap(rec):
+    """直近 5 期の途中に欠けた年があるか（古い側がまとめて無いのは欠けに数えない）。"""
+    present = [number(x) is not None for x in (rec.get("net_income") or [])[:5]]
+    while present and not present[-1]:
+        present.pop()
+    return not all(present)
+
+
 def exclusion_reason(rec, as_of):
     if rec.get("extract_error"):
         return "extract_error"
@@ -68,7 +82,9 @@ def exclusion_reason(rec, as_of):
     if end is None:
         return "period_end_missing"
     filed = parse_day(rec.get("submitted"))
-    if filed is not None and filed > as_of:
+    if filed is None:
+        return "submitted_missing"
+    if filed > as_of:
         return "filed_after_as_of"
     if end > as_of:
         return "period_after_as_of"
@@ -116,9 +132,18 @@ def screen(records, as_of):
     if bad:
         raise ValueError("未対応の schema: %s" % ", ".join(bad))
 
+    other = sorted({str(r.get("as_of")) for r in records if r.get("as_of") != as_of.isoformat()})
+    if other:
+        raise ValueError("レコードの生成時の基準日（%s）が --as-of %s と違う" % (", ".join(other[:5]), as_of))
+
     reasons = {r["edinet_code"]: exclusion_reason(r, as_of) for r in records}
     pop = {r["edinet_code"]: r for r in records if not reasons[r["edinet_code"]]}
     a_row, a_res = pas.a_stage({c: to_snapshot(r) for c, r in pop.items()})
+
+    # C06: 欠けた年が赤字でも通りうるので不合格にする（中央値の集合は a_stage のまま）
+    gaps = {c for c, r in pop.items() if has_gap(r)}
+    for c in gaps:
+        a_res[c]["c05_ok"] = a_res[c]["a_ok"] = False
 
     # C18: PER の中央値は、母集団のうち上場（証券コードあり）で PER が正の会社すべてで取る（A 段通過に限らない）
     per = {}
@@ -144,22 +169,31 @@ def screen(records, as_of):
             equity, debt = number(r["equity"]), number(r.get("debt"))
             cv = pas.ni_cv(hist)
             per_ok = c in per and per[c] <= per_med
+            unapplied = r.get("unapplied_amendment_ids") or []
             row.update({"roe": number(r["net_income"][0]) / equity,
                         "debt_to_equity": "" if debt is None or res["fin"] else debt / equity,
                         "ni_periods": len(hist), "loss_years": sum(1 for x in hist if x < 0),
                         "ni_cv": "" if cv is None else cv,
                         "c07_roe_ok": res["roe_ok"], "c17_debt_ok": "not_applied" if res["fin"] else res["debt_ok"],
                         "c06_consistent_ok": res["c05_ok"],   # a_stage の c05 は凍結時の番号（現 C06）
-                        "c18_per_ok": per_ok, "passed": res["a_ok"] and per_ok})
+                        "c18_per_ok": per_ok, "ni_gap": c in gaps, "unapplied_amendments": " ".join(unapplied),
+                        "passed": res["a_ok"] and per_ok and not unapplied})
         rows.append(row)
     rows.sort(key=lambda x: (x["sec_code"] == "", str(x["sec_code"]), x["edinet_code"]))
+
+    quality, incomplete = check_quality(records, pop, a_res)
+    if incomplete:
+        for row in rows:
+            row["passed"] = ""
 
     summary = {
         "as_of": as_of.isoformat(),
         "n_records": len(records),
         "n_excluded": {k: sum(1 for v in reasons.values() if v == k) for k in EXCLUSIONS},
         "extract_errors": _count(r.get("extract_error") for r in records if r.get("extract_error")),
-        "complete": not any(r.get("extract_error") == "csv_not_downloaded" for r in records),
+        "complete": not incomplete,
+        "incomplete_reasons": incomplete,
+        "quality": quality,
         "n_population": len(pop),
         "n_financial": a_row["n_financial"],
         "n_industry_unknown": sum(1 for r in pop.values() if not r.get("industry")),
@@ -167,6 +201,8 @@ def screen(records, as_of):
         "equity_basis": _count(r.get("equity_basis") or "unknown" for r in pop.values()),
         "missing": {
             "debt_nonfinancial": a_row["n_debt_missing_fail"],
+            "net_income_gap": len(gaps),
+            "unapplied_amendment": sum(1 for r in pop.values() if r.get("unapplied_amendment_ids")),
             "net_income_under_3_periods": sum(1 for r in pop.values() if len(history(r)) < pas.MIN_HIST),
             "per_not_positive_or_missing": sum(1 for r in pop.values()
                                                if number(r.get("per")) is None or number(r.get("per")) <= 0),
@@ -176,15 +212,41 @@ def screen(records, as_of):
                        "debt_to_equity_median": a_row["debt_ratio_median"] if a_row["debt_ratio_median"] != "" else None,
                        "ni_cv_median": a_row["cv_median"] if a_row["cv_median"] != "" else None,
                        "per_median": per_med},
-        "n_pass": {"c07_roe": a_row["n_roe_pass"], "c17_debt_nonfinancial": a_row["n_debt_pass"],
-                   "c06_consistent": a_row["n_c05_pass"], "a_stage": a_row["n_a_pass"],
-                   "c18_per": sum(1 for x in rows if x["c18_per_ok"] is True),
-                   "all": sum(1 for x in rows if x["passed"])},
+        "n_pass": None if incomplete else {
+            "c07_roe": a_row["n_roe_pass"], "c17_debt_nonfinancial": a_row["n_debt_pass"],
+            "c06_consistent": sum(1 for x in a_res.values() if x["c05_ok"]),
+            "a_stage": sum(1 for x in a_res.values() if x["a_ok"]),
+            "c18_per": sum(1 for x in rows if x["c18_per_ok"] is True),
+            "all": sum(1 for x in rows if x["passed"])},
         "per_basis": "有価証券報告書の「主要な経営指標等の推移」の値（決算期末の株価）。今日の株価ではない",
         "attribution": ATTRIBUTION,
         "disclaimer": DISCLAIMER,
     }
     return rows, summary
+
+
+def check_quality(records, pop, a_res):
+    """欠損率の内訳と、結果として使えない理由のリスト。"""
+    readable = [r for r in records if not r.get("extract_error")]
+    listed = [r for r in pop.values() if r.get("sec_code")]
+    nonfin = [x for x in a_res.values() if not x["fin"]]
+    counts = {
+        "extract_error": (len(records) - len(readable), len(records)),
+        "key_value_missing": (sum(1 for r in readable
+                                  if number(r.get("total_assets")) is None or number(r.get("equity")) is None
+                                  or not history({"net_income": (r.get("net_income") or [])[:1]})), len(readable)),
+        "debt_missing_nonfinancial": (sum(1 for x in nonfin if x["debt_missing"]), len(nonfin)),
+        "per_missing_listed": (sum(1 for r in listed
+                                   if number(r.get("per")) is None or number(r.get("per")) <= 0), len(listed)),
+    }
+    quality = {k: {"n": n, "of": d, "rate": n / d if d else None, "limit": QUALITY_LIMITS[k]}
+               for k, (n, d) in counts.items()}
+    reasons = [k for k, q in quality.items() if q["rate"] is not None and q["rate"] > q["limit"]]
+    if any(r.get("extract_error") == "csv_not_downloaded" for r in records):
+        reasons.append("csv_not_downloaded")
+    if not pop:
+        reasons.append("empty_population")
+    return quality, reasons
 
 
 def _count(values):
@@ -201,7 +263,13 @@ def load_records(path):
 
 def write_outputs(rows, summary, out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    for name, subset in (("companies.csv", rows), ("passed.csv", [r for r in rows if r["passed"]])):
+    outputs = [("companies.csv", rows)]
+    passed = os.path.join(out_dir, "passed.csv")
+    if summary["complete"]:
+        outputs.append(("passed.csv", [r for r in rows if r["passed"]]))
+    elif os.path.exists(passed):
+        os.remove(passed)   # 前の実行の結果が、今回の結果に見えないようにする
+    for name, subset in outputs:
         with open(os.path.join(out_dir, name), "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=COMPANY_FIELDS, lineterminator="\n")
             w.writeheader()
@@ -217,13 +285,18 @@ def main(argv=None):
     ap.add_argument("--as-of", required=True, type=date.fromisoformat, help="判定の基準日 YYYY-MM-DD")
     ap.add_argument("--out", help="出力先ディレクトリ（既定 .cache/japan/<基準日>/）")
     a = ap.parse_args(argv)
-    rows, summary = screen(load_records(a.records), a.as_of)
+    try:
+        rows, summary = screen(load_records(a.records), a.as_of)
+    except (OSError, ValueError) as e:
+        print("判定できません: %s" % e, file=sys.stderr)
+        return 1
     out = a.out or os.path.join(DEFAULT_OUT_ROOT, a.as_of.isoformat())
     write_outputs(rows, summary, out)
-    print("母集団 %d 社 / 4 条件すべて通過 %d 社 -> %s" % (summary["n_population"], summary["n_pass"]["all"], out))
     if not summary["complete"]:
-        print("警告: CSV 未取得の会社がある。中央値と分位は母集団が欠けた状態の値で、結果として使えない",
-              file=sys.stderr)
+        print("データが足りないので結果を出しません（%s）。内訳は %s/summary.json"
+              % (", ".join(summary["incomplete_reasons"]), out), file=sys.stderr)
+        return 2
+    print("母集団 %d 社 / 4 条件すべて通過 %d 社 -> %s" % (summary["n_population"], summary["n_pass"]["all"], out))
     return 0
 
 
