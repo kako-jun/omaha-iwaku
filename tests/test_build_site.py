@@ -51,12 +51,13 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #60: 銘柄の一覧と詳細ページを削除して実測 365,543 bytes。予算を 361KB にする（余裕約1%）。
 # Issue #53: インクの素材（画像 144,896 bytes と CSS 内のマスク）。#70 の後の実測は 530,864 bytes。
 # 予算を 523KB にする（余裕約1%）。
-# Issue #73: 銘柄の一覧（JS が無くても読めるよう index.html に全件置く）で第一面が大きく増えた。
-# 会社ごとの詳細は開いたときだけ読むので別枠にする（理由は docs/site.md の v24）。
-TOTAL_BUDGET = 712 * 1024  # 会社の詳細（company/）を除く
-DETAIL_FILE_BUDGET = 24 * 1024
-DETAIL_TOTAL_BUDGET = 10 * 1024 * 1024
-
+# Issue #73: 銘柄の一覧（JS が無くても読めるよう index.html に全件置く）と、会社ごとの詳細が増えた。
+# どちらも該当する会社の数で増えるので、予算は「固定分＋件数×1件分」にする（根拠は docs/site.md の v24）。
+# 会社の詳細（company/）は開いたときだけ読むので別枠。
+FRONT_BASE_BUDGET = 580 * 1024   # 一覧の行を除く第一面一式（実測 562,295 bytes）
+FRONT_ROW_BUDGET = 300           # 一覧の1行（実測の平均 259 bytes）
+DETAIL_FILE_BUDGET = 32 * 1024   # 詳細1件（実測の最大 19,881 bytes）
+DETAIL_AVERAGE_BUDGET = 20 * 1024  # 詳細の平均（実測 14,220 bytes）
 
 def read_csv(name):
     with open(ROOT / "data" / name, newline="", encoding="utf-8") as f:
@@ -438,9 +439,11 @@ def test_scene_budget(built, name):
 
 def test_total_dist_size_budget(built):
     total = sum(p.stat().st_size for p in built.rglob("*") if p.is_file() and p.parent.name != "company")
-    assert 0 < total <= TOTAL_BUDGET, total
+    rows = (built / "index.html").read_text(encoding="utf-8").count("<tr data-detail=")
+    assert rows > 0 and 0 < total <= FRONT_BASE_BUDGET + rows * FRONT_ROW_BUDGET, (total, rows)
     details = [p.stat().st_size for p in (built / "company").iterdir()]
-    assert max(details) <= DETAIL_FILE_BUDGET and sum(details) <= DETAIL_TOTAL_BUDGET, (max(details), sum(details))
+    assert max(details) <= DETAIL_FILE_BUDGET, max(details)
+    assert sum(details) <= len(details) * DETAIL_AVERAGE_BUDGET, (len(details), sum(details))
 
 
 def test_assets_copied_verbatim(built):
@@ -669,6 +672,14 @@ def test_footer_has_counter_and_version(index_html):
     assert index_html.index("</main>") < m.start() < index_html.index('class="guidance-bar"')
 
 
+def test_check_date_older_than_update_date_stops_the_build(tmp_path):
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--out", str(tmp_path), "--checked-date", "2031-01-04",
+         "--updated-date", "2031-01-05"], cwd=ROOT, capture_output=True, text=True, timeout=120,
+    )
+    assert r.returncode != 0 and "最終チェック日" in r.stderr
+
+
 def test_dates_come_from_the_committed_file(index_html):
     # Issue #73: ビルドした日ではなく data/site_dates.json の日付。チェック日は掲載データの基準日以後
     import datetime
@@ -677,6 +688,7 @@ def test_dates_come_from_the_committed_file(index_html):
     checked = datetime.date.fromisoformat(saved["checked"])
     assert f"{saved['checked']} ({checked.strftime('%A')})" in index_html
     assert f'<span class="build-version">最終更新 {saved["updated"]}</span>' in index_html
+    assert saved["checked"] >= saved["updated"]
     for meta in ("picks_us.meta.json", "picks_japan.meta.json"):
         as_of = json.loads((ROOT / "data" / meta).read_text(encoding="utf-8"))["as_of"]
         assert saved["checked"] >= as_of, meta

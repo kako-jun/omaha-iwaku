@@ -8,8 +8,14 @@ EDINET の有価証券報告書から会社ごとの正規化レコードを作�
 
 判定の出力と正規化レコードから、載せる分だけを `data/` に書き出す（判定はしない）。
 
+全件の入力（正規化レコードと判定の出力）があるのは、取得を実行している kako-rog のリポ（`C:\Users\kako-jun\repos\omaha-iwaku`）の `.cache\`。そこで実行するか、次の2つを手元の同じ場所へコピーして実行する。
+
+- `.cache/edinet/records-<基準日>.jsonl`
+- `.cache/japan/<基準日>/`（`japan_screen.py` の出力。`passed.csv` と `summary.json`）
+
 ```
-uv run python3 scripts/build_picks_japan.py --screen .cache/japan --records .cache/edinet/records-YYYY-MM-DD.jsonl
+uv run python3 scripts/japan_screen.py --records .cache/edinet/records-YYYY-MM-DD.jsonl --as-of YYYY-MM-DD   # 出力は .cache/japan/YYYY-MM-DD/
+uv run python3 scripts/build_picks_japan.py --screen .cache/japan/YYYY-MM-DD --records .cache/edinet/records-YYYY-MM-DD.jsonl
 ```
 
 | ファイル | 内容 |
@@ -18,7 +24,7 @@ uv run python3 scripts/build_picks_japan.py --screen .cache/japan --records .cac
 | `data/picks_japan_history.csv` | その会社の純利益（当期を含む最大5期。決算月は当期末から1年ずつ戻す） |
 | `data/picks_japan.meta.json` | 基準日、母集団の社数、条件の線、出典の文（紙面にそのまま出す） |
 
-`--screen` には `japan_screen.py` の出力先を指定する。書き出したら `data/site_dates.json` の日付も直す。
+書き出したら `data/site_dates.json` の日付も直す。
 
 ## 1. 条件
 

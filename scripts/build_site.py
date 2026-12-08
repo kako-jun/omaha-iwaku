@@ -42,8 +42,11 @@ def site_dates(checked=None, updated=None):
     """題字の日付（最終チェック日）と末尾の最終更新日（中身が変わった日）。正本は data/site_dates.json。"""
     with open(os.path.join(DATA, "site_dates.json"), encoding="utf-8") as f:
         saved = json.load(f)
-    return (checked or datetime.date.fromisoformat(saved["checked"]),
-            updated or datetime.date.fromisoformat(saved["updated"]))
+    checked = checked or datetime.date.fromisoformat(saved["checked"])
+    updated = updated or datetime.date.fromisoformat(saved["updated"])
+    if checked < updated:
+        raise ValueError("最終チェック日が最終更新日より古い（data/site_dates.json）")
+    return checked, updated
 
 
 def site_foot(updated):

@@ -86,7 +86,7 @@ def test_every_row_has_a_detail_page_and_the_front_does_not_embed_it(out, page):
     assert linked == {f"company/{p.name}" for p in (out / "company").iterdir()}
     assert "<svg viewBox" not in page
     detail = (out / sorted(linked)[0]).read_text(encoding="utf-8")
-    assert "投資助言ではありません" in detail and 'class="company-detail"' in detail
+    assert "投資助言ではありません" in detail and 'class="company-detail' in detail
     for ref in re.findall(r'(?:href|src)="\.\./([^"#]+)"', detail):
         assert (out / ref).is_file(), ref
 
@@ -178,3 +178,68 @@ def test_incomplete_screen_is_not_published(tmp_path):
         json.dumps({"complete": False, "incomplete_reasons": ["x"]}), encoding="utf-8")
     with pytest.raises(ValueError):
         build_picks_japan.build(str(tmp_path), "unused", str(tmp_path))
+
+
+def chart(svg_page, title):
+    figure = re.search(rf"<figcaption>{title}[^<]*</figcaption>.*?</svg>", svg_page, flags=re.S)[0]
+    ticks = {int(y): float(x) for x, y in re.findall(r'class="x-tick" x="([\d.]+)"[^>]*>(\d{4})<', figure)}
+    return figure, ticks
+
+
+@pytest.mark.parametrize("title", ["ROE", "負債÷自己資本", "純利益"])
+def test_fiscal_points_sit_on_their_year_ticks(out, data, title):
+    # KO の 2011年選定: 表の決算期「2010-12」の点は、目盛り 2010 の位置にある
+    page = (out / "company" / "us-21344-2011.html").read_text(encoding="utf-8")
+    figure, ticks = chart(page, title)
+    if title == "純利益":
+        marks = [(float(x) + float(w) / 2, label) for x, w, label in
+                 re.findall(r'<rect class="bar" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"[^>]*><title>([^<]+)<', figure)]
+    else:
+        marks = [(float(x), label) for x, label in
+                 re.findall(r'<circle class="dot" cx="([\d.]+)"[^>]*><title>([^<]+)<', figure)]
+    years = {int(label[:4]): x for x, label in marks}
+    assert 2010 in years and 2010 in ticks
+    for year, x in years.items():
+        if year in ticks:
+            assert abs(x - ticks[year]) <= 0.15, (year, x, ticks[year])
+    assert f"<th scope=\"row\">2010-12</th>" in page
+
+
+def test_year_detail_says_it_is_a_reconstruction(out):
+    page = (out / "company" / "us-21344-2011.html").read_text(encoding="utf-8")
+    assert "2011年4月末の書類に条件を後から当てはめた再現" in page
+    assert "選定には別の株価を使った" in page and "条件の線" not in page
+
+
+def test_condition_values_are_right_aligned(out):
+    page = (out / "company" / "us-21344-2011.html").read_text(encoding="utf-8")
+    table = re.search(r"<table class=conditions>.*?</table>", page, flags=re.S)[0]
+    assert table.count("<td class=num>") == 2 * table.count('<th scope="row">')
+
+
+@pytest.mark.parametrize("value, text", [(0, "0"), (0.5, "0.5"), (12.5, "12.5"), (0.0025, "0.0025"),
+                                          (2500.0, "2,500"), (1500000.0, "1,500,000"), (-5.0, "-5")])
+def test_tick_labels(value, text):
+    assert site_picks.tick(value) == text
+
+
+def test_price_line_is_not_drawn_across_a_long_gap():
+    rows = [price_row("2013-04-29", 10, 100, point="2013-04"), price_row("2013-06-28", 11, 101),
+            price_row("2016-06-30", 12, 102), price_row("2016-09-30", 13, 103)]
+    html = site_picks.price_figures(rows, {**PICK, "ftd_symbol": "AAA", "company_name": "A"})
+    assert html.count('<polyline class="series" ') == 2
+
+
+@pytest.mark.parametrize("rows, reason", [
+    ([], "選定した時期の株価がデータに無い"),
+    ([price_row("2013-04-29", 10, 100, point="2013-04")], "選定より後の株価がデータに無い"),
+    ([price_row("2013-04-29", 10, 100, point="2013-04"), price_row("2013-06-28", 2, 101, "1")],
+     "選定の直後に分割や会社の分離などがあり"),
+])
+def test_missing_price_chart_says_why(rows, reason):
+    assert reason in site_picks.price_figures(rows, {**PICK, "ftd_symbol": "AAA", "company_name": "A"})
+
+
+def test_years_are_a_single_column_in_order():
+    css = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
+    assert "grid-auto-flow" not in css and ".pick-years {" not in css

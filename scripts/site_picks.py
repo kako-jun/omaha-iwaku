@@ -14,6 +14,7 @@ import re
 
 SPLIT_MIN_ROWS = 11  # これ以上の行数の一覧は、PC幅で左右2表に分ける
 BASE_MAX_LAG_DAYS = 100  # 選定月の株価が無いとき、起点にできる最も遅い株価
+MAX_GAP_YEARS = 1.6  # これより離れた点は、どの図でも線でつながない
 
 
 def esc(s):
@@ -154,7 +155,8 @@ def us_section(data):
     <h3 id="us-years-title">年ごとの選定銘柄 <span class="count">{first}〜{last}年</span></h3>
     <ul>
       <li>当時の提出書類に4つの条件を後から当てはめた再現。その年にこのサイトが載せた一覧ではない</li>
-      <li>2011〜2021年は上の検証の対象で、PER の列は SEC が公開する株価による値。2022年以降は検証の対象外</li>
+      <li>2011〜2021年は上の検証の対象。表の PER は SEC が公開する株価による参考値で、選定には別の株価を使った</li>
+      <li>2022年以降は検証の対象外</li>
       <li>行を選ぶと、指標の推移と、その後の株価が出る</li>
     </ul>
     <div class="pick-years">{blocks}</div>
@@ -257,6 +259,9 @@ class Plot:
             if len(r) > 1:
                 xy = " ".join(f"{self.x(a):.1f},{self.y(b):.1f}" for a, b in r)
                 self.parts.append(f'<polyline class="{cls}" points="{xy}"/>')
+            elif not dots:  # 前後が欠けた点は、線の代わりに点で残す
+                a, b = r[0]
+                self.parts.append(f'<circle class="dot" cx="{self.x(a):.1f}" cy="{self.y(b):.1f}" r="1.5"/>')
         if dots:
             for (a, b), title in zip(points, titles):
                 self.parts.append(f'<circle class="dot" cx="{self.x(a):.1f}" cy="{self.y(b):.1f}" r="3">'
@@ -287,13 +292,18 @@ def figure(title, svg, extra=""):
 
 
 def tick(v):
-    return f"{v:,.0f}" if abs(v) >= 10 or v == int(v) else f"{v:,.2f}".rstrip("0")
+    return f"{round(v, 6):,.10g}"
 
 
-def metric_figure(title, series, mark, unit, bars=False):
+def fiscal_x(date):
+    """決算期の系列の横位置。目盛りの年と表の決算期がそろうように、期末の年にする。"""
+    return int(date[:4])
+
+
+def metric_figure(title, series, mark, unit, bars=False, empty="値がデータに無い"):
     """series は (x, 値, 点の説明) の列。値が無ければ図を出さない。横軸は値のある期間と選定日。"""
     if not series:
-        return figure(title, '<p class="no-data">—</p>')
+        return figure(title, f'<p class="no-data">— {empty}</p>')
     points = [(a, b) for a, b, _ in series]
     titles = [t for _, _, t in series]
     xs = [a for a, _ in points] + ([] if mark is None else [mark])
@@ -301,10 +311,15 @@ def metric_figure(title, series, mark, unit, bars=False):
     if bars:
         plot.bars(points, titles)
     else:
-        plot.line(points, "series", titles, max_gap=1.6)
+        plot.line(points, "series", titles, max_gap=MAX_GAP_YEARS)
     if mark is not None:
         plot.mark(mark, "選定")
     return figure(f"{title}（{unit}）", plot.svg(f"{title}の推移。値は下の表"))
+
+
+def has_gap(xs):
+    xs = sorted(xs)
+    return any(b - a > MAX_GAP_YEARS for a, b in zip(xs, xs[1:]))
 
 
 def simple_table(heads, rows, cls=""):
@@ -358,17 +373,25 @@ def price_path(prices, pick):
     return company, spy, broken
 
 
+def no_price(reason):
+    return ('<figure class="wide"><figcaption>その後の株価</figcaption>'
+            f'<p class="no-data">— {reason}</p></figure>')
+
+
 def price_figures(prices, pick):
     path = price_path(prices, pick)
-    if path is None or len(path[0]) < 2:
-        return figure("その後の株価", '<p class="no-data">—</p>')
+    if path is None:
+        return no_price("選定した時期の株価がデータに無い")
     company, spy, broken = path
+    if len(company) < 2:
+        return no_price("選定の直後に分割や会社の分離などがあり、株価をそのまま比べられない" if broken
+                        else "選定より後の株価がデータに無い")
     symbol = esc(pick["ftd_symbol"] or pick["company_name"])
     c = [(year_frac(d), v) for d, v in company]
     s = [(year_frac(d), v) for d, v in spy]
     plot = Plot([a for a, _ in s], [v for _, v in c + s] + [100], tick)
-    plot.line(s, "series index", [], dots=False)
-    plot.line(c, "series", [], dots=False)
+    plot.line(s, "series index", [], max_gap=MAX_GAP_YEARS, dots=False)
+    plot.line(c, "series", [], max_gap=MAX_GAP_YEARS, dots=False)
     legend = (f'<p class="legend"><span class="key-company">{symbol}</span>'
               '<span class="key-index">指数（SPY）</span></p>')
     chart = figure("その後の株価（起点=100）",
@@ -376,13 +399,17 @@ def price_figures(prices, pick):
     end = company[-1][0]
     spy_end = dict(spy)[end]
     rows = [[symbol, f"{company[-1][1] - 100:+,.1f}%"], ["指数（SPY）", f"{spy_end - 100:+,.1f}%"]]
-    notes = [f"起点は {company[0][0]}、終点は {end}", "株価のみの増減率（配当を含まない）。SPY は S&amp;P500 に連動する投資信託"]
+    notes = [f"起点は {company[0][0]}、終点は {end}",
+             "株価のみの増減率（配当を含まない）。SPY は S&amp;P500 に連動する上場投資信託"]
     if broken:
-        notes.append(f"{broken} の株価に分割・分離などの大きな段差があり、{symbol} はその手前まで")
+        notes.append(f"その後は分割や会社の分離などで株価をそのまま比べられないため、{symbol} はここまで")
     result = ('<div class="price-result"><h3>起点から終点まで</h3>'
               + simple_table((("銘柄", False), ("株価の増減率", True)), rows)
               + "<ul>" + "".join(f"<li>{n}</li>" for n in notes) + "</ul></div>")
     return chart + result
+
+
+CV_LABEL = "利益の<br>ばらつき<br>標準偏差÷平均"
 
 
 def us_conditions(pick):
@@ -391,38 +418,42 @@ def us_conditions(pick):
     per_line = (f"まんなかの値<br>{fmt(pick['per_median'])}倍以下" if pick["per_basis"] == "ftd"
                 else "低いほうの半分")
     if pick["financial_debt_rule_skipped"] == "1":
-        de = ["負債÷自己資本", "—", "当てはめない（銀行や保険など）"]
+        de = ["負債÷自己資本", "—", "当てはめない<br>（銀行や保険など）"]
     else:
         de = ["負債÷自己資本", fmt(pick["debt_to_equity"], ".2f", suffix="倍"),
               f"まんなかの値<br>{fmt(pick['debt_to_equity_median'], '.2f')}倍以下"]
     return [
         ["ROE", f"{pct(pick['roe'])}<br>上位{max(1, round((1 - quantile) * 100))}%", "上位25%以内"],
         de,
-        ["赤字の年", f"{pick['ni_years']}年のうち{pick['ni_loss_years']}年", "0年"],
-        ["利益の上下の大きさ", fmt(pick["ni_cv"], ".2f"), f"まんなかの値<br>{fmt(pick['ni_cv_median'], '.2f')}以下"],
-        ["PER", fmt(pick["per_ftd"], suffix="倍"), per_line],
+        ["赤字の年", f"{pick['ni_years']}年中{pick['ni_loss_years']}年", "0年"],
+        [CV_LABEL, fmt(pick["ni_cv"], ".2f"), f"まんなかの値<br>{fmt(pick['ni_cv_median'], '.2f')}以下"],
+        ["PER" if pick["per_basis"] == "ftd" else "PER<br>参考値", fmt(pick["per_ftd"], suffix="倍"), per_line],
     ]
 
 
-CONDITION_HEADS = (("指標", False), ("この会社", False), ("条件の線", False))
+CONDITION_HEADS = (("指標", False), ("この会社", True), ("基準", True))
 
 
 def us_detail(data, pick):
     latest = pick["kind"] == "latest"
     mark = None if latest else year_frac(pick["as_of"])
+    # 決算期の軸では、選定に使った最後の期と次の期のあいだに印を置く
+    fiscal_mark = None if latest else fiscal_x(pick["ref_fy_end"]) + 0.5
     history = history_for(data["us_history"].get(pick["cik"], []), pick)
     per = sorted((r for r in data["us_per"].get(pick["cik"], []) if num(r["per_ftd"]) is not None),
                  key=lambda r: r["ftd_price_date"])
 
     def series(key, scale, unit):
-        return [(year_frac(r["fy_end"]), num(r[key]) * scale,
-                 f"{r['fy_end'][:7]} 期 {num(r[key]) * scale:,.2f}{unit}")
-                for r in history if num(r[key]) is not None]
+        # 決算期の変更で同じ年に期末が2つあるときは、図には後の期を出す（表には両方）
+        by_year = {fiscal_x(r["fy_end"]): r for r in history if num(r[key]) is not None}
+        return [(x, num(r[key]) * scale, f"{r['fy_end'][:7]} 期 {num(r[key]) * scale:,.2f}{unit}")
+                for x, r in by_year.items()]
 
     figures = [
-        metric_figure("ROE", series("roe", 100, "%"), mark, "%"),
-        metric_figure("負債÷自己資本", series("debt_to_equity", 1, "倍"), mark, "倍"),
-        metric_figure("純利益", series("net_income_usd", 1e-8, "億ドル"), mark, "億ドル", bars=True),
+        metric_figure("ROE", series("roe", 100, "%"), fiscal_mark, "%"),
+        metric_figure("負債÷自己資本", series("debt_to_equity", 1, "倍"), fiscal_mark, "倍",
+                      empty="負債の値が提出書類から取れない"),
+        metric_figure("純利益", series("net_income_usd", 1e-8, "億ドル"), fiscal_mark, "億ドル", bars=True),
         metric_figure("PER", [(year_frac(r["ftd_price_date"]), num(r["per_ftd"]),
                                f"{r['ftd_price_date']} {num(r['per_ftd']):.1f}倍") for r in per],
                       mark, "倍"),
@@ -433,18 +464,29 @@ def us_detail(data, pick):
         (("決算期", False), ("ROE", True), ("負債÷<br>自己資本", True), ("純利益<br>億ドル", True)),
         [[r["fy_end"][:7], pct(r["roe"]), fmt(r["debt_to_equity"], ".2f"),
           fmt(r["net_income_usd"], ",.1f", 1e-8)] for r in history])
-    pers = simple_table((("株価の日", False), ("PER", True)),
-                        [[r["ftd_price_date"], fmt(r["per_ftd"])] for r in per])
+    # PER の表は左右に分ける（1列だと長く、2列にすると決算期の表と高さがそろわない）
+    per_rows = [[r["ftd_price_date"], fmt(r["per_ftd"])] for r in per]
+    half = (len(per_rows) + 1) // 2
+    pers = "".join(simple_table((("株価の日", False), ("PER", True)), part)
+                   for part in (per_rows[:half], per_rows[half:]) if part)
+    gaps = []
+    if has_gap([fiscal_x(r["fy_end"]) for r in history]):
+        gaps.append("ROE・負債・純利益は選定の判定に使った決算期の値で、選ばれなかった時期は空く")
+    if has_gap([year_frac(r["ftd_price_date"]) for r in per]):
+        gaps.append("PER が空く年は、株価か1株利益の値がデータに無い")
+    gap_note = "".join(f'<p class="gap-note">{g}</p>' for g in gaps)
     when = (f"直近の該当銘柄（{pick['as_of']} 時点）" if latest
-            else f"{pick['cohort_year']}年4月末の選定")
+            else f"{pick['cohort_year']}年4月末の書類に条件を後から当てはめた再現")
+    reference = ("" if pick["per_basis"] == "ftd"
+                 else "。PER は SEC が公開する株価による参考値で、選定には別の株価を使った")
     symbol = f"{esc(pick['ftd_symbol'])}・" if pick["ftd_symbol"] else ""
     return f"""<article class="company-detail">
 <h2 id="company-title">{esc(pick['company_name'])}</h2>
 <p class="company-sub">{symbol}{when}</p>
 {simple_table(CONDITION_HEADS, us_conditions(pick), "conditions")}
-<div class="charts">{"".join(figures)}</div>
-<div class="company-tables">{years}{pers}</div>
-<p class="source">財務の値は SEC への提出書類から。株価は U.S. Securities and Exchange Commission, Fails-to-Deliver Data を加工（SEC はこのサイトに関与・推奨していない）</p>
+{gap_note}<div class="charts">{"".join(figures)}</div>
+<div class="company-tables">{years}<div class="per-tables">{pers}</div></div>
+<p class="source">財務の値は SEC への提出書類から。株価は U.S. Securities and Exchange Commission, Fails-to-Deliver Data を加工（SEC はこのサイトに関与・推奨していない）{reference}</p>
 </article>"""
 
 
@@ -454,27 +496,28 @@ def jp_detail(data, pick):
     meta = data["jp_meta"]
     t = meta["thresholds"]
     history = data["jp_history"].get(pick["sec_code"], [])
-    series = [(year_frac(r["period_end_month"]), num(r["net_income_jpy"]) / 1e8,
+    series = [(fiscal_x(r["period_end_month"]), num(r["net_income_jpy"]) / 1e8,
                f"{month_ja(r['period_end_month'])} {num(r['net_income_jpy']) / 1e8:,.0f}億円") for r in history]
-    de = (["負債÷自己資本", "—", "当てはめない（銀行や保険など）"] if pick["financial"] == "True" else
+    de = (["負債÷自己資本", "—", "当てはめない<br>（銀行や保険など）"] if pick["financial"] == "True" else
           ["負債÷自己資本", fmt(pick["debt_to_equity"], ".2f", suffix="倍"),
            f"まんなかの値<br>{fmt(t['debt_to_equity_median'], '.2f')}倍以下"])
     conditions = [
         ["ROE", pct(pick["roe"]), "上位25%以内"],
         de,
-        ["赤字の年", f"{pick['ni_periods']}年のうち{pick['loss_years']}年", "0年"],
-        ["利益の上下の大きさ", fmt(pick["ni_cv"], ".2f"), f"まんなかの値<br>{fmt(t['ni_cv_median'], '.2f')}以下"],
+        ["赤字の年", f"{pick['ni_periods']}年中{pick['loss_years']}年", "0年"],
+        [CV_LABEL, fmt(pick["ni_cv"], ".2f"), f"まんなかの値<br>{fmt(t['ni_cv_median'], '.2f')}以下"],
         ["PER<br>決算期末の株価", fmt(pick["per"], suffix="倍"), f"まんなかの値<br>{fmt(t['per_median'])}倍以下"],
     ]
     chart = metric_figure("純利益", series, None, "億円", bars=True)
     years = simple_table((("決算期", False), ("純利益<br>億円", True)),
                          [[month_ja(r["period_end_month"]), fmt(r["net_income_jpy"], ",.0f", 1e-8)]
                           for r in history])
-    return f"""<article class="company-detail">
+    return f"""<article class="company-detail single">
 <h2 id="company-title">{esc(pick['name'])}</h2>
 <p class="company-sub">{esc(jp_code(pick))}・{esc(pick['industry'])}・{month_ja(pick['period_end'])}の有価証券報告書</p>
 {simple_table(CONDITION_HEADS, conditions, "conditions")}
-<div class="charts">{chart}<div>{years}</div></div>
+<div class="charts">{chart}</div>
+{years}
 <p class="source">{attribution_html(meta['attribution'])}</p>
 </article>"""
 

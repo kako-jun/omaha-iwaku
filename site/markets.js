@@ -71,7 +71,11 @@
       if (current !== request) return;
       body.replaceChildren(document.adoptNode(article));
       opener = link;
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+        // One history entry per opened detail, so "back" closes it.
+        history.pushState({ company: true }, '');
+      }
       dialog.scrollTop = 0;
     } catch (_) {
       // Offline or opened from a file: follow the link instead.
@@ -90,5 +94,11 @@
   });
   dialog.addEventListener('close', () => {
     if (opener) opener.focus({ preventScroll: true });
+    // Closed by the button, Escape or the backdrop: drop the entry we added.
+    if (history.state && history.state.company) history.back();
+  });
+  window.addEventListener('popstate', () => {
+    request += 1;
+    if (dialog.open) dialog.close();
   });
 })();

@@ -420,14 +420,8 @@ blockquote footer .source-link { white-space: nowrap; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Years: an index in columns; the opened year takes the whole width. */
-.pick-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; column-gap: 18px; align-items: start; }
-@media (min-width: 700px) { .pick-years { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Years: one full-width line each, so opening one never moves another. */
 .pick-year { border-top: 1px solid var(--ink); min-width: 0; }
-.pick-year[open] { grid-column: 1 / -1; }
-/* A closed year's table must not widen the page from its narrow cell
-   (Firefox and WebKit count hidden content in the scroll width). */
-.pick-year:not([open]) .picks-table { display: none; }
 .pick-year summary { cursor: pointer; padding: 7px 0; font-weight: 700; font-size: 14px; }
 .pick-year summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .pick-year .picks-table { margin-bottom: 12px; }
@@ -452,11 +446,27 @@ blockquote footer .source-link { white-space: nowrap; }
 .company-sub { margin: 2px 0 8px; font-size: 13px; }
 .company-detail h3 { margin: 0 0 4px; font-size: 14px; }
 .company-detail .conditions tbody th { white-space: normal; }
+@media (max-width: 479px) { .company-detail .conditions { font-size: 11.5px; } }
 .company-detail tbody tr:last-child th { border-bottom: 2px solid var(--ink); }
-/* Side by side, the shorter table stretches its rows so both end together. */
-.charts, .company-tables { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 22px; margin-top: 14px; }
-.company-tables > table, .charts > div > table { height: 100%; }
-@media (min-width: 700px) { .charts, .company-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 22px; margin-top: 14px; }
+.company-tables, .per-tables { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 22px; }
+.company-tables { row-gap: 14px; margin-top: 14px; }
+@media (min-width: 700px) {
+  .charts, .per-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .charts .wide { grid-column: 1 / -1; }
+  .per-tables { align-items: start; }
+}
+/* Japan has one chart and one short table: a narrower sheet, one column. */
+.company-detail.single .charts { grid-template-columns: minmax(0, 1fr); }
+.company-detail.single > table:last-of-type { margin-top: 14px; }
+#company-dialog:has(.company-detail.single) { width: min(560px, calc(100vw - 16px)); }
+.sheet:has(.company-detail.single) { max-width: 620px; }
+.gap-note { margin: 10px 0 -6px; font-size: 12px; }
+/* One column: the two PER halves read as one table (as the pick lists do). */
+@media screen and (max-width: 699px) {
+  .per-tables table:first-child tbody tr:last-child > * { border-bottom: 0; }
+  .per-tables table + table thead th { height: 0; padding-top: 0; padding-bottom: 0; border: 0; font-size: 0; line-height: 0; }
+}
 .charts figure { margin: 0; border-top: 1px solid var(--ink); }
 .charts figcaption { font-weight: 700; font-size: 13px; padding: 3px 0; }
 .charts svg { display: block; width: 100%; height: auto; font-family: var(--num); font-size: 10px; fill: var(--ink); }
