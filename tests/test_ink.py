@@ -29,7 +29,7 @@ import generate_ink_texture as ink  # noqa: E402
 from test_paper_texture import css_rules  # noqa: E402
 
 CSS = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
-BLOCK = CSS[CSS.index("/* ---------- Ink (v20"):]
+BLOCK = CSS[CSS.index("/* ---------- Ink (v23"):]
 IMAGES = sorted(p.name for p in (ROOT / "site" / "assets").glob("ink-*.webp"))
 IMAGE_BUDGET = 150 * 1024  # 実測 144,896 bytes
 MASK_BUDGET = 14 * 1024    # 実測 12,916 bytes（CSS 内では base64 で約 17KB）
@@ -100,6 +100,18 @@ def test_ink_changes_paint_only():
                 assert (selector, value) == (".verdict", "0 solid transparent")
             else:
                 assert prop in PAINT_ONLY, (selector, prop)
+
+
+# ---------- コントラストを上げる設定 ----------
+def test_more_contrast_removes_every_inked_border():
+    rules = css_rules(BLOCK)
+    high = [(s, d) for c, s, d in rules if any("prefers-contrast" in x for x in c)]
+    cleared = {p.strip().removesuffix(":nth-of-type(n)")
+               for s, d in high if d.get("border-image") == "none" for p in s.split(",")}
+    inked = {p.strip().split(":nth-of-type")[0]
+             for c, s, d in rules if "border-image" in d or "border-image-source" in d
+             if not any("prefers-contrast" in x for x in c) for p in s.split(",")}
+    assert inked and inked <= cleared, inked - cleared
 
 
 # ---------- 読みと操作 ----------

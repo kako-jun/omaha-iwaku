@@ -36,7 +36,7 @@
    root element -- broad creases, and a fine tooth blended soft-light --
    and the index carries one tabloid half-fold after the verification
    (see the fold block at the end).
-   v20: the sheet is printed in ink (Issue #53) -- see the block at the end. */
+   v23: the sheet is printed in ink (Issue #53) -- see the block at the end. */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -290,6 +290,9 @@ th, td {
 thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-size: 11.5px; letter-spacing: 0.05em; }
 tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--num); }
+/* Issue #64: one row per item, one column per field. Text and row headers
+   left, figures right, win/lose and pass/fail centred; a column head
+   follows its cells. */
 
 /* Issue #44: the front page folds each criterion's quotes. A grid rather
    than CSS columns, so opening one never moves another across columns. */
@@ -322,34 +325,31 @@ blockquote footer {
 blockquote footer .source-link { white-space: nowrap; }
 
 /* ---------- Two columns at PC width (v11, Issue #37) ---------- */
-/* Left: the scene and the year table. Right: the lead and the verdict box.
-   The notes on the verification run across both. */
+/* The lead and the verdict box across the page; below them the scene on the
+   left and the year table on the right. */
 @media (min-width: 1000px) {
   .lead-split {
     display: grid;
-    grid-template-columns: 5fr 6fr;
-    /* Issue #59: the year table sits under the scene, in the room the
-       taller verdict column leaves. The second row takes the slack. */
-    grid-template-rows: auto 1fr auto;
+    /* Issue #70: the verdict box runs across the page in two columns of its
+       own; the scene and the year table share the row below it, so neither
+       side of the page is left with a hole. */
+    grid-template-columns: 5fr 7fr;
     column-gap: 22px;
-    align-items: start;
-    /* The wrapper carries the scene figure's old margins (12px top,
-       4px bottom); the figure itself is marginless inside the grid. */
     margin: 12px 0 4px;
   }
-  .lead-split .scene { margin: 0; }
-  .lead-split .lead-text { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; display: flex; flex-direction: column; }
-  .lead-split .lead-text .verdict { flex: 1; }
-  /* Stretched so both columns end on the same line. */
-  .lead-split .years { grid-column: 1; grid-row: 2; align-self: stretch; display: flex; flex-direction: column; margin: 10px 0 0; }
+  .lead-split .lead-text { grid-column: 1 / -1; grid-row: 1; }
+  .lead-split .lead-text .verdict { margin: 0; display: grid; grid-template-columns: 5fr 6fr; column-gap: 26px; align-content: start; }
+  .lead-split .verdict h2 { grid-column: 1 / -1; }
+  .lead-split .verdict-how h3:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  /* The result is the short column: set it large so it fills the box. */
+  .lead-split .verdict-result { display: flex; flex-direction: column; }
+  .lead-split .verdict p.verdict-lead { font-size: 24px; margin-top: 0; }
+  .lead-split .verdict-result table { flex: 1; font-size: 16px; }
+  .lead-split .verdict-result .verdict-note { font-size: 11px; }
+  /* Stretched so the scene and the table end on the same line. */
+  .lead-split .scene { grid-column: 1; grid-row: 2; margin: 12px 0 0; display: flex; flex-direction: column; justify-content: center; }
+  .lead-split .years { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; margin: 12px 0 0; }
   .lead-split .years table { flex: 1; }
-  .lead-split .verdict-notes { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: start; }
-  .lead-split .verdict-notes h3, .lead-split .verdict-notes table { grid-column: 1 / -1; }
-}
-/* Narrow two-column widths: give the verdict column more room, so it does not
-   grow tall and stretch the year table beside it. */
-@media (min-width: 1000px) and (max-width: 1099px) {
-  .lead-split { grid-template-columns: 4fr 7fr; }
 }
 
 /* v5: strict kinsoku, stated on the Japanese prose itself (standfirst,
@@ -394,17 +394,18 @@ a:focus-visible {
 }
 
 /* ---------- Lists and notes in place of long paragraphs (Issue #60) ---------- */
-ul.section-sub, .lead-text > ul, .verdict ol, .verdict ul, .verdict-notes ul { margin: 4px 0; padding-left: 1.4em; line-break: strict; }
+ul.section-sub, .lead-text > ul, .verdict ol, .verdict ul { margin: 4px 0; padding-left: 1.4em; line-break: strict; }
 ul.section-sub { font-size: 12px; line-height: 1.5; }
 .lead-text > ul { margin: 0 0 7px; }
 .verdict li { margin: 2px 0; font-size: 13.5px; }
 .verdict h3 { margin: 10px 0 2px; font-size: 15px; border-top: 1px solid var(--paper); padding-top: 6px; }
-.verdict .verdict-summary li { font-size: 16px; font-weight: 700; }
 .verdict tbody th { text-align: left; font-weight: 700; border-top: 1px solid var(--paper); }
 .verdict tbody tr:last-child th { border-bottom: 2px solid var(--paper); }
-.verdict td.verdict-word { text-align: right; }
-.verdict-notes { margin: 12px 0 4px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); padding-bottom: 8px; font-size: 13px; }
-.verdict-notes h3 { margin: 4px 0; font-size: 16px; }
+/* The cells never wrap on their own; the column names break only where the
+   markup says. */
+.verdict th, .verdict td { white-space: nowrap; }
+.verdict thead th { vertical-align: bottom; }
+.verdict p.verdict-lead { font-size: 18px; font-weight: 700; line-height: 1.5; text-align: left; text-wrap: balance; }
 /* ---------- Verdict box (reversed) ---------- */
 .verdict {
   background: var(--ink);
@@ -424,22 +425,16 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
 .verdict tbody tr:last-child td { border-bottom: 2px solid var(--paper); }
 .verdict p { margin: 6px 0; text-align: justify; font-size: 13.5px; }
 .verdict .verdict-sub { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0; margin-top: 4px; }
-.verdict p.verdict-warning { font-weight: 700; }
 .verdict .verdict-note { display: block; font-size: 10px; font-weight: 400; letter-spacing: 0; }
 /* Break Japanese headline lines between phrases where the browser can. */
-.verdict h2, .verdict .verdict-summary { word-break: auto-phrase; }
-/* v5: a verdict word (「通らない」 / 「通る」) is never split across lines:
-   nowrap keeps the whole word on one line instead of orphaning its
-   final 「い」 on the next line at narrow widths. */
-.verdict .verdict-word { font-size: 17px; font-weight: 900; white-space: nowrap; }
+.verdict h2, .verdict .verdict-lead { word-break: auto-phrase; }
 
-/* At 320px the verdict table steps down so it fits without scrolling. */
+/* Narrow phones: the table steps down so it fits without scrolling. */
 @media (max-width: 359px) {
-  .verdict { padding-left: 10px; padding-right: 10px; }
-  .verdict table { font-size: 12px; }
-  .verdict th, .verdict td { padding-right: 3px; }
-  .verdict thead th { font-size: 10.5px; letter-spacing: 0; }
-  .verdict .verdict-word { font-size: 15px; }
+  .verdict { padding-left: 8px; padding-right: 8px; }
+  .verdict table { font-size: 11px; }
+  .verdict th, .verdict td { padding-left: 1px; padding-right: 2px; }
+  .verdict thead th { font-size: 9.5px; letter-spacing: 0; }
 }
 
 /* ---------- Counter line and fixed guidance ---------- */
@@ -532,7 +527,7 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
   .fold { display: none !important; }
 }
 
-/* ---------- Ink (v20, Issue #53) ---------- */
+/* ---------- Ink (v23, Issue #53) ---------- */
 /* Screen only: print stays clean. Nothing here changes layout -- paint-only
    properties. The strength is the "medium" kako picked on the comparison page.
    Images come from scripts/generate_ink_texture.py. */
@@ -573,7 +568,6 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
   .date-strip { border-image: url("assets/ink-rule-hl0.webp") 10 0 6 0 / 5px 0 3px 0 / 1px 0 repeat; }
   .section-head { border-image: url("assets/ink-rule-hl1.webp") 10 0 6 0 / 5px 0 3px 0 / 1px 0 repeat; }
   .years { border-image: url("assets/ink-rule-hl2.webp") 10 0 6 0 / 5px 0 0 0 / 1px 0 0 0 repeat; }
-  .verdict-notes { border-image: url("assets/ink-rule-hl2.webp") 10 0 6 0 / 5px 0 3px 0 / 1px 0 repeat; }
   .top-strip { border-image: url("assets/ink-rule-ll0.webp") 6 0 / 0 0 3px 0 / 0 0 1px 0 repeat; }
   .standfirst { border-image: url("assets/ink-rule-ll1.webp") 6 0 / 0 0 3px 0 / 0 0 1px 0 repeat; }
   .quote-group { border-image: url("assets/ink-rule-ll1.webp") 6 0 / 3px 0 0 0 / 1px 0 0 0 repeat; }
@@ -610,4 +604,8 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
   body::after { display: none; }
   .masthead h1, .lead-headline, h2.section-title { filter: none; mask-image: none; }
   .verdict, .guidance-bar { background-image: none; }
+  /* The inked rules carry their own dark colour: on a forced dark palette
+     they would vanish, so the plain borders come back. */
+  .date-strip, .section-head, .years, .top-strip, .standfirst, .quote-group:nth-of-type(n),
+  .scene, .sheet, .verdict { border-image: none; }
 }

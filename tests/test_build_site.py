@@ -49,9 +49,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #57（奥付の削除）後の実測は 406,974 bytes。
 # Issue #59: 開始年ごとの表で実測 411,668 bytes。予算を 407KB にする（余裕約1%）。
 # Issue #60: 銘柄の一覧と詳細ページを削除して実測 365,543 bytes。予算を 361KB にする（余裕約1%）。
-# Issue #53: インクの素材（画像 144,896 bytes と CSS 内のマスク）で実測 533,104 bytes。
-# 予算を 526KB にする（余裕約1%）。
-TOTAL_BUDGET = 526 * 1024
+# Issue #53: インクの素材（画像 144,896 bytes と CSS 内のマスク）。#70 の後の実測は 530,864 bytes。
+# 予算を 523KB にする（余裕約1%）。
+TOTAL_BUDGET = 523 * 1024
 
 
 def read_csv(name):
@@ -84,6 +84,11 @@ def css(built):
     return (built / "style.css").read_text(encoding="utf-8")
 
 
+def versioned_ref(name):
+    """JS と画像は原本のまま出力されるので、原本の内容から版つきの参照を作る（Issue #63）。"""
+    return load_build_module().versioned(name, (ROOT / "site" / name).read_bytes())
+
+
 def load_build_module():
     import importlib.util
     spec = importlib.util.spec_from_file_location("build_site_mod", SCRIPT)
@@ -102,8 +107,8 @@ def test_build_outputs_exist(built):
 
 def test_build_index_key_sections(index_html):
     for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', 'class="years"',
-                   "From the Letters Themselves", "4条件に合う米国の大企業を、毎年まとめて買っていたら",
-                   "条件に合った25〜53社を同じ金額ずつ購入した場合",
+                   "From the Letters Themselves", "条件で選んだ株は、指数に勝てた？",
+                   "米国株の過去で調べた", "年により25〜53社",
                    "ウォーレン・バフェット", "バークシャー・ハサウェイ（本社はオマハ）"):
         assert marker in index_html, marker
 
@@ -225,32 +230,18 @@ def verdict_section(index_html):
     return m.group(0)
 
 
-def test_verdict_shows_all_three_labels(verdict_section):
-    assert "5年持つと不合格" in verdict_section
-    assert "10年持つと合格" in verdict_section
+def test_verdict_states_wins_of_both_windows(verdict_section):
+    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv") if r["scope"] == "included"}
+    w5, w10 = rows["window5"], rows["window10"]
+    assert (f"5年持つと{w5['n_valid']}回中{w5['n_wins']}回、"
+            f"10年持つと{w10['n_valid']}回中{w10['n_wins']}回、指数を上回った。") in verdict_section
 
 
-def test_verdict_rows_match_csv(verdict_section):
-    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv")
-            if r["scope"] == "included"}
-    assert rows["window5"]["state"] == "通らない"
-    assert rows["window10"]["state"] == "通る"
-    assert rows["overall"]["label"] == "混在"
-    # CSV の値は変えず、表示側で読者向けの語に置き換える
-    words = re.findall(r'<td class="verdict-word">([^<]+)</td>', verdict_section)
-    assert words == ["不合格", "合格"]
-
-
-def test_verdict_no_significance_claim(index_html):
-    notes = re.search(r'<section class="verdict-notes".*?</section>', index_html, flags=re.S).group(0)
-    assert "統計的な有意性は確認していない" in notes
-    assert "検定はしておらず" in notes
-    assert "26.5%" in notes and "31.1%" in notes and "生存者バイアス" in notes
-
-
-def test_verdict_favourable_side_not_alone(verdict_section):
-    # 「合格」だけを掲げる形になっていないこと
-    assert "不合格" in verdict_section and "安定した結果とは言えない" in verdict_section
+def test_page_carries_no_hedging_or_research_terms(index_html):
+    # Issue #70: 紙面は事実だけ。合否・順位・再計算・検定の話は docs に置く
+    for word in ("合格", "無作為", "計算し直", "検定", "有意", "中央値", "生存者", "良く見え",
+                 "日本株の検証", "将来を保証", "この検証を読むときの注意", "verdict-notes"):
+        assert word not in index_html, word
 
 
 # ---------- 規律 ----------
@@ -323,7 +314,8 @@ def test_script_is_minimal_and_local(index_html):
     # インライン JS は場面イラストのランダム選択だけ。外部ファイルは counter.js（訪問カウンタ）と
     # clearance.js（最下部の余白の厳密化、Issue #32）だけ。
     assert len(re.findall(r"<script>", index_html)) == 1
-    assert re.findall(r'<script src="([^"]+)">', index_html) == ["counter.js", "clearance.js"]
+    assert re.findall(r'<script src="([^"]+)">', index_html) == [
+        versioned_ref("counter.js"), versioned_ref("clearance.js")]
     script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
     assert "SCENES" in script and "showModal" not in script
     assert "http" not in script  # 外部読み込みなし
@@ -378,7 +370,7 @@ def test_paper_background_size_matches_tile(built, css):
     relief = PIL.open(built / "assets" / "paper.webp").size
     grain = PIL.open(built / "assets" / "paper-grain.webp").size
     m = re.search(
-        r'background-image:\s*url\("assets/paper-grain\.webp"\),\s*url\("assets/paper\.webp"\);'
+        r'background-image:\s*url\("assets/paper-grain\.webp\?v=\w{8}"\),\s*url\("assets/paper\.webp\?v=\w{8}"\);'
         r"\s*background-size:\s*(\d+)px\s+(\d+)px,\s*(\d+)px\s+(\d+)px;"
         r"\s*background-blend-mode:\s*soft-light,\s*normal;",
         css)
@@ -434,7 +426,9 @@ def test_assets_copied_verbatim(built):
     for name in (*PAPERS, *SCENES):
         assert (built / "assets" / name).read_bytes() == \
             (ROOT / "site" / "assets" / name).read_bytes(), name
-    assert (built / "style.css").read_bytes() == (ROOT / "site" / "style.css").read_bytes()
+    # style.css は url() に版を付けるだけで、他は原本のまま（Issue #63）
+    css = (built / "style.css").read_text(encoding="utf-8")
+    assert re.sub(r"\?v=[0-9a-f]{8}", "", css) == (ROOT / "site" / "style.css").read_text(encoding="utf-8")
 
 
 # ---------- 常時表示の案内 ----------
@@ -488,7 +482,7 @@ def test_scene_img_has_no_initial_src(index_html):
     # JS 無効時は <noscript> の1点目（堀の城）が出る。
     tag = re.search(r'<img id="scene-img"[^>]*>', index_html)
     assert tag and "src=" not in tag.group(0)
-    assert "<noscript><img src=\"assets/scene-moat.webp\"" in index_html
+    assert f'<noscript><img src="{versioned_ref("assets/scene-moat.webp")}"' in index_html
 
 
 # ---------- v4（紙色・モバイル改行） ----------
@@ -539,8 +533,8 @@ def test_v5_numeric_alignment_rules(index_html, css):
     assert css.count("font-variant-numeric: tabular-nums") >= 2
     assert re.search(r"td\.num, th\.num \{ text-align: right", css)
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert '<td class="num">11回中7回（64%） ×</td>' in verdict
-    assert '<td class="num">+16.3 ○</td>' in verdict
+    assert '<td class="num">11回中7回</td><td class="num">2.9ポイント上</td>' in verdict
+    assert '<td class="num">16.3ポイント上</td>' in verdict
 
 
 def test_all_full_dates_are_iso(index_html):
@@ -579,9 +573,6 @@ def test_v5_scene_images_are_white_ground_ink(css, built):
 
 
 def test_v5_mobile_line_break_fixes(index_html, css):
-    # 判定語は語の途中で割らない
-    word = re.search(r"\.verdict \.verdict-word\s*\{(?P<body>[^}]*)\}", css)
-    assert word and "white-space: nowrap" in word.group("body")
     # 引用フッターの出典リンクは1単位（nbsp＋nowrap）で、"(original letter)"
     # だけが次行に落ちない
     assert "Source&nbsp;(original&nbsp;letter)" in index_html
@@ -594,23 +585,18 @@ def test_v5_mobile_line_break_fixes(index_html, css):
 
 # ---------- v11（PC幅の複数ペイン、Issue #37） ----------
 def test_v11_two_columns_at_pc_width(index_html, css):
-    # DOM は挿絵 → 本文と検証欄 → 年の表 → 注意。PC幅だけ2列にする
+    # DOM は挿絵 → 本文と検証欄 → 年の表。PC幅は検証欄が全幅、下に挿絵と年の表
     split = re.search(r'<div class="lead-split">(.*?)<div class="fold"', index_html, flags=re.S)
     assert split, "lead-split が無い"
     seg = split.group(1)
-    order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years", "verdict-notes")]
+    order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years")]
     assert order == sorted(order)
     wide = next(b for b in css.split("@media") if b.startswith(" (min-width: 1000px) {"))
-    assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
-    assert "(min-width: 1000px) and (max-width: 1099px)" in css and "4fr 7fr" in css
+    assert ".lead-split" in wide and "grid-template-columns: 5fr 7fr" in wide
+    assert ".lead-split .lead-text { grid-column: 1 / -1; grid-row: 1; }" in wide
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
-
-
-def test_verdict_overall_label_not_duplicated(index_html):
-    # 結論は1回だけ述べる（Issue #54）
-    assert index_html.count("安定した結果とは言えない") == 1
 
 
 # ---------- 読者向けの文面の抽出 ----------

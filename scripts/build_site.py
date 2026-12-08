@@ -11,10 +11,12 @@ import argparse
 import calendar
 import csv
 import datetime
+import hashlib
 import html
 import json
 import math
 import os
+import re
 import shutil
 import statistics
 
@@ -261,13 +263,6 @@ def masthead(today):
 </header>"""
 
 
-# CSV の判定値は研究側の用語なので、読者向けの言葉に置き換える（docs/site.md の用語表）
-VERDICT_JA = {"通る": "合格", "通らない": "不合格"}
-
-
-MARK = {"1": "○", "0": "×"}
-
-
 def cohort_rows():
     """事前登録の判定に使った (i) 版の行。"""
     return [r for r in load_csv("prereg_simulation_cohorts.csv") if r["version"] == "i"]
@@ -277,108 +272,60 @@ def included(rows):
     return {r["item"]: r for r in rows if r["scope"] == "included"}
 
 
-def checked_verdict(verdict_rows):
-    """要約の文は現在の結果（5年は不合格、10年は勝った回数が下限ちょうどで合格）に
-    合わせて書いてある。結果が変わったら文を書き直すまでビルドを止める。"""
+def verdict_box(verdict_rows):
+    """米国株の検証欄（Issue #54・#60・#70）。事実だけを書き、数字は CSV のまま。
+
+    合否・無作為との順位・再計算の結果は docs/simulation-results.md にだけ置く。
+    """
     inc = included(verdict_rows)
     w5, w10 = inc["window5"], inc["window10"]
-    # 銘柄コードの選び方を直した再計算（docs/simulation-results.md）
-    alt = included(load_csv("prereg_simulation_verdict_listed_equity.csv"))
-    if ((w5["state"], w10["state"]) != ("通らない", "通る")
-            or 3 * int(w10["n_wins"]) != 2 * int(w10["n_valid"])
-            or (alt["window5"]["state"], alt["window10"]["state"]) != ("通らない", "通る")):
-        raise ValueError("検証の結果が変わった。verdict_box の要約を書き直すこと")
-    return w5, w10, alt
-
-
-def verdict_box(verdict_rows):
-    """米国株の検証欄（Issue #54・#60）。数字と判定は CSV のまま。"""
-    w5, w10, _alt = checked_verdict(verdict_rows)
-    sizes = [int(r["n_portfolio"]) for r in cohort_rows() if r["window_years"] == "5"]
-
-    def row(label, cell):
-        return f'<tr><th scope="row">{label}</th>' + "".join(cell(r) for r in (w5, w10)) + "</tr>"
+    rows = cohort_rows()
+    five = [r for r in rows if r["window_years"] == "5"]
+    sizes = [int(r["n_portfolio"]) for r in five]
+    years = sorted(int(r["cohort_year"]) for r in five)
+    # 「約7割が対象」は未判定率の中央値（約3割）の裏返し。データが変われば文を書き直す
+    for window in ("5", "10"):
+        missing = statistics.median(
+            float(r["unjudged_rate"]) for r in rows
+            if r["window_years"] == window and r["status"] == "ok")
+        if not 0.25 <= missing < 0.35:
+            raise ValueError("当時の株価が分かった会社が約7割でなくなった。検証欄の文を書き直すこと")
 
     def wins(r):
-        n, w = int(r["n_valid"]), int(r["n_wins"])
-        return (f'<td class="num">{n}回中{w}回（{w / n * 100:.0f}%） '
-                f'{MARK[r["cond_win_rate"]]}</td>')
+        return f"{r['n_valid']}回中{r['n_wins']}回"
 
-    def median(r):
-        return f'<td class="num">{fmt_points(r["median_excess"])} {MARK[r["cond_median_positive"]]}</td>'
+    def row(label, r):
+        gap = float(r["median_excess"]) * 100
+        return (f'<tr><th scope="row">{label}</th><td class="num">{wins(r)}</td>'
+                f'<td class="num">{abs(gap):,.1f}ポイント{"上" if gap > 0 else "下"}</td></tr>')
 
-    def rank(r):
-        # median_T / 2000 が分位（事前登録 §6）。上位何%かに直す
-        return (f'<td class="num">上位{100 - float(r["median_T"]) / 20:.0f}% '
-                f'{MARK[r["cond_quantile"]]}</td>')
-
-    rows = (
-        row("指数（S&amp;P500 配当込み）に勝った回数<span class=\"verdict-note\">合格ライン: 3分の2以上</span>", wins)
-        + row("指数との差の中央値（ポイント）<span class=\"verdict-note\">中央値は、値の順に並べた真ん中の値。合格ライン: プラス</span>", median)
-        + row("無作為に選んだ場合との順位<span class=\"verdict-note\">合格ライン: 上位25%以内</span>", rank)
-        + row("判定<span class=\"verdict-note\">3つとも○なら合格</span>",
-              lambda r: f'<td class="verdict-word">{VERDICT_JA[r["state"]]}</td>')
-    )
     return f"""
 <section class="verdict" aria-label="米国株の検証">
-  <h2>4条件に合う米国の大企業を、毎年まとめて買っていたら<span class="verdict-sub">2011〜2021年の毎年4月末に、条件に合った{min(sizes)}〜{max(sizes)}社を同じ金額ずつ購入した場合</span></h2>
-  <ul class="verdict-summary">
-    <li>3つの合格ラインで判定すると、5年持つと不合格</li>
-    <li>10年持つと合格。ただし勝ちが1回少なければ不合格で、安定した結果とは言えない</li>
-  </ul>
-  <p class="verdict-warning">日本株の検証ではありません。将来を保証しません。</p>
-  <div class="table-wrap"><table>
-    <thead><tr><th>判定の内訳</th><th class="num">5年持つ</th><th class="num">10年持つ</th></tr></thead>
-    <tbody>{rows}</tbody>
-  </table></div>
-  <h3>4つの条件</h3>
-  <ol>
-    <li><b>ROEが高い</b>: 対象の会社の上位4分の1。ROEは、純資産（株主の持ち分）に対する1年の利益の割合</li>
-    <li><b>借入が少ない</b>: 借入÷純資産が中央値以下。銀行・保険などの金融業には当てはめない</li>
-    <li><b>利益が安定</b>: 直近5年（最低3年）に赤字がなく、利益のぶれが中央値以下</li>
-    <li><b>PERが低め</b>: 中央値以下。PERは、株価が1株の利益の何倍か</li>
-  </ol>
-  <p>対象は米国の大企業（総資産20億ドル以上）。手紙は数値の線を示していないので、線引きは本紙が決めた。</p>
-  <h3>買い方と比べ方</h3>
-  <ol>
-    <li>毎年4月末までに公表された決算で、4条件に合う会社を選ぶ</li>
-    <li>翌営業日に、同じ金額ずつ買う</li>
-    <li>入れ替えずに5年または10年持つ。途中で株価の記録が終わった会社は、最後の値段で現金にする</li>
-    <li>同じ日に指数を買った場合と比べる。配当は含み、税と手数料は考えない</li>
-  </ol>
-  <p>1年分の買い始めを1回と数える。5年は2011〜2021年に買い始めた{w5['n_valid']}回、10年は2011〜2016年の{w10['n_valid']}回。</p>
-</section>"""
-
-
-def verdict_notes(verdict_rows):
-    """検証欄の合格ラインの補足と注意（Issue #60。2列の下に全幅で置く）。"""
-    _w5, w10, alt = checked_verdict(verdict_rows)
-    rows = cohort_rows()
-    missing = {
-        window: statistics.median(
-            float(r["unjudged_rate"]) for r in rows
-            if r["window_years"] == window and r["status"] == "ok") * 100
-        for window in ("5", "10")
-    }
-    a5, a10 = alt["window5"], alt["window10"]
-    return f"""
-<section class="verdict-notes" aria-label="米国株の検証の注意">
-  <h3>この検証を読むときの注意</h3>
-  <ul>
-    <li>回数が少なく、持った期間も重なっている。検定はしておらず、統計的な有意性は確認していない（偶然かもしれない）</li>
-    <li>株価が手に入らない会社は外した。外した割合は下の表</li>
-    <li>上場廃止になった会社などが抜けるため、成績が実際より良く見えている可能性がある（生存者バイアス）。結論が変わる可能性がある</li>
-  </ul>
-  <ul>
-    <li>合格ラインと手順は結果を見る前に決め、見てから変えていない</li>
-    <li>「無作為に選んだ場合との順位」は、同じ社数を無作為に選ぶ試行1,000回の中での位置（買い始めた年ごとの順位の中央値）</li>
-    <li>後で株価の取り方（銘柄コードの選び方）を直して計算し直すと、5年の勝ちは{a5['n_valid']}回中{a5['n_wins']}回、10年は{a10['n_valid']}回中{a10['n_wins']}回。判定は同じ。合格ラインの表は、最初に決めた方法の数字</li>
-  </ul>
-  <table>
-    <thead><tr><th>PER以外の3条件に合ったのに、株価がなく外した会社の割合（買い始めた年ごとの割合の中央値）</th><th class="num">割合</th></tr></thead>
-    <tbody><tr><td>2011〜2021年に買い始めた{len([r for r in rows if r['window_years'] == '5'])}回</td><td class="num">{missing['5']:.1f}%</td></tr>
-    <tr><td>2011〜2016年に買い始めた{w10['n_valid']}回</td><td class="num">{missing['10']:.1f}%</td></tr></tbody>
-  </table>
+  <h2>条件で選んだ株は、指数に勝てた？<span class="verdict-sub">米国株の過去で調べた</span></h2>
+  <div class="verdict-result">
+    <p class="verdict-lead">5年持つと{wins(w5)}、10年持つと{wins(w10)}、指数を上回った。</p>
+    <table>
+      <thead><tr><th scope="col">持った期間</th><th scope="col" class="num">指数に<br>勝った回数</th><th scope="col" class="num">指数との差<span class="verdict-note">まんなかの回</span></th></tr></thead>
+      <tbody>{row("5年持つ", w5)}{row("10年持つ", w10)}</tbody>
+    </table>
+    <p>指数とは、米国の代表的な500社をまとめて買った場合（S&amp;P500）。差は、持っていた期間全体の増減率の差。</p>
+  </div>
+  <div class="verdict-how">
+    <h3>調べ方</h3>
+    <ol>
+      <li>{years[0]}〜{years[-1]}年の毎年4月末に、米国の大きな会社（総資産20億ドル以上）から、4条件に当てはまる会社を全部選ぶ（年により{min(sizes)}〜{max(sizes)}社）</li>
+      <li>同じ金額ずつ買い、5年か10年そのまま持つ</li>
+      <li>同じ日に指数を買った場合と、増え方を比べる（配当込み）。買い始めた年ごとに1回と数える</li>
+    </ol>
+    <p>対象は、当時の株価が分かった約7割の会社。</p>
+    <h3>4つの条件</h3>
+    <ul>
+      <li><b>よく稼ぐ</b>: 株主のお金に対する利益の割合（ROE）が上位4分の1</li>
+      <li><b>借金が少ない</b>: 株主のお金に比べた借金が、少ないほうの半分（銀行や保険などには当てはめない）</li>
+      <li><b>赤字がなく安定</b>: 直近5年（最低3年）に赤字がなく、利益の上下が小さいほうの半分</li>
+      <li><b>割高でない</b>: 株価が利益の何倍か（PER）が、低いほうの半分</li>
+    </ul>
+  </div>
 </section>"""
 
 
@@ -420,7 +367,7 @@ def year_table(verdict_rows):
     return f"""
   <section class="years" aria-labelledby="years-title">
     <h2 id="years-title">買い始めた年ごとの勝ち負け</h2>
-    <p>4条件の会社と指数（S&amp;P500 配当込み）の、持っていた期間全体の、配当を含む増減率（%）</p>
+    <p>4条件の会社と指数（S&amp;P500）の、持っていた期間全体の増減率（%、配当込み）</p>
     <table>
       <thead>
         <tr><th rowspan="2">買った年</th><th class="group" colspan="3">5年持つ</th><th class="group" colspan="3">10年持つ</th></tr>
@@ -477,10 +424,10 @@ PLAIN_NAME_JA = {
 
 # 4条件のどれに使ったか（事前登録 §4 の対応）
 CONDITION_OF = {
-    "C06": "「利益が安定」",
-    "C07": "「ROEが高い」「借入が少ない」",
-    "C17": "「借入が少ない」",
-    "C18": "「PERが低め」",
+    "C06": "「赤字がなく安定」",
+    "C07": "「よく稼ぐ」「借金が少ない」",
+    "C17": "「借金が少ない」",
+    "C18": "「割高でない」",
 }
 
 
@@ -546,15 +493,14 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
   {verdict_box(verdict_rows)}
   </div>
 {year_table(verdict_rows)}
-{verdict_notes(verdict_rows)}
   </div>
   <div class="fold" aria-hidden="true"></div>
   <div class="section-head">
     <h2 class="section-title">The Criteria — From the Letters Themselves</h2>
     <ul class="section-sub">
       <li>株主への手紙から本紙が整理した{len(criteria)}の基準。名前を選ぶと手紙の原文（英語）が出る</li>
-      <li>年は、その基準に触れた手紙の年。「1978–2023」のような表示は最初と最後の年で、毎年ではない</li>
-      <li>「検証の条件」の印は、上の4条件にした基準。数値の線引きは本紙が決めた</li>
+      <li>年は、その基準に触れた手紙の年。「1978–2023」は最初と最後の年</li>
+      <li>「検証の条件」の印は、上の4条件にした基準</li>
     </ul>
   </div>
   {quote_blocks}
@@ -571,6 +517,48 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
 """
 
 
+# 版を付ける参照（Issue #63）。HTML 側は、引用符で囲まれた参照すべて（属性の値と、
+# 挿絵を差し替えるインライン JS の SCENES の src）を拾う。
+HTML_REF = re.compile(r'"(style\.css|counter\.js|clearance\.js|assets/[^"?]+)"')
+CSS_REF = re.compile(r'url\("(assets/[^"?]+)"\)')
+
+
+def versioned(ref, data):
+    """内容のハッシュをクエリに付けた参照。同じ内容なら同じ値になる。"""
+    return f"{ref}?v={hashlib.sha256(data).hexdigest()[:8]}"
+
+
+def write_static(out):
+    """静的ファイルを出力し、{参照名: 版つきの参照} を返す。
+
+    CSS は中の画像の参照を版つきに書き換えてから自身のハッシュを取る。
+    画像だけが変わっても CSS の版が変わる。
+    """
+    refs = {}
+
+    def emit(name, data):
+        with open(os.path.join(out, name), "wb") as f:
+            f.write(data)
+        refs[name] = versioned(name, data)
+
+    def source(name):
+        with open(os.path.join(SITE_SRC, name), "rb") as f:
+            return f.read()
+
+    for name in ASSET_NAMES:
+        emit(f"assets/{name}", source(f"assets/{name}"))
+    for name in ("counter.js", "clearance.js"):
+        emit(name, source(name))
+    css = source("style.css").decode("utf-8")
+    emit("style.css", CSS_REF.sub(lambda m: f'url("{refs[m[1]]}")', css).encode("utf-8"))
+    shutil.copyfile(os.path.join(SITE_SRC, "_redirects"), os.path.join(out, "_redirects"))
+    return refs
+
+
+def version_refs(page, refs):
+    return HTML_REF.sub(lambda m: f'"{refs[m[1]]}"', page)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="静的サイトを生成する")
     ap.add_argument("--out", default=os.path.join(ROOT, "dist"), help="出力先ディレクトリ")
@@ -584,16 +572,12 @@ def main(argv=None):
     os.makedirs(os.path.join(out, "assets"), exist_ok=True)
     # 以前のビルドが残した銘柄ページは配信しない
     shutil.rmtree(os.path.join(out, "stocks"), ignore_errors=True)
-    for name in ("style.css", "counter.js", "clearance.js", "_redirects"):
-        shutil.copyfile(os.path.join(SITE_SRC, name), os.path.join(out, name))
-    for name in ASSET_NAMES:
-        shutil.copyfile(
-            os.path.join(SITE_SRC, "assets", name), os.path.join(out, "assets", name)
-        )
+    refs = write_static(out)
 
+    page = build_index(load_csv("criteria.csv"), load_csv("quotes.csv"),
+                       load_csv("prereg_simulation_verdict.csv"), today, today)
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(build_index(load_csv("criteria.csv"), load_csv("quotes.csv"),
-                            load_csv("prereg_simulation_verdict.csv"), today, today))
+        f.write(version_refs(page, refs))
 
     total = 0
     for dirpath, _dirs, files in os.walk(out):
