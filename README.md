@@ -65,6 +65,7 @@ kako-jun の言葉（2026-12-09。「居間」は「今の」）:
 | [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から第一面だけの静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は場面イラストのランダム表示と、訪問カウンタ・下部の余白の最小限のみ） |
 | [art/paper/](art/paper/) | 紙テクスチャの素材（生成した無地の新聞用紙8枚の明度と粒の切り出し。`dist/` には含めない） |
 | [scripts/generate_paper_texture.py](scripts/generate_paper_texture.py) | `art/paper/` から `site/assets/paper*.webp` を生成（要 numpy・Pillow） |
+| [scripts/generate_ink_texture.py](scripts/generate_ink_texture.py) | インクの素材 `site/assets/ink-*.webp` と `style.css` 内のマスクを生成（seed 固定、要 numpy・Pillow） |
 | [site/](site/) | サイトの素材（`style.css`・`counter.js`・`clearance.js`・`_redirects` と `assets/` の紙テクスチャ・場面イラスト6点。生成物は `dist/` で gitignore 済み） |
 
 ## 使い方

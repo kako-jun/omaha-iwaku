@@ -27,7 +27,9 @@ def references(out):
     page = (out / "index.html").read_text(encoding="utf-8")
     css = (out / "style.css").read_text(encoding="utf-8")
     found = re.findall(r'"([^"<>\s]+\.(?:css|js|webp|png|jpg|svg|ico|woff2)(?:\?[^"]*)?)"', page)
-    return found + re.findall(r"url\(\s*[\"']?([^\"')]+)", css)
+    # data URI（題字のマスク）と #id（SVG フィルタ）は、静的ファイルの参照ではない
+    return found + [u for u in re.findall(r"url\(\s*[\"']?([^\"')]+)", css)
+                    if not u.startswith(("data:", "#"))]
 
 
 def versions(out):
