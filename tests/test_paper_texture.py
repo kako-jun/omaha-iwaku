@@ -222,7 +222,10 @@ def test_no_ancestor_of_the_fold_traps_it():
     ancestor = re.compile(r"(^|[\s>+~])(html|body|main|:root|\*|\.sheet)$")
     for _, selector, d in css_rules(CSS):
         if any(ancestor.search(s.strip()) for s in selector.split(",")):
-            assert d.get("position", "static") == "static", selector
+            # Issue #53: インクの重ねの基準として body だけは relative にする。
+            # body は余白0で全幅なので、中折れの左右は変わらない
+            allowed = {"static", "relative"} if selector == "body" else {"static"}
+            assert d.get("position", "static") in allowed, selector
             assert not {"transform", "filter", "perspective", "contain",
                         "will-change", "z-index"} & set(d), selector
 

@@ -49,7 +49,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #57（奥付の削除）後の実測は 406,974 bytes。
 # Issue #59: 開始年ごとの表で実測 411,668 bytes。予算を 407KB にする（余裕約1%）。
 # Issue #60: 銘柄の一覧と詳細ページを削除して実測 365,543 bytes。予算を 361KB にする（余裕約1%）。
-TOTAL_BUDGET = 361 * 1024
+# Issue #53: インクの素材（画像 144,896 bytes と CSS 内のマスク）で実測 533,104 bytes。
+# 予算を 526KB にする（余裕約1%）。
+TOTAL_BUDGET = 526 * 1024
 
 
 def read_csv(name):
@@ -737,7 +739,7 @@ def test_guidance_clear_twin_ends_the_sheet(index_html):
 
 def test_sheet_bottom_clearance_is_the_twin_not_padding(css):
     # .sheet の下パディングにバー用の余白（56px の calc）は残っていない
-    assert "56px" not in css
+    assert not re.search(r"(?<![\d.])56px", css)  # 256px などは別物
     sheet = re.search(r"\.sheet \{(?P<body>[^}]*)\}", css).group("body")
     assert "display: flex" in sheet and "flex-direction: column" in sheet
     # 短いページでフッタブロックを底へ付けるための auto マージン

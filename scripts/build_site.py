@@ -52,7 +52,33 @@ ASSET_NAMES = (
     "paper.webp", "paper-grain.webp", "paper-fold.webp",
     "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
     "scene-rail.webp", "scene-candy.webp", "scene-market.webp",
+    # インクの素材（scripts/generate_ink_texture.py、Issue #53）
+    "ink-grain.webp", "ink-holes.webp", "ink-mottle.webp", "ink-tooth.webp", "ink-pin.webp",
+    "ink-rule-hl0.webp", "ink-rule-hl1.webp", "ink-rule-hl2.webp",
+    "ink-rule-ll0.webp", "ink-rule-ll1.webp", "ink-rule-ll2.webp",
+    "ink-frame.webp", "ink-side.webp", "ink-box.webp",
 )
+
+# 大きな英字の縁を荒らす SVG フィルタ（style.css が id で参照する、Issue #53）。
+# (id, 変位量, ノイズの周波数, seed, ぼかし, 不透明度の傾き, 切片)
+INK_FILTERS = (
+    ("ink-title", 0.75, 0.80, 7, 0.28, 1.35, -0.08),
+    ("ink-lead", 0.75, 0.80, 23, 0.28, 1.35, -0.08),
+    ("ink-section", 0.45, 0.80, 23, 0.22, 1.25, -0.06),
+)
+
+
+def ink_defs():
+    filters = "".join(
+        # 領域は広めに取る: 書体によっては字が箱より右下へはみ出し、領域の外は消える
+        f'<filter id="{i}" x="-10%" y="-30%" width="120%" height="160%" color-interpolation-filters="sRGB">'
+        f'<feTurbulence type="fractalNoise" baseFrequency="{freq:.2f}" numOctaves="2" seed="{seed}" result="n"/>'
+        f'<feDisplacementMap in="SourceGraphic" in2="n" scale="{scale}" xChannelSelector="R" yChannelSelector="G"/>'
+        f'<feGaussianBlur stdDeviation="{blur}"/>'
+        f'<feComponentTransfer><feFuncA type="linear" slope="{slope}" intercept="{icept}"/></feComponentTransfer>'
+        "</filter>"
+        for i, scale, freq, seed, blur, slope, icept in INK_FILTERS)
+    return f'<svg class="ink-defs" width="0" height="0" aria-hidden="true" focusable="false">{filters}</svg>'
 
 
 # 場面イラスト（人物は描かない）。説明は手紙の基準の言葉で書き、バークシャーが買った会社の名は
@@ -539,6 +565,7 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
 {guidance_bar()}
 {clearance_script()}
 {index_script()}
+{ink_defs()}
 </body>
 </html>
 """
