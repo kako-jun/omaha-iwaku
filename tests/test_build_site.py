@@ -82,6 +82,11 @@ def css(built):
     return (built / "style.css").read_text(encoding="utf-8")
 
 
+def versioned_ref(name):
+    """JS と画像は原本のまま出力されるので、原本の内容から版つきの参照を作る（Issue #63）。"""
+    return load_build_module().versioned(name, (ROOT / "site" / name).read_bytes())
+
+
 def load_build_module():
     import importlib.util
     spec = importlib.util.spec_from_file_location("build_site_mod", SCRIPT)
@@ -321,7 +326,8 @@ def test_script_is_minimal_and_local(index_html):
     # インライン JS は場面イラストのランダム選択だけ。外部ファイルは counter.js（訪問カウンタ）と
     # clearance.js（最下部の余白の厳密化、Issue #32）だけ。
     assert len(re.findall(r"<script>", index_html)) == 1
-    assert re.findall(r'<script src="([^"]+)">', index_html) == ["counter.js", "clearance.js"]
+    assert re.findall(r'<script src="([^"]+)">', index_html) == [
+        versioned_ref("counter.js"), versioned_ref("clearance.js")]
     script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
     assert "SCENES" in script and "showModal" not in script
     assert "http" not in script  # 外部読み込みなし
@@ -376,7 +382,7 @@ def test_paper_background_size_matches_tile(built, css):
     relief = PIL.open(built / "assets" / "paper.webp").size
     grain = PIL.open(built / "assets" / "paper-grain.webp").size
     m = re.search(
-        r'background-image:\s*url\("assets/paper-grain\.webp"\),\s*url\("assets/paper\.webp"\);'
+        r'background-image:\s*url\("assets/paper-grain\.webp\?v=\w{8}"\),\s*url\("assets/paper\.webp\?v=\w{8}"\);'
         r"\s*background-size:\s*(\d+)px\s+(\d+)px,\s*(\d+)px\s+(\d+)px;"
         r"\s*background-blend-mode:\s*soft-light,\s*normal;",
         css)
@@ -432,7 +438,9 @@ def test_assets_copied_verbatim(built):
     for name in (*PAPERS, *SCENES):
         assert (built / "assets" / name).read_bytes() == \
             (ROOT / "site" / "assets" / name).read_bytes(), name
-    assert (built / "style.css").read_bytes() == (ROOT / "site" / "style.css").read_bytes()
+    # style.css は url() に版を付けるだけで、他は原本のまま（Issue #63）
+    css = (built / "style.css").read_text(encoding="utf-8")
+    assert re.sub(r"\?v=[0-9a-f]{8}", "", css) == (ROOT / "site" / "style.css").read_text(encoding="utf-8")
 
 
 # ---------- 常時表示の案内 ----------
@@ -486,7 +494,7 @@ def test_scene_img_has_no_initial_src(index_html):
     # JS 無効時は <noscript> の1点目（堀の城）が出る。
     tag = re.search(r'<img id="scene-img"[^>]*>', index_html)
     assert tag and "src=" not in tag.group(0)
-    assert "<noscript><img src=\"assets/scene-moat.webp\"" in index_html
+    assert f'<noscript><img src="{versioned_ref("assets/scene-moat.webp")}"' in index_html
 
 
 # ---------- v4（紙色・モバイル改行） ----------

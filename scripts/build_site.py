@@ -11,10 +11,12 @@ import argparse
 import calendar
 import csv
 import datetime
+import hashlib
 import html
 import json
 import math
 import os
+import re
 import shutil
 import statistics
 
@@ -544,6 +546,48 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
 """
 
 
+# 版を付ける参照（Issue #63）。HTML 側は、引用符で囲まれた参照すべて（属性の値と、
+# 挿絵を差し替えるインライン JS の SCENES の src）を拾う。
+HTML_REF = re.compile(r'"(style\.css|counter\.js|clearance\.js|assets/[^"?]+)"')
+CSS_REF = re.compile(r'url\("(assets/[^"?]+)"\)')
+
+
+def versioned(ref, data):
+    """内容のハッシュをクエリに付けた参照。同じ内容なら同じ値になる。"""
+    return f"{ref}?v={hashlib.sha256(data).hexdigest()[:8]}"
+
+
+def write_static(out):
+    """静的ファイルを出力し、{参照名: 版つきの参照} を返す。
+
+    CSS は中の画像の参照を版つきに書き換えてから自身のハッシュを取る。
+    画像だけが変わっても CSS の版が変わる。
+    """
+    refs = {}
+
+    def emit(name, data):
+        with open(os.path.join(out, name), "wb") as f:
+            f.write(data)
+        refs[name] = versioned(name, data)
+
+    def source(name):
+        with open(os.path.join(SITE_SRC, name), "rb") as f:
+            return f.read()
+
+    for name in ASSET_NAMES:
+        emit(f"assets/{name}", source(f"assets/{name}"))
+    for name in ("counter.js", "clearance.js"):
+        emit(name, source(name))
+    css = source("style.css").decode("utf-8")
+    emit("style.css", CSS_REF.sub(lambda m: f'url("{refs[m[1]]}")', css).encode("utf-8"))
+    shutil.copyfile(os.path.join(SITE_SRC, "_redirects"), os.path.join(out, "_redirects"))
+    return refs
+
+
+def version_refs(page, refs):
+    return HTML_REF.sub(lambda m: f'"{refs[m[1]]}"', page)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="静的サイトを生成する")
     ap.add_argument("--out", default=os.path.join(ROOT, "dist"), help="出力先ディレクトリ")
@@ -557,16 +601,12 @@ def main(argv=None):
     os.makedirs(os.path.join(out, "assets"), exist_ok=True)
     # 以前のビルドが残した銘柄ページは配信しない
     shutil.rmtree(os.path.join(out, "stocks"), ignore_errors=True)
-    for name in ("style.css", "counter.js", "clearance.js", "_redirects"):
-        shutil.copyfile(os.path.join(SITE_SRC, name), os.path.join(out, name))
-    for name in ASSET_NAMES:
-        shutil.copyfile(
-            os.path.join(SITE_SRC, "assets", name), os.path.join(out, "assets", name)
-        )
+    refs = write_static(out)
 
+    page = build_index(load_csv("criteria.csv"), load_csv("quotes.csv"),
+                       load_csv("prereg_simulation_verdict.csv"), today, today)
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(build_index(load_csv("criteria.csv"), load_csv("quotes.csv"),
-                            load_csv("prereg_simulation_verdict.csv"), today, today))
+        f.write(version_refs(page, refs))
 
     total = 0
     for dirpath, _dirs, files in os.walk(out):

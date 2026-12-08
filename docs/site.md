@@ -12,6 +12,7 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 ```
 
 - 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`style.css`、`counter.js`、`clearance.js`、`_redirects`（旧 `/stocks/*` を第一面へ 301。Cloudflare Pages の仕様）、紙テクスチャ3点（`assets/paper.webp`、`assets/paper-grain.webp`、`assets/paper-fold.webp`）、場面イラスト6点（`assets/scene-*.webp`）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は、場面イラストの読み込みごとのランダム選択（インライン）と、`counter.js`（訪問カウンタ）、`clearance.js`（最下部の余白）だけ。外部ネットワークへの読み込みはカウンタ API の1か所だけ。
+- 静的ファイルの参照には内容のハッシュが付く（`style.css?v=<8桁>`。下の「v20 の変更」）。
 - プレビューは、生成した `index.html` をブラウザで直接開くだけでよい（相対パスだけで組んである）。ローカルサーバを使う場合は `python3 -m http.server -d dist 8000` でもよい。
 
 ## Cloudflare Pages へのデプロイ設定（想定）
@@ -61,6 +62,8 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 - 長い説明は段落にせず、手順は番号つきの箇条書き、条件は箇条書き、数字の比較は表にする（Issue #60）。
 
 ## 組版・操作の仕様
+
+**紙面の原則: 新聞のように隙間が埋まるように記事を配置する（利用者の指示）。** 挿絵や表の下に大きな空白を残さない。
 
 v7 で入れた組版・操作のうち、現行でも生きているもの。最下部の余白の仕組みは v7 のもの（シートの下パディングでバーの余白を吸収する）を v8・v9 で置き換えたため、ここには書かない（下の「v8 の変更」「v9 の変更」を見よ）。
 
@@ -242,6 +245,16 @@ kako の指摘（2026-12-09）は [README](../README.md) の「このサイト�
 - 数字と判定は変えていない。表に足した「無作為に選んだ場合との順位」は `median_T` を上位何%かに直したもの。
 - 配置: 1000px 以上は左が挿絵と年の表、右が説明と検証欄で、下端が揃う（列の比は 5:6、1000〜1099px は 4:7）。999px 以下は1列。v18 の「1100px 以上で挿絵を 340px」は、右の列が長くなったので外した。外部通信を遮断した Chromium で、1000・1099・1100・1280px は挿絵6点すべて左右の下端の差 0px、320・390・999px は1列で横スクロールなし。
 - 重量: dist 総量 365,471 bytes（予算 361KB）。第一面の1回の表示の最大は約 176KB。
+
+## v20 の変更（静的ファイルの参照に版を付ける、Issue #63）
+
+理由: 本番の CSS・JS・画像は `Cache-Control: public, max-age=14400, must-revalidate` で配信され、URL が版なしだと更新後4時間まで、新しい HTML に古い CSS が当たる。実際に紙面が崩れ、挿絵の下に大きな空白ができた（紙面の原則に反する）。
+
+- `build_site.py` が、HTML の CSS・JS・画像の参照（`<noscript>` の画像と、インライン JS が差し替える挿絵6点の `src` を含む）と、CSS の `url()` の画像に `?v=<内容の SHA-256 の先頭8桁>` を付ける。同じ内容なら同じ値。
+- CSS は `url()` を書き換えた後の内容でハッシュを取るので、画像だけが変わっても CSS の版が変わる。
+- HTML は `Cache-Control: public, max-age=0, must-revalidate`（2026-12-09 に本番で `curl -I` して確認。Cloudflare Pages の既定）で毎回確認されるため、`_headers` は置いていない。
+- 静的ファイルを足すときは `ASSET_NAMES`（画像）か `write_static` に加える。参照があるのに出力していないファイルはビルドが失敗する。
+- 外部通信を遮断した Chromium の 390・1280px で、版つきの CSS・テクスチャ3点・挿絵6点がすべて読めた。dist 総量 365,625 bytes。
 
 ## 訪問カウンタとバージョン
 
