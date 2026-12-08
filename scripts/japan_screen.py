@@ -43,7 +43,7 @@ COMPANY_FIELDS = ["sec_code", "name", "edinet_code", "doc_id", "period_end", "su
                   "roe", "debt", "debt_to_equity", "ni_periods", "loss_years", "ni_cv", "per",
                   "c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "ni_gap", "ni_period_problem",
                   "unapplied_amendments",
-                  "passed"]
+                  "passed", "debt_check"]
 
 # 結果として使わない線（4 条件の閾値ではなく、データの欠けの検査。実データを見る前に置いた暫定値）
 QUALITY_LIMITS = {"extract_error": 0.05, "key_value_missing": 0.05,
@@ -225,9 +225,19 @@ def screen(records, as_of):
         for row in rows:
             row.update({k: "" for k in VERDICT_FIELDS})
 
+    # IFRS の「その他の金融負債」を全部借入とみなすと中央値を超える通過社に印を付ける（中央値と合否は変えない）
+    for row in rows:
+        if row["passed"] is True and not row["financial"]:
+            r = pop[row["edinet_code"]]
+            other = number(r.get("other_financial_liabilities"))
+            row["debt_check"] = (other is not None and
+                                 (number(r["debt"]) + other) / number(r["equity"]) > a_row["debt_ratio_median"])
+
     summary = {
         "as_of": as_of.isoformat(),
         "n_records": len(records),
+        "codelist_date": ", ".join(sorted({r["codelist_date"] for r in records if r.get("codelist_date")})) or None,
+        "n_debt_check": None if incomplete else sum(1 for x in rows if x["debt_check"] is True),
         "n_excluded": {k: sum(1 for v in reasons.values() if v == k) for k in EXCLUSIONS},
         "extract_errors": _count(r.get("extract_error") for r in records if r.get("extract_error")),
         "complete": not incomplete,
@@ -289,6 +299,8 @@ def check_quality(records, pop, a_res):
         reasons.append("csv_not_downloaded")
     if not pop:
         reasons.append("empty_population")
+    elif not listed:
+        reasons.append("no_listed_company")
     return quality, reasons
 
 

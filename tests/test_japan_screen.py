@@ -404,3 +404,18 @@ def test_delisted_company_is_out_of_per_median_and_never_passes():
 def test_incomplete_run_has_no_verdict_at_all():
     rows, s = run([star(), rec("X", extract_error="csv_not_downloaded")] + peers())
     assert not s["complete"] and all(r[k] == "" for r in rows.values() for k in js.VERDICT_FIELDS)
+
+
+@pytest.mark.parametrize("other, flag", [(None, False), (190.0, False), (191.0, True)])
+def test_debt_check_flags_without_changing_the_verdict(other, flag):
+    """peers の負債比率の中央値は 2.0。star は debt 10・equity 100。"""
+    base_rows, base = run([star()] + peers())
+    rows, s = run([star(other_financial_liabilities=other, codelist_date="2026-12-08")] + peers())
+    assert rows["STAR"]["passed"] is True and rows["STAR"]["debt_check"] is flag
+    assert s["thresholds"] == base["thresholds"] and s["n_debt_check"] == int(flag)
+    assert s["codelist_date"] == "2026-12-08" and rows["P000"]["debt_check"] == ""
+
+
+def test_population_without_any_listed_company_is_incomplete():
+    _, s = run([star(listed=False)] + peers(listed=False))
+    assert not s["complete"] and "no_listed_company" in s["incomplete_reasons"]

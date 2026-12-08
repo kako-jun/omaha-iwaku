@@ -566,3 +566,23 @@ def test_affiliate_loans_are_added():
 ])
 def test_unclear_or_inconsistent_ifrs_debt_is_missing(values):
     assert debt_of("IFRS", **values) is None
+
+
+def test_other_financial_liabilities_is_not_double_counted_nor_added_to_debt():
+    facts = {("jpigp_cor:OtherFinancialLiabilities%sIFRS" % k, NOW): ("JPY", v)
+             for k, v in (("CL", "3"), ("NCL", "4"), ("Liabilities", "7"))}
+    assert ef.pick_other_financial_liabilities(facts, NOW, "IFRS") == 7
+    assert ef.pick_other_financial_liabilities(facts, NOW, "Japan GAAP") is None
+    assert ef.pick_debt(facts, NOW, "IFRS")[0] is None
+
+
+@pytest.mark.parametrize("element", ["LongTermAccountsPayableRailwayEquipmentNCLRWY",
+                                     "LongTermAccountsPayableToJapanRailwayConstructionTransportAndTechnologyAgencyNCLRWY"])
+def test_railway_payables_make_debt_missing(element):
+    assert debt_of("Japan GAAP", LongTermLoansPayable=5, **{element: 1}) is None
+
+
+def test_codelist_date():
+    data = zip_bytes({"EdinetcodeDlInfo.csv": "ダウンロード実行日,2026年12月08日現在,件数,1件\r\n".encode("cp932")})
+    assert ef.codelist_date(data) == "2026-12-08"
+    assert ef.codelist_date(codelist_zip()) == ""

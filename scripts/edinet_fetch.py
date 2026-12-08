@@ -93,7 +93,9 @@ DEBT_JGAAP_UNCLEAR = [_PFS % t for t in (
     "CurrentPortionOfNoncurrentLiabilitiesCLELE", "CurrentPortionOfNoncurrentLiabilitiesCLGAS",
     "CurrentPortionOfNoncurrentLiabilitiesCLELC",
     "ShortTermDebtToSubsidiariesAndAffiliatesCLELE", "ShortTermDebtToSubsidiariesAndAffiliatesCLGAS",
-    "LongTermDebtToSubsidiariesAndAffiliatesNCLELE", "LongTermDebtToSubsidiariesAndAffiliatesNCLGAS")]
+    "LongTermDebtToSubsidiariesAndAffiliatesNCLELE", "LongTermDebtToSubsidiariesAndAffiliatesNCLGAS",
+    "LongTermAccountsPayableRailwayEquipmentNCLRWY",
+    "LongTermAccountsPayableToJapanRailwayConstructionTransportAndTechnologyAgencyNCLRWY")]
 DEBT_IFRS_UNCLEAR = [_IGP % "LongTermDebtNCLIFRS"]
 # 日本基準の固定負債の科目。1 つも取れなければ欠損（事前登録の pick_debt も流動分だけでは値にしない）
 DEBT_JGAAP_NONCURRENT = {_PFS % t for t in (
@@ -371,6 +373,17 @@ def pick_debt(facts, ctx, standard):
     return added(found)
 
 
+def pick_other_financial_liabilities(facts, ctx, standard):
+    """IFRS の「その他の金融負債」の額（無ければ None）。有利子負債には足さず、目視確認の印にだけ使う。
+    流動＋非流動と区分なしは同じものを指しうるので、足さずに大きい方を取る。"""
+    if standard not in ("IFRS", "JMIS", ""):
+        return None
+    split = found_values(facts, [_IGP % ("OtherFinancialLiabilities%sIFRS" % s) for s in IFRS_DEBT_SIDES], ctx)
+    whole = found_values(facts, [_IGP % "OtherFinancialLiabilitiesLiabilitiesIFRS"], ctx)
+    amounts = [added(x)[0] for x in (split, whole) if x]
+    return max(amounts) if amounts else None
+
+
 def is_consolidated(facts):
     flag = facts.get((DEI_CONSOLIDATED, "FilingDateInstant"))
     if flag and flag[1].lower() in ("true", "false"):
@@ -393,6 +406,7 @@ def extract(facts):
             "equity": equity, "equity_basis": basis,
             "net_income": [v for v, _ in income], "net_income_tags": [el for _, el in income],
             "debt": debt, "debt_tags": debt_tags,
+            "other_financial_liabilities": pick_other_financial_liabilities(facts, now_i, standard),
             "per": first_value(facts, PER, now_d, unit="pure")[0]}
 
 
@@ -409,6 +423,15 @@ def parse_codelist(raw_zip):
         return {r[code]: {"industry": r[industry], "sec_code": r[sec].strip(),
                           "listed": r[listing] == "上場" and bool(r[sec].strip())}
                 for r in rows if len(r) > max(code, industry, listing, sec)}
+
+
+def codelist_date(raw_zip):
+    """コードリストの 1 行目の「ダウンロード実行日」（YYYY-MM-DD）。読めなければ空。"""
+    with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
+        name = next(n for n in z.namelist() if n.endswith(".csv"))
+        first = z.read(name).split(b"\n", 1)[0].decode("cp932", errors="replace")
+    m = re.search(r"(\d{4})年(\d{1,2})月(\d{1,2})日", first)
+    return "%s-%02d-%02d" % (m[1], int(m[2]), int(m[3])) if m else ""
 
 
 def is_entry_list(rows):
@@ -689,8 +712,9 @@ def build_records(cache, as_of):
         raw = b""
     if not valid_codelist(raw):
         raise EdinetError("EDINET コードリストが無いか壊れています。先に fetch してください。")
-    codes = parse_codelist(raw)
-    return [build_record(selected[c], codes, periods, cache, as_of) for c in sorted(selected)]
+    codes, listed_on = parse_codelist(raw), codelist_date(raw)
+    return [dict(build_record(selected[c], codes, periods, cache, as_of), codelist_date=listed_on)
+            for c in sorted(selected)]
 
 
 def jst_yesterday(now=None):
