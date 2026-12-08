@@ -184,7 +184,7 @@ def test_build_outputs_exist(built):
 
 
 def test_build_index_key_sections(index_html):
-    for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "From the Letters Themselves", "Stocks That Passed",
+    for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "From the Letters Themselves", "Holdings That Beat the Benchmark",
                    'class="colophon"', "The Simulation Verdict"):
         assert marker in index_html, marker
 
@@ -598,7 +598,7 @@ def test_body_copy_is_japanese_titles_stay_english(index_html, detail_html):
     assert "バークシャーが買った時点で記録された数値の銘柄ファイル" in detail_html
     assert "Nothing is admitted as a criterion" not in index_html
     assert "The judgement on record" not in index_html
-    for marker in ("The Omaha Iwaku", "Stocks That Passed", "From the Letters Themselves"):
+    for marker in ("The Omaha Iwaku", "Holdings That Beat the Benchmark", "From the Letters Themselves"):
         assert marker in index_html, marker
 
 
@@ -646,7 +646,7 @@ def test_v4_market_follows_data_not_hardcoded_country(index_html):
     assert not (ROOT / "data" / "holdings_jp.csv").exists()  # 前提: 日本株データは未投入
     assert "基本として日本市場" in index_html
     assert "米国市場の記録" in index_html
-    assert "Stocks That Passed — United States" in index_html
+    assert "Holdings That Beat the Benchmark — United States" in index_html
     seg = table_segment(index_html, "Holdings Beat")
     assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
 
@@ -1020,7 +1020,7 @@ def test_market_sections_stacked_with_anchor_band(index_html):
     assert 'id="market-us"' in index_html
     # 市場が1つなら索引帯は出さない（Issue #50）
     assert 'class="market-index"' not in index_html
-    assert "Stocks That Passed — United States" in index_html
+    assert "Holdings That Beat the Benchmark — United States" in index_html
     assert index_html.index('class="verdict"') < index_html.index('id="market-us"')
     # セクション内に対象市場の表が入っている
     section = re.search(r'<section class="market-section" id="market-us">.*?</section>',

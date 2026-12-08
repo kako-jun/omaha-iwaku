@@ -645,7 +645,7 @@ def dialogs_noscript():
     # ここでは色の値を書かない。JS 有効時はこの <style> 自体が適用されない。
     return """
 <noscript>
-  <p class="note">JavaScript が無効なため、通過銘柄の記録はモーダルではなく、この面に展開して表示する。</p>
+  <p class="note">JavaScript が無効なため、各銘柄の記録はモーダルではなく、この面に展開して表示する。</p>
   <style>
     .stock-dialog { display: block; position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 16px 0; }
     .stock-dialog .dialog-close { display: none; }
@@ -771,7 +771,7 @@ def market_section(market_key, market, holdings, forward_rows, by):
     return f"""
   <section class="market-section" id="market-{esc(market_key.lower())}">
   <div class="section-head">
-    <h2 class="section-title">Stocks That Passed — {esc(market['label_en'])}</h2>
+    <h2 class="section-title">Holdings That Beat the Benchmark — {esc(market['label_en'])}</h2>
     <p class="section-sub">保有銘柄のうち、買付から10年でベンチマークを上回ったものを載せる。10年で区切るのは、シミュレーションの10年側の判定が「通る」だったためで、個々の銘柄の判定ではない。価格は買付時点の記録で、現在の株価ではなく、数値は現在の各社への評価でもない。コードを選ぶと、その記録が開く。</p>{note_html}
   </div>
   {passing_table(passing, len(holdings), market, market_key)}
@@ -784,7 +784,7 @@ def market_index_band(market_datasets):
     if len(market_datasets) < 2:
         return ""
     links = " • ".join(
-        f'<a href="#market-{esc(key.lower())}">Stocks That Passed — {esc(market["label_en"])}</a>'
+        f'<a href="#market-{esc(key.lower())}">Holdings That Beat the Benchmark — {esc(market["label_en"])}</a>'
         for key, market, _holdings, _forward in market_datasets
     )
     return f'  <p class="market-index">Markets in This Issue: {links}</p>'
