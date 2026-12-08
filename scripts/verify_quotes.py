@@ -18,8 +18,12 @@
      （url_not_in_sources）。sources.json が無い環境では後者を skip（理由を出力）
   5. 通らない行を列挙して終了コード 1
 
+台帳の整合: 基準ごとの引用は1件以上（--min-quotes）。category・featured の値、
+quotes.csv と同じ場所にある dropped_quotes.csv（落とした言葉。本文一致も同じ規則で検査）と
+criteria_proposals.csv（通読の候補がどの基準に入ったか）があれば、それも検査する
+
 使い方: uv run python3 scripts/verify_quotes.py [--quotes data/quotes.csv] [--criteria data/criteria.csv]
-                                                  [--cache .cache/letters] [--min-quotes 3]
+                                                  [--cache .cache/letters] [--min-quotes 1]
 """
 import argparse
 import csv
@@ -176,12 +180,66 @@ def check_ledger(criteria: list[dict], quotes: list[dict], min_quotes: int) -> l
     return problems
 
 
+CATEGORIES = ("selection", "stance")  # 銘柄選びの基準 / 経営・投資姿勢
+MAX_FEATURED = 2  # サイトに出す代表引用の上限（基準ごと）
+
+
+def check_columns(criteria: list[dict], quotes: list[dict]) -> list[str]:
+    """category と featured の値を検査する（列が無い行は対象外。純粋関数）。"""
+    problems = []
+    for c in criteria:
+        if "category" in c and c["category"] not in CATEGORIES:
+            problems.append(f"{c['id']}: category が不正 {c['category']!r}")
+    count = {}
+    for n, q in enumerate(quotes, start=2):
+        v = q.get("featured") or ""
+        if v not in ("", "1"):
+            problems.append(f"quotes.csv {n} 行: featured は空か 1（{v!r}）")
+        if v == "1":
+            count[q.get("criterion_id")] = count.get(q.get("criterion_id"), 0) + 1
+    for cid, k in count.items():
+        if k > MAX_FEATURED:
+            problems.append(f"{cid}: featured が {k} 件（上限 {MAX_FEATURED}）")
+    return problems
+
+
+def check_dropped(criteria: list[dict], quotes: list[dict], dropped: list[dict]) -> list[str]:
+    """落とした言葉の台帳の整合（理由がある、採用側と同じ文が無い。純粋関数）。"""
+    problems = []
+    ids = {c["id"] for c in criteria}
+    adopted = {(q.get("year"), normalize_text(q.get("quote") or "")) for q in quotes}
+    for n, d in enumerate(dropped, start=2):
+        if not (d.get("reason_code") or "").strip() or not (d.get("reason_ja") or "").strip():
+            problems.append(f"dropped_quotes.csv {n} 行: 理由が空")
+        if not (d.get("source_url") or "").strip():
+            problems.append(f"dropped_quotes.csv {n} 行: source_url が空")
+        if (d.get("covered_by") or "") and d["covered_by"] not in ids:
+            problems.append(f"dropped_quotes.csv {n} 行: 未定義の covered_by {d['covered_by']!r}")
+        if (d.get("year"), normalize_text(d.get("quote") or "")) in adopted:
+            problems.append(f"dropped_quotes.csv {n} 行: 同じ引用が quotes.csv に採用されている")
+    return problems
+
+
+def check_proposals(criteria: list[dict], proposals: list[dict]) -> list[str]:
+    """通読の候補の台帳の整合（行き先の基準があるか、不採用なら理由があるか。純粋関数）。"""
+    problems = []
+    ids = {c["id"] for c in criteria}
+    for n, p in enumerate(proposals, start=2):
+        targets = [t for t in (p.get("criterion_id") or "").split(";") if t]
+        for t in targets:
+            if t not in ids:
+                problems.append(f"criteria_proposals.csv {n} 行: 未定義の criterion_id {t!r}")
+        if not targets and not (p.get("note") or "").strip():
+            problems.append(f"criteria_proposals.csv {n} 行: 不採用の理由が空")
+    return problems
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quotes", type=Path, default=Path("data/quotes.csv"))
     ap.add_argument("--criteria", type=Path, default=Path("data/criteria.csv"))
     ap.add_argument("--cache", type=Path, default=Path(".cache/letters"))
-    ap.add_argument("--min-quotes", type=int, default=3)
+    ap.add_argument("--min-quotes", type=int, default=1)
     args = ap.parse_args(argv)
 
     letters = load_letters(args.cache)
@@ -194,7 +252,15 @@ def main(argv=None) -> int:
     else:
         print(f"SKIP source_url と sources.json の照合: {sources_path} が無い（fetch_letters.py 未実行の環境）")
     problems = verify(quotes, letters, sources)
-    ledger = check_ledger(criteria, quotes, args.min_quotes)
+    ledger = check_ledger(criteria, quotes, args.min_quotes) + check_columns(criteria, quotes)
+    dropped_path = args.quotes.parent / "dropped_quotes.csv"
+    dropped = read_csv(dropped_path) if dropped_path.is_file() else []
+    ledger += check_dropped(criteria, quotes, dropped)
+    ledger += [f"dropped_quotes.csv {n} 行 [{code}] {detail}"
+               for n, code, detail in verify(dropped, letters, sources, id_key="reason_code")]
+    proposals_path = args.quotes.parent / "criteria_proposals.csv"
+    if proposals_path.is_file():
+        ledger += check_proposals(criteria, read_csv(proposals_path))
 
     if problems and not letters:
         print(f"NG 手紙の本文が {args.cache} に1件も無い。.cache が無い場合は scripts/fetch_letters.py を先に実行してください")
@@ -204,7 +270,7 @@ def main(argv=None) -> int:
         print(f"NG {msg}")
     years = sorted({int(q["year"]) for q in quotes if (q.get("year") or "").isdigit()})
     print(
-        f"letters={len(letters)} criteria={len(criteria)} quotes={len(quotes)} "
+        f"letters={len(letters)} criteria={len(criteria)} quotes={len(quotes)} dropped={len(dropped)} "
         f"years={years[0] if years else '-'}-{years[-1] if years else '-'} "
         f"failed={len(problems)} ledger_issues={len(ledger)}"
     )

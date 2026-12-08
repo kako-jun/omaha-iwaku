@@ -309,10 +309,21 @@ thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink)
 tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--num); }
 td .sub { display: block; font-size: 11px; }
+td .nowrap { white-space: nowrap; }
 
 /* ---------- Quotes ---------- */
 .quotes { columns: 2; column-gap: 22px; column-rule: 1px solid var(--ink); }
 @media (max-width: 620px) { .quotes { columns: 1; } }
+
+/* Issue #44: the front page folds each criterion's quotes. A grid rather
+   than CSS columns, so opening one never moves another across columns. */
+.quote-category { font-size: 15px; margin: 12px 0 4px; }
+.quote-index { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: start; }
+@media (max-width: 620px) { .quote-index { grid-template-columns: 1fr; } }
+.quote-group { border-top: 1px solid var(--ink); min-width: 0; }
+.quote-group summary { cursor: pointer; padding: 6px 0; font-size: 13px; font-weight: 700; }
+.quote-group summary .sub { display: block; font-size: 11px; font-weight: 400; margin-left: 1.2em; }
+.quote-group summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 blockquote {
   margin: 0 0 10px;
   break-inside: avoid;

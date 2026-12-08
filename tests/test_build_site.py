@@ -11,13 +11,13 @@
         import しない（オフラインで動く前提の静的確認）
 内容の忠実さ（data/*.csv が正本）
   正常: 基準の台帳表の行数 = data/criteria.csv の行数で、全基準の ID・和名・英名が出る
-  正常: 引用は基準ごとに年順の先頭2件が選ばれ、原文（unescape 後）が一字一句そのまま載り、
+  正常: 引用は基準ごとに代表（featured=1。足りなければ年順で補う）の最大2件が選ばれ、原文（unescape 後）が一字一句そのまま載り、
         年と source_url（Berkshire Hathaway Letter の出典リンク）も一致する
 銘柄の見せ方（追加仕様 2026-12-04）
   正常: 一覧（Table 2）に出るのは data/forward_returns.csv の win_10y = "win" の銘柄だけ。
         行数 = win 件数で、不通過のティッカー（IBM 等）は一覧表に出ない
   正常: 一覧の各ティッカーに <dialog> のモーダルが対応し、判定根拠（win_10y・10年超過成績）、
-        取得時指標、手紙の引用（C12・C06 の原文）がその場で読める
+        取得時指標、手紙の引用（C18・C07 の原文）がその場で読める
 判定の正直さ
   正常: 判定ボックスに 5年「通らない」・10年「通る」・全体「混在」が揃って載り、
         有意性を主張しない文言と未判定率の注記がある
@@ -49,7 +49,7 @@
         鏡像対称も目立つ濃点・染みも無く繰り返しが知覚できず、かつ粒と繊維の
         模様が旧タイル以上に見える（下限を含め別テストで担保）
   境界: 場面イラストは6点とも 520x347 で、各 64KB（64*1024）以下。読み込みごとに表示されるのは1点だけ
-  境界: dist 総量は 400KB（400*1024）以下として記録・検証する。コピーされた画像は
+  境界: dist 総量は TOTAL_BUDGET 以下として記録・検証する。コピーされた画像は
         site/assets/ の原物とバイト一致する
 レーダーチャート
   正常: 詳細ページに inline SVG の六角形（radar-shape の頂点6つ・グリッド4環）があり、
@@ -103,8 +103,8 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
 # 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
-# Issue #41: 場面イラストの描き直し（520x347）で総量は 383,637 bytes に
-# 減った（紙は +28,476 bytes 増）。予算は 400KB に下げる。
+# Issue #41: 場面イラストの描き直し（520x347）で総量が減ったため、予算を下げる。
+# Issue #44（基準と代表引用の追加）を含む実測は 403,789 bytes。予算は 400KB。
 TOTAL_BUDGET = 400 * 1024
 
 
@@ -211,14 +211,16 @@ def test_criteria_table_matches_csv(index_html):
 
 
 def picked_quotes():
-    """生成側の規則（基準ごとに年順の先頭2件）で選ばれる引用を CSV から再現する。"""
+    """生成側の規則（基準ごとに featured 優先の最大2件を年順）で選ばれる引用を CSV から再現する。"""
     quotes = read_csv("quotes.csv")
     by = {}
     for q in quotes:
         by.setdefault(q["criterion_id"], []).append(q)
     picked = []
     for cid in sorted(by, key=lambda c: [r["id"] for r in read_csv("criteria.csv")].index(c)):
-        picked.extend(sorted(by[cid], key=lambda q: int(q["year"]))[:2])
+        two = sorted(sorted(by[cid], key=lambda q: int(q["year"])),
+                     key=lambda q: q["featured"] != "1")[:2]
+        picked.extend(sorted(two, key=lambda q: int(q["year"])))
     return picked
 
 
@@ -278,6 +280,20 @@ def test_stock_modals_carry_the_record(index_html):
         excess = float(fwd[ticker]["excess_10y"]) * 100
         assert f"{excess:+,.1f}%" in d, ticker
         assert f"{excess:+,.1f}%" in plain, ticker
+
+
+def test_quote_groups_are_folded_by_category(index_html):
+    # Issue #44: 原文欄は基準ごとの <details>（初期状態は閉じる）で、区分ごとに見出しが立つ
+    criteria = read_csv("criteria.csv")
+    assert index_html.count('<details class="quote-group">') == len(criteria)
+    assert "<details open" not in index_html
+    sel = index_html.index('<h3 class="quote-category">銘柄選び</h3>')
+    stance = index_html.index('<h3 class="quote-category">経営・投資姿勢</h3>')
+    for c in criteria:
+        pos = index_html.index(f'<summary>{c["id"]} — ')
+        assert (sel < pos < stance) if c["category"] == "selection" else pos > stance, c["id"]
+    assert f"台帳には現在{len(criteria)}の基準が載る" in index_html
+    assert "a formidable barrier" in index_html
 
 
 # ---------- 判定の正直さ ----------
@@ -622,13 +638,19 @@ def test_v4_market_follows_data_not_hardcoded_country(index_html):
 
 
 # ---------- v5（日付・数値の整列／イラストの紙への合成／モバイル改行の細部） ----------
-def test_v5_masthead_date_is_iso(index_html, detail_html):
+def test_v5_masthead_date_is_iso(tmp_path):
     # 日付はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ: 題字下の日付帯も
-    # 英語の月名表記（"Friday, 4 December 2026" 型）ではなく ISO で出す
-    import datetime
-    today = datetime.date.today().isoformat()
-    assert today in index_html and today in detail_html
-    for page in (index_html, detail_html):
+    # 英語の月名表記（"Friday, 4 December 2026" 型）ではなく ISO で出す。
+    # 日付は固定して渡す（0時をまたいでも落ちない）。版表記と同じ日になる
+    out = tmp_path / "d"
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--out", str(out), "--build-date", "2031-02-03"],
+        cwd=ROOT, capture_output=True, text=True, timeout=120,
+    )
+    assert r.returncode == 0, r.stderr
+    for rel in ("index.html", "stocks/ibm.html"):
+        page = (out / rel).read_text(encoding="utf-8")
+        assert "2031-02-03 (Monday)" in page and "v2031-02-03" in page, rel
         assert not re.search(
             r"\b(?:January|February|March|April|May|June|July|August|"
             r"September|October|November|December) \d{4}\b", page)
