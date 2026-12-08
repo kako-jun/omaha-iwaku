@@ -45,11 +45,11 @@
         （通常幅 -22px / モバイル（620px以下） -12px）。モバイル側の規則は基本規則より
         後ろにあり、カスケードで勝つ位置にある
 重量予算
-  境界: 紙テクスチャ paper.webp は 32KB（32*1024）以下。2048px の目印なし
-        ノイズタイルで、鏡像対称も濃い斑点も無く、繰り返しが知覚できない
-        （寸法・平均色・端の連続性・鏡像非対称・グレーのレンジを別テストで担保）
-  境界: 場面イラストは各 85KB（85*1024）以下。読み込みごとに表示されるのは1点だけ
-  境界: dist 総量は 260KB（260*1024）以下として記録・検証する。コピーされた画像は
+  境界: 紙テクスチャ paper.webp は 64KB（64*1024）以下。2048px のタイルで、
+        鏡像対称も目立つ濃点・染みも無く繰り返しが知覚できず、かつ粒と繊維の
+        模様が旧タイル以上に見える（下限を含め別テストで担保）
+  境界: 場面イラストは6点とも 520x347 で、各 64KB（64*1024）以下。読み込みごとに表示されるのは1点だけ
+  境界: dist 総量は 400KB（400*1024）以下として記録・検証する。コピーされた画像は
         site/assets/ の原物とバイト一致する
 レーダーチャート
   正常: 詳細ページに inline SVG の六角形（radar-shape の頂点6つ・グリッド4環）があり、
@@ -89,8 +89,8 @@ GUIDANCE = (
     "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
 )
 
-PAPER_BUDGET = 32 * 1024  # Issue #35 で改訂: 2048px の目印なしタイルは 30,304 bytes（旧 768px 鏡像タイル 7,550 bytes）
-SCENE_BUDGET = 85 * 1024  # 場面イラスト1点の予算（v1 の人物画 227KB から大幅削減）
+PAPER_BUDGET = 64 * 1024  # Issue #41 で改訂: 粒と繊維を戻した 2048px タイルは 58,780 bytes（#35 は 30,304 bytes）
+SCENE_BUDGET = 64 * 1024  # 場面イラスト1点の予算（Issue #41 の描き直しは最大 48,718 bytes）
 SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
           "scene-rail.webp", "scene-candy.webp", "scene-market.webp")
 # dist 総量の予算（v7: 場面イラストが3点→6点に増えた分を反映。dist 総量は
@@ -103,7 +103,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
 # 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
-TOTAL_BUDGET = 520 * 1024
+# Issue #41: 場面イラストの描き直し（520x347）で総量は 383,637 bytes に
+# 減った（紙は +28,476 bytes 増）。予算は 400KB に下げる。
+TOTAL_BUDGET = 400 * 1024
 
 
 def read_csv(name):
@@ -409,8 +411,8 @@ def test_paper_tile_budget(built):
 
 def test_paper_tile_has_no_perceivable_repeat(built):
     # Issue #35: 旧タイル（768px・鏡像タイリング）は鏡像の対称模様そのものが
-    # 周期として知覚できた。新タイルは 2048px のトーラス上ノイズで、
-    # 継ぎ目・鏡像対称・目印になる特徴のいずれも持たないことを固定する。
+    # 周期として知覚できた。2048px で、継ぎ目・鏡像対称・目立つ濃点や染みの
+    # いずれも持たないことを固定する（模様の下限は別テスト、Issue #41）。
     PIL = pytest.importorskip("PIL.Image")
     from PIL import ImageChops
     im = PIL.open(built / "assets" / "paper.webp").convert("RGB")
@@ -422,11 +424,14 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     for got, want in zip(mean, (254.493, 190.465, 157.644)):
         assert abs(got - want) <= 1.0, mean
     gray = im.convert("L")
-    # 目印になる特徴が無い: グレーの全レンジが狭い（旧タイルは 77..213）。
+    # 目立つ濃点が無い: 最も暗い画素にも下限がある（旧タイルは 77）。
     lo, hi = gray.getextrema()
-    assert hi - lo <= 16, (lo, hi)
-    # 継ぎ目が無い: 左右端・上下端の平均差の絶対値が小さい（実測 0.68／0.75。
-    # 内部の隣接画素差 0.105 よりは大きいが、1階調未満で知覚されない）。
+    assert lo >= 120 and hi <= 220, (lo, hi)
+    # 大きい染みが無い: 32px 角の平均が全体から大きく外れない。
+    coarse = list(gray.resize((64, 64), PIL.Resampling.BOX).getdata())
+    avg = sum(coarse) / len(coarse)
+    assert max(abs(v - avg) for v in coarse) <= 6, (min(coarse), max(coarse))
+    # 継ぎ目が無い: 左右端・上下端の平均差の絶対値が小さい。
     def _mean_diff(a, b):
         px = list(ImageChops.difference(a, b).getdata())
         return sum(sum(p) for p in px) / (len(px) * 3)
@@ -434,12 +439,33 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     assert _mean_diff(im.crop((0, 0, 1, h)), im.crop((w - 1, 0, w, h))) <= 2.0
     assert _mean_diff(im.crop((0, 0, w, 1)), im.crop((0, h - 1, w, h))) <= 2.0
     # 鏡像対称を持たない: 左右反転した自分との平均差が十分大きい
-    # （旧タイルの実測は 0.59。新タイルは 1.26）。全面の平均は BOX 縮小の
+    # （旧タイルの実測は 0.59）。全面の平均は BOX 縮小の
     # ブロック平均の平均として取る（面積平均なので全体平均と一致する）。
     diff = ImageChops.difference(
         gray, gray.transpose(PIL.Transpose.FLIP_LEFT_RIGHT))
     blocks = list(diff.resize((64, 64), PIL.Resampling.BOX).getdata())
     assert sum(blocks) / len(blocks) >= 1.0
+
+
+def test_paper_tile_pattern_is_visible(built):
+    # Issue #41: #35 の作り替えで粒と繊維が消え、模様がほぼ無くなった
+    # （グレー標準偏差 1.14・暗点 0%）。デコード後の画像で、旧タイル
+    # （標準偏差 1.97・細部 1.35・暗点 0.60%）以上の模様があり、タイル全体に
+    # 偏りなく散っていることを固定する。
+    np = pytest.importorskip("numpy")
+    PIL = pytest.importorskip("PIL.Image")
+    gray = np.asarray(
+        PIL.open(built / "assets" / "paper.webp").convert("RGB"),
+        dtype=float).mean(axis=2)
+    assert gray.std() >= 1.95, gray.std()
+    local = gray.copy()  # 9x9 の移動平均（端は回り込み）
+    for axis in (0, 1):
+        local = sum(np.roll(local, s, axis) for s in range(-4, 5)) / 9
+    detail = gray - local
+    assert detail.std() >= 1.35, detail.std()
+    assert (detail < -3).mean() >= 0.006, (detail < -3).mean()
+    blocks = detail.reshape(8, 256, 8, 256).std(axis=(1, 3))
+    assert blocks.max() <= blocks.min() * 1.6, (blocks.min(), blocks.max())
 
 
 def test_paper_background_size_matches_tile(built, css):
@@ -455,6 +481,14 @@ def test_paper_background_size_matches_tile(built, css):
         css)
     assert m, "paper.webp の background-size 指定が無い"
     assert (int(m.group(1)), int(m.group(2))) == im.size, (m.groups(), im.size)
+
+
+def test_scenes_share_one_pixel_size(built):
+    # Issue #41: 絵ごとの寸法と線の細かさの不揃いを無くす。6点とも同じ画素
+    # 寸法（表示幅の上限 520px と等倍の 3:2）にする。
+    PIL = pytest.importorskip("PIL.Image")
+    sizes = {n: PIL.open(built / "assets" / n).size for n in SCENES}
+    assert set(sizes.values()) == {(520, 347)}, sizes
 
 
 @pytest.mark.parametrize("name", SCENES)

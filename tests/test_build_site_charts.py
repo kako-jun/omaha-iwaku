@@ -669,8 +669,10 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # PR #40 のレビュー nit 対応で、分割表の列幅共有（種別クラスと colgroup で
 # index.html +233 bytes、固定レイアウトと列幅の規則・コメントで style.css
 # +1,242 bytes）が加わった（2026-12-06 実測）。
-EXPECTED_DELTAS = {"index.html": 10627, "stocks/ibm.html": 2028, "style.css": 8121}
-EXPECTED_TOTAL_DELTA = 44945
+# Issue #41 で紙の模様を戻し（paper.webp 30,304 → 58,780 bytes、style.css の
+# コメント +87 bytes）、場面イラスト6点を描き直して小さくした（2026-12-08 実測）。
+EXPECTED_DELTAS = {"index.html": 10627, "stocks/ibm.html": 2028, "style.css": 8208}
+EXPECTED_TOTAL_DELTA = -103120
 
 
 @pytest.fixture(scope="module")
@@ -707,11 +709,8 @@ def test_wgt_growth_is_chart_only(built, parent_built):
         assert delta <= 12 * 1024, (rel, delta)
     total_delta = dist_total(built) - dist_total(parent_built)
     assert abs(total_delta - EXPECTED_TOTAL_DELTA) <= 256, total_delta
-    # 場面イラスト3点はバイト不変（paper.webp は Issue #35 で作り替えたため、
-    # その差分 +22,754 bytes は総量差分の側で説明する）
-    for name in ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp"):
-        assert (built / "assets" / name).read_bytes() == \
-            (parent_built / "assets" / name).read_bytes(), name
+    # paper.webp（Issue #35・#41）と場面イラスト（Issue #41）の作り替え分は
+    # 総量差分の側で説明する
 
 
 def test_wgt_single_figure_size(figures_by_ticker):
