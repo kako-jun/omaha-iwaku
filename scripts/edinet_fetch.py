@@ -172,7 +172,7 @@ def select_reports(entries, history=()):
         root = amendment_root(e, chain)
         end = sel["doc"].get("periodEnd")
         # 実データの訂正は periodEnd が空。親が一覧に無ければ、書類概要の「(期首－期末)」で期を見分ける
-        other_end = chain[root].get("periodEnd") if root else amended_period_end(e)
+        other_end = (chain[root].get("periodEnd") if root else "") or amended_period_end(e)
         unlinked = root != sel["doc"]["docID"] and (not other_end or other_end == end)
         if root != sel["doc"]["docID"] and not unlinked:
             continue

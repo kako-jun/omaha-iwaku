@@ -7,6 +7,9 @@ $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 $env:PYTHONUTF8 = '1'
 $env:PYTHONUNBUFFERED = '1'
+# never wait for a passphrase or password prompt
+$env:GIT_SSH_COMMAND = 'ssh -o BatchMode=yes'
+$env:GIT_TERMINAL_PROMPT = '0'
 $logDir = Join-Path $repo '.cache\edinet\logs'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $log = Join-Path $logDir ((Get-Date).ToString('yyyy-MM-dd_HHmmss') + '.log')
