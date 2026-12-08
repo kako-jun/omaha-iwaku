@@ -229,8 +229,8 @@ def picked_quotes():
         by.setdefault(q["criterion_id"], []).append(q)
     picked = []
     for cid in sorted(by, key=lambda c: [r["id"] for r in read_csv("criteria.csv")].index(c)):
-        two = sorted(sorted(by[cid], key=lambda q: int(q["year"])),
-                     key=lambda q: q["featured"] != "1")[:2]
+        rows = sorted(by[cid], key=lambda q: int(q["year"]))
+        two = ([q for q in rows if q["featured"] == "1"] or rows)[:2]
         picked.extend(sorted(two, key=lambda q: int(q["year"])))
     return picked
 
@@ -265,7 +265,7 @@ def test_passing_table_lists_only_passing_stocks(index_html):
     holdings = read_csv("holdings.csv")
     passing = passing_tickers()
     assert passing  # 前提: 通過銘柄が存在する
-    seg = table_segment(index_html, "Holdings Passed")
+    seg = table_segment(index_html, "Holdings Beat")
     assert tbody_row_count(seg) == len(passing)
     for h in holdings:
         if h["ticker"] in passing:
@@ -283,7 +283,7 @@ def test_stock_modals_carry_the_record(index_html):
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d  # 見出しにティッカーと銘柄名
-        assert "掲載の根拠" in d and "「通る」" in d  # 判定根拠が読者向けの言葉で明示されている
+        assert "掲載の根拠" in d and "「通る」" in d and "この銘柄への判定ではない" in d  # 判定根拠が読者向けの言葉で明示されている
         assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
         assert "data-close" in index_html  # 閉じる導線がある
         # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
@@ -612,7 +612,7 @@ def test_v4_market_follows_data_not_hardcoded_country(index_html):
     assert "基本として日本市場" in index_html
     assert "米国市場の記録" in index_html
     assert "Stocks That Passed — United States" in index_html
-    seg = table_segment(index_html, "Holdings Passed")
+    seg = table_segment(index_html, "Holdings Beat")
     assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
 
 
@@ -637,7 +637,7 @@ def test_v5_masthead_date_is_iso(tmp_path):
 
 def test_v5_all_full_dates_are_iso(index_html, detail_html):
     # 表・モーダル・詳細の完全な日付はすべて YYYY-MM-DD 形で出る
-    seg = table_segment(index_html, "Holdings Passed")
+    seg = table_segment(index_html, "Holdings Beat")
     seg = re.sub(r'</?span[^>]*>', "", seg)  # 日付の nowrap の包みを外す
     for window in re.findall(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg):
         assert window  # 買付期間が ISO 範囲で揃っている前提の確認
@@ -685,7 +685,7 @@ def test_v5_numeric_alignment_rules(index_html, detail_html, css):
     # 等幅数字は body と表の両方に掛かり、数値列は class="num"（右寄せ）で揃う
     assert css.count("font-variant-numeric: tabular-nums") >= 2
     assert re.search(r"td\.num, th\.num \{ text-align: right", css)
-    seg = table_segment(index_html, "Holdings Passed")
+    seg = table_segment(index_html, "Holdings Beat")
     assert '<th class="num">Acquisition Window</th>' in seg
     assert '<td class="num">' in seg
     # 判定ボックスの件数も右寄せの数値列になっている
@@ -753,7 +753,7 @@ def test_v11_multi_pane_structure(index_html, css):
     # 行の少ない表は割らず、PANE_SPLIT_MIN_ROWS 以上だけが2表になる（Issue #50）
     assert "table-panes" not in index_html  # 現状の通過銘柄は少数
     tables = re.findall(
-        r"<table><caption>[^<]*Holdings Passed.*?</table>", index_html, flags=re.S)
+        r"<table><caption>[^<]*Holdings Beat.*?</table>", index_html, flags=re.S)
     assert len(tables) == 1 and tbody_row_count(tables[0]) == len(passing_tickers())
     mod = load_build_module()
     thead = "<thead><tr><th>A</th></tr></thead>"

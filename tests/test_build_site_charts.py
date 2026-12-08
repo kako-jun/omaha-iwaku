@@ -863,9 +863,9 @@ def _sort_quote_groups(page):
 # から比べる（それ以外は一字単位で同じであることの担保を保つ）
 _ISSUE50_REWRITES = (
     (r"<p>記録上の判定:.*?</p>",
-     "<p>掲載の根拠: 事前登録の判定で10年の結果が「通る」となり、この保有銘柄はその10年で"
-     "ベンチマークを上回って終えた。以下は買付時点の数値と10年の結果であり、"
-     "過去の事実にすぎない。</p>"),
+     "<p>掲載の根拠: この保有銘柄は、買付から10年でベンチマークを上回った。10年で区切るのは、"
+     "シミュレーションの10年側の判定が「通る」だったためで、この銘柄への判定ではない。"
+     "以下は買付時点の数値と10年の結果であり、過去の事実にすぎない。</p>"),
     # 内部の列名・記録の言い回しを読者向けに直した
     (r"Earnings variability \(ni_cv\)", "Earnings variability"),
     (r"Entry price \(recorded\)", "Entry price"),
@@ -875,7 +875,9 @@ _ISSUE50_REWRITES = (
      "PBRは、価格の妥当さ（基準 C04）を PER の収益側だけでなく簿価側からも読むために置いた。"),
     (r" （出典：保有の記録と10年の結果の記録）", ""),
     (r"出典は保有の記録における IBM の行である。", ""),
-    (r"、価格は保有の記録に記された価格の出典による。注記: .*?</p>", "。</p>"),
+    (r"、価格は保有の記録に記された価格の出典による。注記: .*?</p>",
+     "。株価は Yahoo の日足終値を買付期間で平均した値で、一次資料ではない。"
+     "負債は長期債務だけで、短期の借入金は含まない。</p>"),
     (r"保有の記録の純利益履歴に記録されたままの値。", ""),
     (r"基準（C[0-9・C]+）について", "基準について"),
     (r'<footer class="colophon">\s*<p>本紙は.*?</p>', '<footer class="colophon"> <p>発行: オマハ曰く研究デスク。</p>'),
@@ -898,14 +900,10 @@ def _apply_issue50(page):
         r'<text class="(radar-label)" x="([^"]+)" y="([^"]+)" text-anchor="([^"]+)">'
         r'([^<]+) \(provisional\)</text><text class="radar-value"[^>]*>([^<]*)</text>',
         _split_provisional, page)
-    # C06 の代表引用の片方を、同じ定型文の1986年から1995年の一節へ差し替えた
+    # C06 の代表引用は1982年の1件にした（1986年は同じ定型文）
     return re.sub(
         r'<blockquote><p>(?:(?!</p>).)*</p><footer>Berkshire Hathaway Letter 1986 — '
-        r'<a href="[^"]*/1986\.html"',
-        '<blockquote><p>&ldquo;In any case, why potential buyers even look at projections '
-        'prepared by sellers baffles me. Charlie and I never give them a glance&rdquo;</p>'
-        '<footer>Berkshire Hathaway Letter 1995 — '
-        '<a href="https://www.berkshirehathaway.com/letters/1995.html"', page)
+        r'<a href="[^"]*/1986\.html"(?:(?!</blockquote>).)*</blockquote>', "", page)
 
 
 def _normalized_without_chart(page):

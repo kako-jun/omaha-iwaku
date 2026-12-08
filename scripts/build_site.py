@@ -355,9 +355,10 @@ def basis_years(by, criterion_id):
 
 
 def shown_quotes(by, criterion_id, limit=2):
-    """面に出す代表引用。quotes.csv の featured=1 を優先し、足りなければ年順で補う。"""
+    """面に出す代表引用。quotes.csv の featured=1 だけを出す（代表が1件なら1件）。
+    featured が1件も無い基準は年順で補う。"""
     rows = by.get(criterion_id, [])
-    picked = sorted(rows, key=lambda q: q.get("featured") != "1")[:limit]
+    picked = ([q for q in rows if q.get("featured") == "1"] or rows)[:limit]
     return sorted(picked, key=lambda q: int(q["year"]))
 
 
@@ -469,8 +470,9 @@ def pane_tables(caption, thead, rows, kind):
 
 
 def passing_stocks(holdings, forward_rows):
-    """「通る」判定で絞る: 10年窓は事前登録の判定で「通る」となった窓であり、
-    その窓でベンチマークを上回った（win_10y = "win"）銘柄だけを一覧に出す。"""
+    """掲載の条件: 買付から10年でベンチマークを上回った（win_10y = "win"）保有銘柄。
+    10年で区切るのはシミュレーションの10年側の判定が「通る」だったためで、
+    個々の銘柄の判定ではない。"""
     fwd = {r["ticker"]: r for r in forward_rows}
     return [(h, fwd[h["ticker"]]) for h in holdings if fwd.get(h["ticker"], {}).get("win_10y") == "win"]
 
@@ -624,7 +626,7 @@ def stock_dialog(h, f, by, market, market_key):
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
   <h3 id="dlg-{esc(dialog_id)}">{esc(h['ticker'])} — {esc(h['name'])}</h3>
-  <p>掲載の根拠: 事前登録の判定で10年の結果が「通る」となり、この保有銘柄はその10年でベンチマークを上回って終えた。以下は買付時点の数値と10年の結果であり、過去の事実にすぎない。</p>
+  <p>掲載の根拠: この保有銘柄は、買付から10年でベンチマークを上回った。10年で区切るのは、シミュレーションの10年側の判定が「通る」だったためで、この銘柄への判定ではない。以下は買付時点の数値と10年の結果であり、過去の事実にすぎない。</p>
   <div class="table-wrap"><table>
     <caption>Record — {esc(h['ticker'])}</caption>
     <tbody>{metric_rows}</tbody>
@@ -667,7 +669,7 @@ def passing_table(passing, total_count, market, market_key):
             f'<td class="num">{fmt_signed_pct(f["excess_10y"])}</td>'
             "</tr>"
         )
-    caption = f"{len(passing)} of {total_count} Holdings Passed the Ten-Year Judgement"
+    caption = f"{len(passing)} of {total_count} Holdings Beat the Benchmark over Ten Years"
     thead = (
         f"<thead><tr><th>{esc(market['code_label'])}</th><th>Company</th>"
         f"<th class=\"num\">Acquisition Window</th>"
@@ -699,7 +701,7 @@ def verdict_box(verdict_rows):
     <thead><tr><th>Window</th><th class="num">Valid Cohorts</th><th class="num">Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
     <tbody>{row("window5", "5 years")}{row("window10", "10 years")}</tbody>
   </table></div>
-  <p>基準のうち数値で測れる部分（価格は PER による粗い近似）を、過去の銘柄群に当てはめた結果である。5年と10年の両方を載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張せず、有意性は主張しない。コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
+  <p>基準のうち数値で測れる部分（価格は PER による粗い近似）を、米国の過去の銘柄群に当てはめた結果である。5年と10年の両方を載せ、都合のよい側だけを切り取ることはしない。この結果から、基準が市場に勝つとも傾向が無いとも言えない。有意性は主張しない。コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
   26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に事前登録で固定し、その後変更していない。</p>
 </section>"""
 
@@ -770,7 +772,7 @@ def market_section(market_key, market, holdings, forward_rows, by):
   <section class="market-section" id="market-{esc(market_key.lower())}">
   <div class="section-head">
     <h2 class="section-title">Stocks That Passed — {esc(market['label_en'])}</h2>
-    <p class="section-sub">シミュレーションで判定が「通る」だった10年の期間に、ベンチマークを上回った保有銘柄だけを載せる。価格は買付時点の記録で、現在の株価ではなく、数値は現在の各社への評価でもない。コードを選ぶと、その記録が開く。</p>{note_html}
+    <p class="section-sub">保有銘柄のうち、買付から10年でベンチマークを上回ったものを載せる。10年で区切るのは、シミュレーションの10年側の判定が「通る」だったためで、個々の銘柄の判定ではない。価格は買付時点の記録で、現在の株価ではなく、数値は現在の各社への評価でもない。コードを選ぶと、その記録が開く。</p>{note_html}
   </div>
   {passing_table(passing, len(holdings), market, market_key)}
 {dialogs}
@@ -954,6 +956,16 @@ def radar_svg(h):
     )
 
 
+def data_limits(holding):
+    """銘柄の数値の限界を読者の言葉で返す（CSV の note はそのまま出さない）。"""
+    text = ""
+    if "finance.yahoo.com" in (holding.get("price_source_url") or ""):
+        text += "株価は Yahoo の日足終値を買付期間で平均した値で、一次資料ではない。"
+    if "debt=LongTermDebt" in (holding.get("note") or "").split(" | "):
+        text += "負債は長期債務だけで、短期の借入金は含まない。"
+    return text
+
+
 def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=None):
     build_date = build_date or jst_build_date()
     by = quotes_by_criterion(quotes)
@@ -1029,7 +1041,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
     <caption>Table — Acquisition-Time Metrics</caption>
     <tbody>{metric_table}</tbody>
   </table></div>
-  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>。</p>
+  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>。{esc(data_limits(holding))}</p>
   {return_chart_figure(forward_row)}
 
   <div class="section-head">
