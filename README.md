@@ -1,5 +1,13 @@
 # omaha-iwaku
 
+## このサイトの目的
+
+kako-jun の言葉（2026-12-09。「居間」は「今の」）:
+
+> またバークシャーの話になってるぞ。それは関係ないだろ。バークシャーの基準で居間のアメリカ株とか日本株を買ったら？という話と、それをふまえて今日はこの株がその基準に当てはまるという話だけを書くサイトだぞ。バフェット買った具体的な銘柄なんて書くものじゃないだろ
+
+**バークシャー／バフェットが実際に買った銘柄は、紙面に書かない。** `data/holdings.csv` などの買付の記録は、基準づくりと過去の実験の材料であり、掲載する内容ではない。
+
 バフェット（バークシャー・ハサウェイ）の過去の発言と買い付け銘柄の取得時の指標から「バフェット基準」を作り、現在の銘柄を当てはめるサイト「オマハ曰く」の企画リポジトリ。現在は最初の実験（Issue #1）の段階で、**傾向が出るかどうかを先に判定している。傾向なしも正当な結論**として扱う。
 
 > 情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。
@@ -54,7 +62,7 @@
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
 | [docs/design-references.md](docs/design-references.md) | 英国タブロイド紙面と FT のピンク紙のデザイン調査（実物の観察記録。Issue #12） |
 | [docs/site.md](docs/site.md) | 新聞紙面モックアップのビルド・プレビュー・デプロイ方法とデザイン根拠の要約（Issue #12） |
-| [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は第一面のランダム表示・モーダル開閉と、訪問カウンタの最小限のみ） |
+| [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から第一面だけの静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は場面イラストのランダム表示と、訪問カウンタ・下部の余白の最小限のみ） |
 | [art/paper/](art/paper/) | 紙テクスチャの素材（生成した無地の新聞用紙8枚の明度と粒の切り出し。`dist/` には含めない） |
 | [scripts/generate_paper_texture.py](scripts/generate_paper_texture.py) | `art/paper/` から `site/assets/paper*.webp` を生成（要 numpy・Pillow） |
 | [site/](site/) | サイトの素材（`style.css`・`counter.js` と `assets/` の紙テクスチャ・場面イラスト6点。生成物は `dist/` で gitignore 済み） |

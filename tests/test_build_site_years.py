@@ -91,8 +91,8 @@ def test_build_stops_when_the_table_and_the_summary_disagree(column):
 def test_order_and_placement(tmp_path):
     assert load_build_site().main(["--out", str(tmp_path)]) == 0
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
-    order = [page.index(f'class="{c}"') for c in ("scene", "verdict", "years", "market-section")]
+    order = [page.index(f'class="{c}"') for c in ("scene", "verdict", "years", "fold")]
     assert order == sorted(order)
-    assert "累計リターン（%）" in page and "S&amp;P500 配当込み" in page
+    assert "持っていた期間全体の値上がり率（%）" in page and "S&amp;P500 配当込み" in page
     css = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
     assert ".lead-split .years { grid-column: 1; grid-row: 2;" in css

@@ -1,6 +1,6 @@
 """読者向けの文面に、研究側の用語や直訳調の語が出ないこと（Issue #54）。
 
-対象は生成した両ページの本文・場面イラストの説明・代替テキスト。
+対象は生成した第一面の本文・場面イラストの説明・代替テキスト。
 手紙の英語の引用（blockquote）は原文なので対象外。用語表は docs/site.md。
 """
 import html as html_mod
@@ -22,6 +22,8 @@ BANNED = (
     "事前登録", "有意性は主張", "ベンチマーク", "数値判定", "台帳", "判定ボックス",
     "この面", "モーダル", "研究紙", "銘柄ファイル", "記録上の", "シミュレーション",
     "通った", "通過", "通らなかった", "分位", "閾値", "判定不能",
+    # Issue #60: 初めて読む人に分からない言い方
+    "基準未達", "基準達成", "年次ポートフォリオ", "代理指標", "投資開始年", "超過リターン",
 )
 
 
@@ -53,10 +55,10 @@ def pages(tmp_path_factory):
     subprocess.run([sys.executable, str(SCRIPT), "--out", str(out)],
                    cwd=ROOT, check=True, capture_output=True)
     return {p: (out / p).read_text(encoding="utf-8")
-            for p in ("index.html", "stocks/ibm.html")}
+            for p in ("index.html",)}
 
 
-@pytest.mark.parametrize("name", ["index.html", "stocks/ibm.html"])
+@pytest.mark.parametrize("name", ["index.html"])
 def test_no_research_jargon_in_reader_text(pages, name):
     found = banned_hits(reader_text(pages[name]))
     assert not found, found
@@ -70,16 +72,16 @@ def test_banned_words_do_not_catch_ordinary_words():
 def test_reader_text_covers_scenes_alt_and_noscript(pages):
     # 検査対象の抽出が空振りしていないこと
     text = reader_text(pages["index.html"])
-    for marker in ("ミスター・マーケット", "ペン画", "JavaScript が無効", "基準未達", "投資助言"):
+    for marker in ("ミスター・マーケット", "ペン画", "買い始めた年ごと", "不合格", "投資助言"):
         assert marker in text, marker
 
 
 def test_verdict_words_are_translated_without_changing_the_data(pages):
     section = re.search(r'<section class="verdict".*?</section>', pages["index.html"], flags=re.S).group(0)
     words = re.findall(r'<td class="verdict-word">([^<]+)</td>', section)
-    assert words == ["基準未達", "基準達成"]
-    for marker in ("米国株", "日本株の検証ではありません。将来を保証しません。",
-                   "S&amp;P500 配当込み", "統計的な有意性は確認していない", "26.5%", "生存者バイアス"):
+    assert words == ["不合格", "合格"]
+    for marker in ("米国の大企業", "日本株の検証ではありません。将来を保証しません。", "S&amp;P500 配当込み",
+                   "上位4分の1", "中央値以下", "直近5年（最低3年）に赤字がなく"):
         assert marker in section, marker
 
 
@@ -129,23 +131,21 @@ def verdict_html(pages):
     return re.search(r'<section class="verdict".*?</section>', pages["index.html"], flags=re.S).group(0)
 
 
-def test_verdict_shows_win_rates(pages):
-    assert re.findall(r"勝率(\d+)%", verdict_html(pages)) == ["64", "67"]
-
-
 def test_verdict_text_matches_cohort_csv(pages):
     mod = load_build_site()
-    section = verdict_html(pages)
+    page = pages["index.html"]
     rows = [r for r in mod.load_csv("prereg_simulation_cohorts.csv")
             if r["version"] == "i" and r["status"] == "ok"]
+    sizes = [int(r["n_portfolio"]) for r in rows if r["window_years"] == "5"]
+    assert f"条件に合った{min(sizes)}〜{max(sizes)}社" in page
     years = {w: sorted(int(r["cohort_year"]) for r in rows if r["window_years"] == w) for w in ("5", "10")}
-    rate = {w: statistics.median(float(r["unjudged_rate"]) for r in rows if r["window_years"] == w)
-            for w in ("5", "10")}
-    assert (f"5年保有は{years['5'][0]}〜{years['5'][-1]}年、"
-            f"10年保有は{years['10'][0]}〜{years['10'][-1]}年に投資を始めた分") in section
-    assert (f"投資開始年ごとの中央値で、{years['5'][0]}〜{years['5'][-1]}年は{rate['5'] * 100:.1f}%、"
-            f"10年保有の対象となる{years['10'][0]}〜{years['10'][-1]}年は{rate['10'] * 100:.1f}%") in section
+    assert (f"5年は{years['5'][0]}〜{years['5'][-1]}年に買い始めた{len(years['5'])}回、"
+            f"10年は{years['10'][0]}〜{years['10'][-1]}年の{len(years['10'])}回") in page
+    for w in ("5", "10"):
+        rate = statistics.median(float(r["unjudged_rate"]) for r in rows if r["window_years"] == w)
+        assert f'<td class="num">{rate * 100:.1f}%</td>' in page
     alt = {r["item"]: r for r in mod.load_csv("prereg_simulation_verdict_listed_equity.csv")
            if r["scope"] == "included"}
-    assert f"開始年は{alt['window5']['n_valid']}のうち{alt['window5']['n_wins']}（判定は同じ）" in section
-    assert "総資産20億ドル以上" in section and "借入の条件を適用していない" in section
+    assert (f"5年の勝ちは{alt['window5']['n_valid']}回中{alt['window5']['n_wins']}回、"
+            f"10年は{alt['window10']['n_valid']}回中{alt['window10']['n_wins']}回。判定は同じ") in page
+    assert "総資産20億ドル以上" in page and "金融業には当てはめない" in page
