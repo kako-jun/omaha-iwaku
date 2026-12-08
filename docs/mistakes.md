@@ -41,7 +41,7 @@ uv run python3 scripts/verify_mistakes.py   # 失敗の引用と台帳の検証�
 
 | id | 事例 | 初出 | 根拠となる手紙の年 | 説明する原因 | 基準 |
 | --- | --- | --- | --- | --- | --- |
-| M01 | バークシャーの支配権取得と繊維事業<br>Buying control of Berkshire and staying in textiles | 1989 | 1989, 1990, 2014, 2024 | R03, R06 | C02, C04 |
+| M01 | バークシャーの支配権取得と繊維事業<br>Buying control of Berkshire and staying in textiles | 1989 | 1989, 1990, 2014, 2024 | R03, R06 | C02, C04, C26 |
 | M02 | ウォンベック・ミルズの買収<br>Waumbec Mills acquisition | 1979 | 1979, 1980 | R03 | C04, C18 |
 | M03 | ナショナル・インデムニティをバークシャーで買ったこと<br>National Indemnity bought by Berkshire rather than by the partnership | 2014 | 2014 | — | — |
 | M04 | 15年債の購入<br>Fifteen-year bonds | 1979 | 1979 | — | — |
@@ -49,7 +49,7 @@ uv run python3 scripts/verify_mistakes.py   # 失敗の引用と台帳の検証�
 | M06 | 1970年代に自ら率いた保険引受・再保険の誤り<br>Insurance underwriting and reinsurance run by Buffett in the 1970s | 1983 | 1983, 1984, 1985, 1990, 1995 | — | — |
 | M07 | ゼネラル・リーの準備金不足<br>General Re under-reserving | 2001 | 2001, 2002, 2003 | R12 | — |
 | M08 | 自社株でゼネラル・リーを買ったこと<br>Issuing Berkshire shares to buy General Re | 2016 | 2016 | R05 | C16, C18 |
-| M09 | デクスター・シューの買収<br>Dexter Shoe acquisition | 2000 | 2000, 2001, 2007, 2014 | R01, R05, R08 | C02, C04, C16 |
+| M09 | デクスター・シューの買収<br>Dexter Shoe acquisition | 2000 | 2000, 2001, 2007, 2014 | R01, R05, R08 | C02, C04, C16, C26 |
 | M10 | USエアーの優先株<br>USAir preferred stock | 1990 | 1990, 1994, 1997, 2007 | R07 | C02, C04 |
 | M11 | ファニーメイ株の売却<br>Fannie Mae shares sold | 1991 | 1991 | R06 | C23 |
 | M12 | キャピタル・シティーズ株の売却<br>Capital Cities/ABC shares sold | 1994 | 1994, 1995 | — | C23 |
@@ -122,12 +122,12 @@ uv run python3 scripts/verify_mistakes.py   # 失敗の引用と台帳の検証�
 | C23 長期保有 | M11, M12, M14 |
 | C24 予想と相場の雑音を無視する | M20 |
 | C25 自分の頭で考え、感情に流されない | — |
-| C26 誤りは先延ばしせず直す | M23, R06 |
+| C26 誤りは先延ばしせず直す | M01, M09, M23, R06 |
 | C27 評価できない人は低コストの指数ファンド | — |
 
 読み方の注意:
 
-- Issue #44 で足した基準のうち、C13・C16・C26 は失敗の中身を読んで対応を付けた（C13 は R04、C16 は R05・M08・M09、C26 は R06・M23）。残り（C03・C11・C12・C15・C19・C20・C21・C22・C25・C27）には失敗との対応をまだ付けていない（`—` は「対応が無い」ではなく未検討）。番号は #44 の振り直し後のもの（[criteria.md](criteria.md) の対応表）。
+- Issue #44 で足した基準のうち、C13・C16・C26 は失敗の中身を読んで対応を付けた（C13 は R04、C16 は R05・M08・M09、C26 は R06・M01・M09・M23）。残り（C03・C11・C12・C15・C19・C20・C21・C22・C25・C27）には失敗との対応をまだ付けていない（`—` は「対応が無い」ではなく未検討）。番号は #44 の振り直し後のもの（[criteria.md](criteria.md) の対応表）。
 - 表は台帳の `related_criterion_id` の転記で、**本人が基準とその失敗を結んだ文ではない**。失敗と基準の結びつきはこちらの整理であり、強い因果を示すものではない。
 - 多くの失敗に付く C02（変化の少ない予測しやすい事業）・C04（経済的な堀）は、本人が「競争優位が消えた」「将来の経済性を見誤った」と書いた事例に対応する。基準側の定義とは矛盾しない。
 - M20（コノコフィリップス株）に付けた C24 は、本人が基準と結んだものではない。本人の言葉は「エネルギー価格の急落を予想していなかった」で、C24（予想に基づいて判断しない）とは向きが違う（予想を外した話であって、予想に頼って判断した話ではない）。こちらの整理として最も近い基準を置いただけで、弱い対応である。
