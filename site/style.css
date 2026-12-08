@@ -14,7 +14,7 @@
    v8: the clearance is no longer padding — an invisible in-flow twin
    of the bar (.guidance-clear) ends the sheet, so the room below the
    counter line is exactly the bar's height at any width; the sheet is
-   a vertical flex, so on short pages the colophon / counter block
+   a vertical flex, so on short pages the counter line
    rests on the sheet's bottom edge.
    v9: the twin is a touch narrower than the bar, so its wrapped text
    can stand a few px taller than the bar itself (measured 6px at
@@ -117,7 +117,7 @@ body {
      rules reach the bottom edge (behind the fixed guidance bar) just as
      they touch the top edge.
      v8: vertical flex; main's auto bottom margin collects short pages'
-     free space above the colophon, and there is no bottom padding —
+     free space above the counter line, and there is no bottom padding —
      the bar's clearance is the in-flow twin (.guidance-clear) at the
      sheet's end, exactly the bar's height by construction. */
   display: flex;
@@ -175,7 +175,7 @@ body {
   margin-top: 6px;
   font-size: 12px;
 }
-.date-strip .slogan { letter-spacing: 0.18em; text-align: center; }
+.date-strip .slogan { letter-spacing: 0.18em; }
 
 /* ---------- Headlines ---------- */
 .kicker {
@@ -229,14 +229,11 @@ h2.section-title {
   .sheet { padding: 10px 12px 0; border-left: none; border-right: none; }
 
   /* --- Mobile header (v4): deliberate breaks, no mid-phrase splits --- */
-  /* Top strip: the three units wrap as whole units, centred, never split. */
+  /* Top strip: the two units stay at the left and right edges on one row. */
   .top-strip {
-    flex-wrap: wrap;
-    justify-content: center;
-    column-gap: 18px;
-    row-gap: 2px;
-    font-size: 9.5px;
-    text-align: center;
+    column-gap: 8px;
+    font-size: clamp(7.5px, 2.4vw, 9.5px);
+    letter-spacing: 0.08em;
   }
   /* Nameplate: one line at any width — the size is fluid (vw-based) so
      "THE OMAHA IWAKU" never wraps between words or overflows. */
@@ -246,11 +243,9 @@ h2.section-title {
     white-space: nowrap;
   }
   .masthead .masthead-sub { font-size: 10px; letter-spacing: 0.44em; padding-left: 0.44em; }
-  /* Date strip: date and edition note share the first row as whole units;
-     the slogan takes its own full centred row instead of being squeezed
-     between them and breaking mid-phrase. */
-  .date-strip { font-size: 11px; row-gap: 2px; }
-  .date-strip .slogan { order: 3; flex-basis: 100%; letter-spacing: 0.14em; }
+  /* Date strip: date at the left edge, slogan at the right, on one row. */
+  .date-strip { font-size: clamp(10px, 3.1vw, 11px); column-gap: 8px; }
+  .date-strip .slogan { letter-spacing: 0.04em; }
   /* Lead block: tighter tracking and balanced lines, so the kicker and the
      headline break at even, phrase-sized boundaries. */
   .kicker { letter-spacing: 0.18em; line-height: 1.5; }
@@ -462,7 +457,7 @@ blockquote footer .source-link { white-space: nowrap; }
    body columns, section notes, captions, modal and verdict text), so a
    small kana or closing mark never lands at the start of a line. */
 .standfirst, .lead-text > p, .section-sub, .scene-note, blockquote p,
-.stock-dialog p, .verdict p, .note, .colophon p, .chart-caption { line-break: strict; }
+.stock-dialog p, .verdict p, .note, .chart-caption { line-break: strict; }
 
 a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 
@@ -624,10 +619,7 @@ a:focus-visible,
 .note { font-size: 12.5px; text-align: justify; line-height: 1.45; }
 .hairline { border: none; border-top: 1px solid var(--ink); margin: 16px 0; }
 
-/* ---------- Colophon and fixed guidance ---------- */
-.colophon { border-top: 3px solid var(--ink); margin-top: 22px; padding-top: 7px; font-size: 12px; }
-.colophon p { margin: 3px 0; text-align: justify; }
-
+/* ---------- Counter line and fixed guidance ---------- */
 /* Last line of the sheet: visit counter on the left, build version on the right.
    The counter only appears when its fetch succeeds; the version must stay
    pinned to the right even when the counter is absent (Issue #30), so it

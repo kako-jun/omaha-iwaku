@@ -31,7 +31,7 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 - 実在の新聞名・題字の字形・紋章・ロゴは使わない。題字「オマハ曰く」は太い明朝のシステムフォントで組んだ独自のもの。
 - Web フォントは使わない。フォントは全面セリフ体: 本文・表・モーダル・キャプション・見出しのすべてに Hiragino Mincho / YuMincho / Noto Serif JP / Georgia の明朝系システムスタックだけを使う（ゴシック体は使わない、例外なし）。
 - 紙テクスチャはサーモンピンクの新聞用紙（v17、Issue #41）: 大きく緩いシワの地（`site/assets/paper.webp`）に、細かいざらつき（`paper-grain.webp`）を `background-blend-mode: soft-light` で重ねる。第一面には銘柄一覧の後に中折れ（`paper-fold.webp`）が1本入る。平均色は `--paper` と1階調差程度。読み込みに失敗しても背景色 `--paper` で近い見た目に落ち、ブレンドが使えない環境では粒を重ねない。作り方と寸法は下の v17 の節。
-- モバイル（幅620px以下）のヘッダー組版（v4）: 題字はビューポート幅連動の流動サイズで常時1行に収める。最上帯と日付帯の各要素は `white-space: nowrap` で語の途中で割らず、日付帯のスローガンは独立した全幅の中央行に置く。リードのキッカーと大見出しは `text-wrap: balance` で行を均等に割り、フレーズの途中の不自然な改行を避ける。
+- モバイル（幅620px以下）のヘッダー組版（v4）: 題字はビューポート幅連動の流動サイズで常時1行に収める。最上帯と日付帯は要素が2つずつで、全幅で左端と右端に振り分ける（Issue #57）。各要素は `white-space: nowrap` で語の途中で割らず、620px 以下は文字サイズと字間を詰めて1行に収める。リードのキッカーと大見出しは `text-wrap: balance` で行を均等に割り、フレーズの途中の不自然な改行を避ける。
 - 対象市場は固定しない（基本は日本）: 市場名・通貨・コード体系はデータ側の記述（`scripts/build_site.py` の `MARKETS`）に従い、表の見出し（コード見出し・価格の通貨）はデータから出る。通過銘柄の節は市場ごとに縦積みする（v7）: データファイルが存在する市場だけを JP→US の順に並べ、各節に見出し（"Holdings That Beat the Benchmark — Japan" 等）と市場キー付きアンカー（`#market-jp` 等）を付け、市場が2つ以上あるときだけ、節の前に各節へのテキストリンク索引帯を置く（v15）。`data/holdings_jp.csv` と `data/forward_returns_jp.csv` を置けば、日本市場の節が自動で一番上に現れる（コード変更は不要）。現状は日本株データがリポジトリに無いため米国市場の節だけが載り、その節に「基本として日本市場を対象とし、この節は米国市場の記録である」旨を読者向けの言葉で明記している（データを捏造しない）。銘柄ダイアログの id は市場キーを含めて一意化する。
 - 場面イラストは生成した黒単色の線画6点（`site/assets/scene-*.webp`）: 人物は描かず、手紙に読める出来事・比喩（堀のある城／閉鎖した繊維工場／靴の在庫室／平原を走る貨物列車（BNSF）／キャンディ店の陳列棚（See's Candies）／市場の店先の揺れる扉（Mr. Market）、後半3点は v7 で同画風で追加）を、荒いペン画（掠れた線とまばらなハッチング）で描く。6点とも 520×347（3:2）の白地グレースケール8段で、線の太さと描き込みの密度を揃える（v14、Issue #41）。表示はデスクトップで幅 520px（v2 の紙面幅いっぱいから半分以下）、読み込みごとにランダムで1点を表示する。初期 HTML の `<img>` には `src` を付けず、選ばれた1点だけが読み込まれる（JS 無効時は `<noscript>` で1点目）。
 - 場面イラストの紙への合成（v5）: 生成画像の地色は紙色とは違うピーチ色（#FFD2B6 系）で、そのまま置くと矩形の境界と色調の段差が見えた。v5 では画像側を、四隅の地色の輝度を基準に地を純白（255,255,255）へ正規化した白地＋黒インクのグレースケールに変換し直し、CSS で `mix-blend-mode: multiply` を掛けて下の紙テクスチャと合成する。白は紙テクスチャそのままに透け、インクだけが紙色に染まって残るため、紙に直接刷った見た目になり、矩形の境界は出ない。
@@ -82,7 +82,7 @@ v7 で入れた組版・操作のうち、現行でも生きているもの。�
 v7 の「最下部」の仕組み（下パディング calc(28px + 56px) でバーの余白を吸収）は置き換えた。新聞らしくするための余白ではなく仕組みの余りで、カウンタ行の下に空白が残っていた（実測: 幅1280 でスクロール最下部のバーとの間隔 55.3px）。
 
 - 余白はパディングでなく、固定バーと同文・同タイポグラフィの不可視要素 `.guidance-clear`（バーとセレクタを共有し、負の左右マージンでシート全幅に広がる）をシート末尾に置くことで確保する。バーの高さは幅で折り返し行数が変わる（実測: 幅1280 で 28.8px / 900 で 45.6px / 375 で 62.4px）ため px の決め打ちでは「隠れない最小限」に一致しない。双子はバーと同じ組み上がりになるため実高さに近づき、双子の方が僅かに狭いため行数はバー以上にしかならず、確保が不足することはない（ただし高さは完全には一致せず、数 px の残差が残る。この残差は v9 で実測方式にして解消した）。シートの下パディングは廃止した。実測（スクロール最下部でのカウンタ行下端とバー上端の間隔）: 幅 375・900・1280 のいずれでも ±0.4px 以内。
-- 短いページでは、`.sheet` を縦 flex にし、`main` の下マージンを auto にして余剰を colophon の上へ集める。colophon は `main` の外（シートの直接の子）へ移し、カウンタ行とひと塊でシートの底に付く（実測: 1280×2600 で詳細ページを開き、フッタブロック下端とバー上端の間隔 0px。変更前は同じ条件で約160pxの空白）。長いページでは colophon の上の間隔 22px など従来の組版は不変。左右の縦線がシート下端まで届く v7 の要件も維持する。
+- 短いページでは、`.sheet` を縦 flex にし、`main` の下マージンを auto にして余剰をカウンタ行の上へ集め、カウンタ行はシートの底に付く（実測: 1280×2600 で詳細ページを開き、カウンタ行下端とバー上端の間隔 0px。変更前は同じ条件で約160pxの空白）。長いページでは従来の組版は不変。左右の縦線がシート下端まで届く v7 の要件も維持する。
 - なお `.guidance-bar` のモバイル用フォント上書き（11px）は、基本ルールが後方にあるため従来から効いておらず（モバイルでも 12px で描画され、バーの高さ 62.4px はその実測）、v8 では双子も同じ実効スタイルに揃えた。この上書き自体の扱いは本 Issue の範囲外とする。
 
 ## v9 の変更（最下部の余白の厳密化、Issue #32）
@@ -153,7 +153,7 @@ kako の指摘（2026-12-09）: 原文欄を足したことで基準の表が要
 - 読者が読めない記録（台帳・判定記録・内部の記録番号・取得時の英語の注記）への言及と、引用の「掲載数／記録数」は載せない。
 - 読者面には内部の列名（`ni_cv` 等）や作業側の言い回し（台帳・記録上の・買付窓・関連指標）を出さない。「窓」は判定表の "Window" 見出し以外では期間・年数で書く。
 - 通過銘柄の表は `PANE_SPLIT_MIN_ROWS`（11行）以上のときだけ2表に割る。割らない表も 900px 以下は固定レイアウトと共通の列幅を使う。
-- 投資助言でない旨は固定のガイダンスバーが担い、奥付には繰り返さない。印刷では背景色が落ち、固定要素は本文に重なるため、`@media print` でバーを紙面末尾の通常の文字として出し、余白の双子を消す。
+- 投資助言でない旨は固定のガイダンスバーが担い、他の場所には繰り返さない。印刷では背景色が落ち、固定要素は本文に重なるため、`@media print` でバーを紙面末尾の通常の文字として出し、余白の双子を消す。
 - 狭い幅の崩れ: 359px 以下は判定表の文字と余白を一段小さくする。レーダーの「(provisional)」は軸名の下の行に出す。銘柄モーダルの小見出しは両端揃えにしない。
 - C06 は収益力を述べる引用がどれも同じ定型文なので、代表は1982年の1件にした。代表（`featured=1`）がある基準は代表だけを出し、他の引用で件数を埋めない。1995年の売り手の予測を皮肉る一節は根拠にしない（`data/dropped_quotes.csv`）。
 - 銘柄の掲載条件は「買付から10年でベンチマークを上回った保有銘柄」と書く。シミュレーションは個々の銘柄を判定しておらず、期間も同じではない。10年で区切る理由（シミュレーションの10年側が「通る」）だけを添える。節の見出しも合格を意味する語を使わず "Holdings That Beat the Benchmark" とする。
@@ -169,6 +169,7 @@ kako の指摘（2026-12-09）: 「通る」「窓」など直訳の不自然な
 - 要約の10年側は「勝っていた」と言い切らない。[simulation-results.md](simulation-results.md) の読み方（勝率が境界ちょうど、頑健とは言えない）に合わせ、画面では「安定した結果とは言えない」と書く。
 
 - 重量: dist 総量 368,435 bytes（index.html 62,761 / style.css 27,471 / stocks/ibm.html 12,386）。
+- 奥付は置かない（Issue #57。事実の裏づけがない発行元の表記を載せない）。題字まわりの帯も、内容が重なる "Research Edition" と "Built from the Letters" を外した。dist 総量 367,767 bytes（index.html 62,606 / style.css 27,113 / stocks/ibm.html 12,231）。
 
 ### 用語表
 
@@ -197,7 +198,7 @@ kako の指摘（2026-12-08〜09）: v10 で背景の模様がほぼ無くなっ
 - 生成: `scripts/generate_paper_texture.py`（自己検証付き）。8枚を重なりをぼかしながら2列4段に継いで周期画像にし（鏡像と回転はしない）、シワと波打ちを `paper.webp`（1074×2148、表示 2685×5370）に、素材の細部を中間灰のタイル `paper-grain.webp`（512px、soft-light）にする。`paper-fold.webp`（700×240、表示 2800×240、横にだけ繰り返す）は稜線の上が明るく下が影の中折れ。
 - 繰り返し: 地の周期は画面幅より大きく、縦は 5370px。第一面の高さがこれを超えない限り、同じシワは二度現れない。
 - 中折れの位置: 画面の座標ではなく、最後の銘柄節の、一覧表と詳細表示の間に置いた空の要素 `.fold` に描く（`.market-section:not(:has(~ .market-section)) > .fold`）。稜線は一覧表の直後で、どの幅でも出る。JavaScript が無効で詳細がページ内に展開されても、位置は一覧表の直後のまま（そのとき詳細の地は透明にして中折れを隠さない）。左右はページ全幅（祖先に `position` を置かないことが前提）、本文と表の後ろに描き、ポインタを受けず、印刷では出さない。詳細ページには節が無いので中折れも無い。
-- 重量: 紙は3枚で 67,896 bytes（上限 72KB）。dist 総量の実測は 407,642 bytes（予算 402KB）。第一面の1回の表示の最大は約 205KB。
+- 重量: 紙は3枚で 67,896 bytes（上限 72KB）。dist 総量の実測は 406,974 bytes（予算 402KB）。第一面の1回の表示の最大は約 204KB。
 
 ### 紙の素材の出所（`art/paper/`）
 
@@ -241,10 +242,10 @@ Photorealistic top-down flat scan of a completely BLANK sheet of salmon-pink new
 
 ## 訪問カウンタとバージョン
 
-- 両ページの最下部（`<footer class="colophon">` より下）に1行を置く（`.site-foot`。通常の文書フローで、本文に重ならない。390px 幅でも1行）。左が訪問カウンタ、右がバージョン。バージョンはカウンタが表示されないときも常に右下に固定する（`.build-version` の `margin-left: auto`。`space-between` だけではカウンタ不在時に左へ寄ってしまう。Issue #30）。色はテーマの `--ink` / `--paper` だけで、新しい色や寸法はテーマに入れない。
+- 両ページの最下部（`main` の後）に1行を置く（`.site-foot`。通常の文書フローで、本文に重ならない。390px 幅でも1行）。左が訪問カウンタ、右がバージョン。バージョンはカウンタが表示されないときも常に右下に固定する（`.build-version` の `margin-left: auto`。`space-between` だけではカウンタ不在時に左へ寄ってしまう。Issue #30）。色はテーマの `--ink` / `--paper` だけで、新しい色や寸法はテーマに入れない。
 - カウンタ: Nostalgic Counter、ID は `omaha-iwaku-c61dd68b`。`site/counter.js` がページ表示のたびに `https://api.nostalgic.llll-ll.com/visit?action=increment&id=omaha-iwaku-c61dd68b&format=text` を `fetch`（`cache: 'no-store'`）し、本文が `/^\d+$/` に合うときだけ `Number(count).toLocaleString()` を左に出す。要素 `#visit-counter` は `hidden` が初期値で、失敗・不正値・オフライン・JS 無効では何も出さず、例外も出さない。mise と同じ作り。
 - バージョン: 右に `vYYYY-MM-DD`。`build_site.py` が生成時に日本時間（JST）のビルド日を HTML に直接埋める（題字の日付帯も同じ日）（fetch しない。同日の複数ビルドは同じ表記）。`--build-date YYYY-MM-DD` で日付を差し替えられる（テスト用）。手動更新は不要。
 
 ## ページ重量（実測）
 
-ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。現行の値は上の v17 の節で、以下は過去の記録である。Issue #44 適用後の実測（2026-12-09）: dist 総量 551,958 bytes（index.html 72,493 / style.css 24,178 / stocks/ibm.html 12,840、他は下記と同じ）。PR #40 レビュー nit 対応後（分割表の列幅共有）の実測（2026-12-06）: dist 総量 531,702 bytes。内訳は index.html 53,018 / style.css 23,408 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #37 適用後の実測（2026-12-06）: dist 総量 530,227 bytes。内訳は index.html 52,785 / style.css 22,166 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #35 適用後の実測（2026-12-06）: dist 総量 527,149 bytes。内訳は index.html 52,007 / style.css 19,866 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので現行（v17）で最大約 205KB（HTML+CSS+JS+テクスチャ3点+最も重いイラスト）。フォントの読み込みはゼロ。
+ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。現行の値は上の v17 の節で、以下は過去の記録である。Issue #44 適用後の実測（2026-12-09）: dist 総量 551,958 bytes（index.html 72,493 / style.css 24,178 / stocks/ibm.html 12,840、他は下記と同じ）。PR #40 レビュー nit 対応後（分割表の列幅共有）の実測（2026-12-06）: dist 総量 531,702 bytes。内訳は index.html 53,018 / style.css 23,408 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #37 適用後の実測（2026-12-06）: dist 総量 530,227 bytes。内訳は index.html 52,785 / style.css 22,166 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #35 適用後の実測（2026-12-06）: dist 総量 527,149 bytes。内訳は index.html 52,007 / style.css 19,866 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので現行（v17）で最大約 204KB（HTML+CSS+JS+テクスチャ3点+最も重いイラスト）。フォントの読み込みはゼロ。

@@ -130,7 +130,6 @@ DETAIL_TICKER = "IBM"  # サンプルの銘柄詳細ページにする買付銘�
 
 # 免責は法的なニュアンスを保つため日本語のまま維持する（英語優先の例外）。
 PANE_SPLIT_MIN_ROWS = 11  # これ未満の表は割らない（Issue #50）
-PUBLISHER = "発行: オマハ曰く編集部。"
 
 GUIDANCE = (
     "本紙は情報提供・教育を目的とした調査レポートであり、投資助言ではありません。"
@@ -420,7 +419,6 @@ def masthead(today):
 <header>
   <div class="top-strip">
     <span>Shareholder Letters Research</span>
-    <span>Research Edition</span>
     <span>Omaha — Letters Desk</span>
   </div>
   <div class="masthead">
@@ -430,7 +428,6 @@ def masthead(today):
   <div class="date-strip">
     <span>{esc(date_en)}</span>
     <span class="slogan">The Evidence Is in the Letters</span>
-    <span>Built from the Letters</span>
   </div>
 </header>"""
 
@@ -888,9 +885,6 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
   </div>
   {quote_blocks}
 </main>
-<footer class="colophon">
-  <p>{PUBLISHER}</p>
-</footer>
 {site_foot(build_date)}
 {guidance_clear()}
 </div>
@@ -1079,9 +1073,6 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
   </div>
   <div class="quotes">{''.join(related)}</div>
 </main>
-<footer class="colophon">
-  <p>{PUBLISHER}</p>
-</footer>
 {site_foot(build_date, "../")}
 {guidance_clear()}
 </div>

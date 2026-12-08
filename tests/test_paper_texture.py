@@ -284,6 +284,13 @@ def test_fold_is_not_printed():
     assert hides == [{"display": "none !important"}]
 
 
+def test_records_laid_out_without_js_do_not_hide_the_fold():
+    # 中折れは本文の後ろに描くので、JS 無効で展開した詳細に地色があると隠れる
+    style = re.search(r"<style>(.*?)</style>", build_site.dialogs_noscript(), re.S).group(1)
+    decls = {s: d for _, s, d in css_rules(style)}[".stock-dialog"]
+    assert decls["background"] == "none"
+
+
 # ---------- 中折れ: 画像 ----------
 def test_fold_is_light_above_dark_below_and_fades_out():
     a = pixels(ASSETS / "paper-fold.webp", "RGBA")
