@@ -32,8 +32,8 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 - Web フォントは使わない。フォントは全面セリフ体: 本文・表・モーダル・キャプション・見出しのすべてに Hiragino Mincho / YuMincho / Noto Serif JP / Georgia の明朝系システムスタックだけを使う（ゴシック体は使わない、例外なし）。
 - 紙テクスチャは手続き生成のタイル（`site/assets/paper.webp`、2048×2048）: トーラス上のフラクタルノイズ（FFT で帯域整形した白色ノイズ）で端同士が構造的に連続し、鏡像対称も、目印になる特徴（濃い斑点・シミ）も持たないため、繰り返しが知覚できない（v10、Issue #35。旧タイルは 768×768 の鏡像タイリングで、鏡像の対称模様そのものが周期として見えていた）。生成は `scripts/generate_paper_texture.py`（シード固定・自己検証付き）。平均色は `--paper` に一致させてある（実測平均 (254.4, 190.5, 157.6) ≒ `#FEBE9E` で目標 `#FFBE9D` と1階調差以内）。読み込みに失敗しても背景色 `--paper` で近い見た目に落ちる。
 - モバイル（幅620px以下）のヘッダー組版（v4）: 題字はビューポート幅連動の流動サイズで常時1行に収める。最上帯と日付帯の各要素は `white-space: nowrap` で語の途中で割らず、日付帯のスローガンは独立した全幅の中央行に置く。リードのキッカーと大見出しは `text-wrap: balance` で行を均等に割り、フレーズの途中の不自然な改行を避ける。
-- 対象市場は固定しない（基本は日本）: 市場名・通貨・コード体系はデータ側の記述（`scripts/build_site.py` の `MARKETS`）に従い、表の見出し（コード見出し・価格の通貨）はデータから出る。通過銘柄の節は市場ごとに縦積みする（v7）: データファイルが存在する市場だけを JP→US の順に並べ、各節に見出し（"Stocks That Passed — Japan" 等）と市場キー付きアンカー（`#market-jp` 等）を付け、市場が2つ以上あるときだけ、節の前に各節へのテキストリンク索引帯を置く（v14）。`data/holdings_jp.csv` と `data/forward_returns_jp.csv` を置けば、日本市場の節が自動で一番上に現れる（コード変更は不要）。現状は日本株データがリポジトリに無いため米国市場の節だけが載り、その節に「基本として日本市場を対象とし、この節は米国市場の記録である」旨を読者向けの言葉で明記している（データを捏造しない）。銘柄ダイアログの id は市場キーを含めて一意化する。
-- 場面イラストは生成した黒単色の線画6点（`site/assets/scene-*.webp`）: 人物は描かず、手紙に読める出来事・比喩（堀のある城／閉鎖した繊維工場／靴の在庫室／平原を走る貨物列車（BNSF）／キャンディ店の陳列棚（See's Candies）／市場の店先の揺れる扉（Mr. Market）、後半3点は v7 で同画風で追加）を、荒い手書きタッチ（ラフなスケッチ状のハッチング）で描く。二色調に変換し、階調を5〜6段に抑えて軽量化した。表示はデスクトップで幅 520px（v2 の紙面幅いっぱいから半分以下）、読み込みごとにランダムで1点を表示する。初期 HTML の `<img>` には `src` を付けず、選ばれた1点だけが読み込まれる（JS 無効時は `<noscript>` で1点目）。
+- 対象市場は固定しない（基本は日本）: 市場名・通貨・コード体系はデータ側の記述（`scripts/build_site.py` の `MARKETS`）に従い、表の見出し（コード見出し・価格の通貨）はデータから出る。通過銘柄の節は市場ごとに縦積みする（v7）: データファイルが存在する市場だけを JP→US の順に並べ、各節に見出し（"Stocks That Passed — Japan" 等）と市場キー付きアンカー（`#market-jp` 等）を付け、市場が2つ以上あるときだけ、節の前に各節へのテキストリンク索引帯を置く（v15）。`data/holdings_jp.csv` と `data/forward_returns_jp.csv` を置けば、日本市場の節が自動で一番上に現れる（コード変更は不要）。現状は日本株データがリポジトリに無いため米国市場の節だけが載り、その節に「基本として日本市場を対象とし、この節は米国市場の記録である」旨を読者向けの言葉で明記している（データを捏造しない）。銘柄ダイアログの id は市場キーを含めて一意化する。
+- 場面イラストは生成した黒単色の線画6点（`site/assets/scene-*.webp`）: 人物は描かず、手紙に読める出来事・比喩（堀のある城／閉鎖した繊維工場／靴の在庫室／平原を走る貨物列車（BNSF）／キャンディ店の陳列棚（See's Candies）／市場の店先の揺れる扉（Mr. Market）、後半3点は v7 で同画風で追加）を、荒いペン画（掠れた線とまばらなハッチング）で描く。6点とも 520×347（3:2）の白地グレースケール8段で、線の太さと描き込みの密度を揃える（v14、Issue #41）。表示はデスクトップで幅 520px（v2 の紙面幅いっぱいから半分以下）、読み込みごとにランダムで1点を表示する。初期 HTML の `<img>` には `src` を付けず、選ばれた1点だけが読み込まれる（JS 無効時は `<noscript>` で1点目）。
 - 場面イラストの紙への合成（v5）: 生成画像の地色は紙色とは違うピーチ色（#FFD2B6 系）で、そのまま置くと矩形の境界と色調の段差が見えた。v5 では画像側を、四隅の地色の輝度を基準に地を純白（255,255,255）へ正規化した白地＋黒インクのグレースケールに変換し直し、CSS で `mix-blend-mode: multiply` を掛けて下の紙テクスチャと合成する。白は紙テクスチャそのままに透け、インクだけが紙色に染まって残るため、紙に直接刷った見た目になり、矩形の境界は出ない。
 - 日付と数値の表示規則（v5）: 日付はサイト全体で ISO 形式 `YYYY-MM-DD` の1形式だけを使う（日付帯・買付期間・決算日・記録終了日・純利益履歴の期間はすべて生成側の `fmt_date` / `fmt_window` を通す。手紙の引用年は日付でなく出典の年次なので年のまま）。数値は3桁ごとの桁区切りを常時付け、小数桁は種類ごとに固定する: 価格（通貨額）2桁、倍率・比率（PER・PBR・負債/資本・変動係数）2桁、パーセント表示（ROE・リターン類、符号の有無は種類でそろえる）1桁、件数・年数0桁（整数）。数値列と日付列は右寄せにし、表と本文には `font-variant-numeric: tabular-nums` を掛けて桁を縦に揃える。
 - モバイル改行の細部（v5、390px級）: 判定ボックスの判定語（「通らない」等）は `white-space: nowrap` で語の途中で割らない。引用フッターの出典リンク「Source (original letter)」はリンク内の空白を nbsp にし CSS でも nowrap を掛け、リンク全体を1単位として割らない。和文の本文・リード・説明文には `line-break: strict`（禁則処理の厳格モード）を適用し、小書き仮名（ャ等）が行頭に来ないようにする。
@@ -51,7 +51,7 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 
 | ページ | 内容 | 正本 |
 | --- | --- | --- |
-| 第一面（`index.html`） | 題字・日付帯、リード記事、場面イラスト、シミュレーション判定ボックス、通過銘柄の一覧表とモーダル（モーダル内に累積リターン指数チャート）、基準の一覧（原文引用つき。v14） | `data/criteria.csv`、`data/quotes.csv`、`data/holdings.csv`、`data/forward_returns.csv`、`data/prereg_simulation_verdict.csv` |
+| 第一面（`index.html`） | 題字・日付帯、リード記事、場面イラスト、シミュレーション判定ボックス、通過銘柄の一覧表とモーダル（モーダル内に累積リターン指数チャート）、基準の一覧（原文引用つき。v15） | `data/criteria.csv`、`data/quotes.csv`、`data/holdings.csv`、`data/forward_returns.csv`、`data/prereg_simulation_verdict.csv` |
 | 銘柄詳細（`stocks/ibm.html`） | IBM の取得時指標表、純利益の履歴、6軸レーダー、累積リターン指数チャート、関係する基準（C06・C07・C17・C18）の原文引用 | `data/holdings.csv` の IBM 行、`data/forward_returns.csv` の IBM 行、`data/quotes.csv` |
 
 - シミュレーションの判定は完全な形で載せる: 5年「通らない」・10年「通る」・全体「混在」、有意性は主張しない（読み方は [simulation-results.md](simulation-results.md)）。
@@ -136,7 +136,14 @@ kako の指摘（2026-12-08）: スマホ幅で、表の途中に見出し行が
 - 実測は基準27行（v12）の状態で取り直した。
 - 重量: v12 から style.css +2,942 bytes、index.html +292 bytes。dist 総量は 555,090 bytes で、総量予算 544KB（v12 で改訂）の内側。
 
-## v14 の変更（紙面の重複をなくす、Issue #50）
+## v14 の変更（場面イラストの描き直し、Issue #41）
+
+kako の指摘（2026-12-08）: 風刺画は解像度が違いすぎるので、小さめの側に揃える（主役ではない）。後から画像の再生成も許可され、描き直した6点は承認された（2026-12-09）。紙テクスチャは選定中で、この版では v10 のまま変えていない。
+
+- 6点を gpt-image-2 で描き直した。題材は変えず、共通の画風指定（ディップペンの掠れた線、まばらなハッチング、物は少なく大きく、人物と文字なし）を使う。生成した 1536×1024 を 520×347 に縮小し、明度 238 以上を純白にして8段のグレーにした。CSS の multiply 合成は変えていない。以前の幅 680px の2点（堀・店先）は 3:1 から 3:2 になるので、表示は縦に長くなる。
+- 重量: イラスト1点の上限を 85KB → 64KB、dist 総量予算を 544KB（v12）→ 374KB に改めた。実測の総量は 378,460 bytes（イラストは堀 31,360／工場 47,928／靴 48,500／鉄道 25,806／菓子 48,718／店先 31,786）。第一面の1回の表示の最大は約 176KB。
+
+## v15 の変更（紙面の重複をなくす、Issue #50）
 
 kako の指摘（2026-12-09）: 原文欄を足したことで基準の表が要らなくなっている。全体を見て直す。v11〜v13 の記述のうち基準台帳の表に関する部分と、表を4行以上で割る規則は、この節で置き換わった。
 
@@ -151,7 +158,7 @@ kako の指摘（2026-12-09）: 原文欄を足したことで基準の表が要
 - C06 は収益力を述べる引用がどれも同じ定型文なので、代表は1982年の1件にした。代表（`featured=1`）がある基準は代表だけを出し、他の引用で件数を埋めない。
 - 銘柄の掲載条件は「買付から10年でベンチマークを上回った保有銘柄」と書く。シミュレーションは個々の銘柄を判定しておらず、期間も同じではない。10年で区切る理由（シミュレーションの10年側が「通る」）だけを添える。
 - 銘柄詳細ページは、価格の出典と負債の範囲の限界を読者の言葉で添える（CSV の `note` はそのまま出さない）。
-- 重量: dist 総量 555,090 → 542,046 bytes（index.html 60,139 / style.css 26,952 / stocks/ibm.html 12,508）。
+- 重量: #41 適用後の dist 総量 378,460 → 365,515 bytes（index.html 60,419 / style.css 26,952 / stocks/ibm.html 12,327）。
 
 ## 銘柄チャート（累積リターン指数）
 
@@ -172,4 +179,4 @@ kako の指摘（2026-12-09）: 原文欄を足したことで基準の表が要
 
 ## ページ重量（実測）
 
-ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。Issue #44 適用後の実測（2026-12-09）: dist 総量 551,958 bytes（index.html 72,493 / style.css 24,178 / stocks/ibm.html 12,840、他は下記と同じ）。PR #40 レビュー nit 対応後（分割表の列幅共有）の実測（2026-12-06）: dist 総量 531,702 bytes。内訳は index.html 53,018 / style.css 23,408 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #37 適用後の実測（2026-12-06）: dist 総量 530,227 bytes。内訳は index.html 52,785 / style.css 22,166 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #35 適用後の実測（2026-12-06）: dist 総量 527,149 bytes。内訳は index.html 52,007 / style.css 19,866 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので最大約 186KB（HTML+CSS+カウンタ+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
+ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。現行の値は上の v14 の節で、以下は過去の記録である。Issue #44 適用後の実測（2026-12-09）: dist 総量 551,958 bytes（index.html 72,493 / style.css 24,178 / stocks/ibm.html 12,840、他は下記と同じ）。PR #40 レビュー nit 対応後（分割表の列幅共有）の実測（2026-12-06）: dist 総量 531,702 bytes。内訳は index.html 53,018 / style.css 23,408 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #37 適用後の実測（2026-12-06）: dist 総量 530,227 bytes。内訳は index.html 52,785 / style.css 22,166 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #35 適用後の実測（2026-12-06）: dist 総量 527,149 bytes。内訳は index.html 52,007 / style.css 19,866 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので現行（v14）で最大約 176KB（HTML+CSS+JS+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。

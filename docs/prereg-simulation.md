@@ -12,7 +12,7 @@
 uv run --with numpy python3 scripts/prereg_simulation.py fetch-universe --dry-run   # 件数だけ見る
 uv run --with numpy python3 scripts/prereg_simulation.py fetch-universe             # 要ネットワーク・再開可能
 uv run --with numpy python3 scripts/prereg_simulation.py compute                    # ネットワーク無し・決定的
-uv run --with numpy --with pytest python3 -m pytest                                 # テスト
+uv run --with pytest --with pillow --with numpy python3 -m pytest                              # テスト
 ```
 
 探索的・改訂版（Issue #16・#17。主結果と凍結文書は変えない。末尾の「探索的・改訂版」節）:

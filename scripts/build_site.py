@@ -254,7 +254,7 @@ SCENES = [
     },
     {
         "src": "assets/scene-candy.webp",
-        "alt": "Shelves of boxed candies in a confectioner's shop, rough hand-drawn black ink hatching",
+        "alt": "Glass candy jars on a shelf above a curved display case of sweets, rough hand-drawn black ink hatching",
         "title": "The Candy Shelves",
         "note": (
             "1972年に買ったシーズ・キャンディは、資本をほとんど足さずに、値上げの余地を"

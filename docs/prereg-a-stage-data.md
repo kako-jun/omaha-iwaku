@@ -68,7 +68,7 @@
 
 1. `uv run python3 scripts/prereg_a_stage.py fetch`（SEC から取得して `.cache/prereg/` に保存。要ネットワーク。User-Agent 付き・逐次取得）
 2. `uv run python3 scripts/prereg_a_stage.py compute`（ネットワーク無しで CSV を再生成）
-3. `uv run --with pytest python3 -m pytest -q`
+3. `uv run --with pytest --with pillow --with numpy python3 -m pytest -q`
 
 再計算の同一性テスト（`test_recompute_matches_committed_csv`）は `.cache/prereg` が取得済みの環境でだけ走る（無い環境では skip）。
 

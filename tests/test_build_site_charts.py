@@ -674,8 +674,9 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # index.html +292 bytes）を含む（2026-12-09 実測）。
 # Issue #50（基準の表の廃止ほか重複の解消）で index.html は約 -12KB、詳細ページと
 # style.css も縮んだ（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 17748, "stocks/ibm.html": 1707, "style.css": 11665}
-EXPECTED_TOTAL_DELTA = 55289
+EXPECTED_DELTAS = {"index.html": 18028, "stocks/ibm.html": 1526, "style.css": 11665}
+# Issue #41 の場面イラストの描き直し（-176,630 bytes）を含む。
+EXPECTED_TOTAL_DELTA = -121242
 
 
 @pytest.fixture(scope="module")
@@ -712,11 +713,8 @@ def test_wgt_growth_is_chart_only(built, parent_built):
         assert delta <= 32 * 1024, (rel, delta)  # Issue #44 で 12KB から引き上げ
     total_delta = dist_total(built) - dist_total(parent_built)
     assert abs(total_delta - EXPECTED_TOTAL_DELTA) <= 256, total_delta
-    # 場面イラスト3点はバイト不変（paper.webp は Issue #35 で作り替えたため、
-    # その差分 +22,754 bytes は総量差分の側で説明する）
-    for name in ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp"):
-        assert (built / "assets" / name).read_bytes() == \
-            (parent_built / "assets" / name).read_bytes(), name
+    # paper.webp（Issue #35）と場面イラスト（Issue #41）の作り替え分は
+    # 総量差分の側で説明する
 
 
 def test_wgt_single_figure_size(figures_by_ticker):

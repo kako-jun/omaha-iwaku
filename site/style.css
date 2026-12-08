@@ -35,7 +35,7 @@
    stacked column (see the v11 block below).
    v13: on that single column the two half tables read as one
    continuing table (Issue #42).
-   v14: the criteria table is gone and the quote index is the only list
+   v15: the criteria table is gone and the quote index is the only list
    of criteria; short tables are not split; the guidance bar prints
    as ordinary text (Issue #50). */
 :root {

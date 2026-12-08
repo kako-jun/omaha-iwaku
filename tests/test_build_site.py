@@ -48,7 +48,9 @@
   境界: 紙テクスチャ paper.webp は 32KB（32*1024）以下。2048px の目印なし
         ノイズタイルで、鏡像対称も濃い斑点も無く、繰り返しが知覚できない
         （寸法・平均色・端の連続性・鏡像非対称・グレーのレンジを別テストで担保）
-  境界: 場面イラストは各 85KB（85*1024）以下。読み込みごとに表示されるのは1点だけ
+  境界: 場面イラストは6点とも 520x347 で、各 64KB（64*1024）以下。読み込みごとに表示されるのは1点だけ
+  境界: 場面イラストは外周 4px の平均が 254 以上（地が白）、全画素の RGB の差が 2 以下
+  異常: 画像のテストは Pillow / numpy が無ければ skip せず失敗する
   境界: dist 総量は TOTAL_BUDGET 以下として記録・検証する。コピーされた画像は
         site/assets/ の原物とバイト一致する
 レーダーチャート
@@ -90,7 +92,7 @@ GUIDANCE = (
 )
 
 PAPER_BUDGET = 32 * 1024  # Issue #35 で改訂: 2048px の目印なしタイルは 30,304 bytes（旧 768px 鏡像タイル 7,550 bytes）
-SCENE_BUDGET = 85 * 1024  # 場面イラスト1点の予算（v1 の人物画 227KB から大幅削減）
+SCENE_BUDGET = 64 * 1024  # 場面イラスト1点の予算（Issue #41 の描き直しは最大 48,718 bytes）
 SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
           "scene-rail.webp", "scene-candy.webp", "scene-market.webp")
 # dist 総量の予算（v7: 場面イラストが3点→6点に増えた分を反映。dist 総量は
@@ -105,7 +107,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
 # Issue #44: 基準と代表引用の追加で実測 551,958 bytes。予算を 544KB にする（余裕約1%）。
 # Issue #42 の分割表を足した実測は 555,090 bytes で、予算内。
-TOTAL_BUDGET = 544 * 1024
+# Issue #41: 場面イラストの描き直し（520x347）で 176,630 bytes 減り、実測は
+# 378,460 bytes。予算を 374KB にする（余裕約1%）。
+TOTAL_BUDGET = 374 * 1024
 
 
 def read_csv(name):
@@ -440,7 +444,7 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     # Issue #35: 旧タイル（768px・鏡像タイリング）は鏡像の対称模様そのものが
     # 周期として知覚できた。新タイルは 2048px のトーラス上ノイズで、
     # 継ぎ目・鏡像対称・目印になる特徴のいずれも持たないことを固定する。
-    PIL = pytest.importorskip("PIL.Image")
+    from PIL import Image as PIL
     from PIL import ImageChops
     im = PIL.open(built / "assets" / "paper.webp").convert("RGB")
     assert im.size == (2048, 2048), im.size
@@ -475,7 +479,7 @@ def test_paper_background_size_matches_tile(built, css):
     # Issue #35 フォローアップ: CSS の background-size はタイルの実寸と一致
     # させる。CSS 側だけ旧値（768px 等）へ巻き戻ると 2048px タイルが縮小
     # 表示されて質感の尺度が変わってしまうため、対応を固定する。
-    PIL = pytest.importorskip("PIL.Image")
+    from PIL import Image as PIL
     im = PIL.open(built / "assets" / "paper.webp")
     m = re.search(
         r'background-image:\s*url\("assets/paper\.webp"\);'
@@ -484,6 +488,37 @@ def test_paper_background_size_matches_tile(built, css):
         css)
     assert m, "paper.webp の background-size 指定が無い"
     assert (int(m.group(1)), int(m.group(2))) == im.size, (m.groups(), im.size)
+
+
+def test_scenes_share_one_pixel_size(built):
+    # Issue #41: 絵ごとの寸法と線の細かさの不揃いを無くす。6点とも同じ画素
+    # 寸法（表示幅の上限 520px と等倍の 3:2）にする。
+    from PIL import Image as PIL
+    sizes = {n: PIL.open(built / "assets" / n).size for n in SCENES}
+    assert set(sizes.values()) == {(520, 347)}, sizes
+
+
+def scene_pixels(path):
+    import numpy as np
+    from PIL import Image
+    return np.asarray(Image.open(path).convert("RGB"), dtype=float)
+
+
+@pytest.mark.parametrize("name", SCENES)
+def test_scene_ground_is_white(built, name):
+    # 四隅の4点だけでなく外周全体を見る（灰色の地は multiply で矩形が浮く）。
+    import numpy as np
+    a = scene_pixels(built / "assets" / name)
+    edge = np.ones(a.shape[:2], dtype=bool)
+    edge[4:-4, 4:-4] = False
+    assert a[edge].mean() >= 254, (name, a[edge].mean())
+
+
+@pytest.mark.parametrize("name", SCENES)
+def test_scene_is_achromatic(built, name):
+    a = scene_pixels(built / "assets" / name)
+    spread = (a.max(axis=2) - a.min(axis=2)).max()
+    assert spread <= 2, (name, spread)
 
 
 @pytest.mark.parametrize("name", SCENES)
@@ -715,7 +750,7 @@ def test_v6_numeric_cells_use_equal_width_figure_stack(css):
 def test_v5_scene_images_are_white_ground_ink(css, built):
     # イラストの地は純白に正規化され、CSS の multiply で紙テクスチャに合成される:
     # 白×紙＝紙そのものになるため矩形の境界・色調の段差が出ない
-    PIL = pytest.importorskip("PIL.Image")
+    from PIL import Image as PIL
     for name in SCENES:
         im = PIL.open(built / "assets" / name).convert("RGB")
         w, h = im.size
