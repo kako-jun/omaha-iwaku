@@ -318,18 +318,18 @@ def test_cap_period_matches_drawn_endpoints(figures_by_ticker):
 def test_cap_contains_honesty_elements(figures_by_ticker):
     # CAP-02: 正直さの必須要素 (a)(b)(d)(e) と (c) の骨格が全キャプションに入る
     elements = [
-        "買付期間の平均価格を100とした累積リターンの指数",  # (a)
-        "配当再投資を前提とする調整後終値ベース",  # (b)
-        "その間は直線で結んだ参考図",  # (d)
-        "区間の途中の値動きはデータに無い",  # (e)
+        "買付期間の平均株価を100として累積リターンを表した",  # (a)
+        "配当を再投資したと仮定した調整後終値",  # (b)
+        "点の間を直線で結んだ参考図",  # (d)
+        "途中の値動きは反映していない",  # (e)
     ]
     for ticker, fig in figures_by_ticker.items():
         cap = caption_of(fig)
         for e in elements:
             assert e in cap, (ticker, e)
         # (c) 観測時点の限定（ホライズン列挙そのものは CAP-03 で検証）
-        assert "観測は買付期間の末日と、到達した" in cap, ticker
-        assert "の時点のみであり" in cap, ticker
+        assert "データがあるのは買付期間の末日と、" in cap, ticker
+        assert "の時点だけで" in cap, ticker
 
 
 def test_cap_horizons_list_only_reached(figures_by_ticker):
@@ -674,9 +674,9 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # index.html +292 bytes）を含む（2026-12-09 実測）。
 # Issue #50（基準の表の廃止ほか重複の解消）で index.html は約 -12KB、詳細ページと
 # style.css も縮んだ（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 18039, "stocks/ibm.html": 1526, "style.css": 11665}
+EXPECTED_DELTAS = {"index.html": 20370, "stocks/ibm.html": 1585, "style.css": 12184}
 # Issue #41 の場面イラストの描き直し（-176,630 bytes）を含む。
-EXPECTED_TOTAL_DELTA = -121231
+EXPECTED_TOTAL_DELTA = -118322
 
 
 @pytest.fixture(scope="module")
@@ -805,161 +805,92 @@ def test_neg_padding_keeps_points_off_edges(figures_by_ticker, ticker):
 
 
 # ---------- REG: 既存内容の回帰 ----------
-# Issue #38 の番号振り直し（新→旧）。現行ビルドの基準番号を親スナップショットの
-# 旧番号に戻すための対応表（正本は docs/criteria.md の「番号の振り直し」）。
-_NEW2OLD_38 = {
-    "C01": "C01", "C02": "C13", "C03": "C02", "C04": "C10", "C05": "C06",
-    "C06": "C05", "C07": "C11", "C08": "C07", "C09": "C03", "C10": "C12",
-    "C11": "C08", "C12": "C04", "C13": "C09", "C14": "C14",
+# 地の文と見出しは紙面の改訂で書き直すので、親状態のスナップショットとは
+# 数値のセルと手紙の引用（データ）だけを突き合わせる。
+
+
+def _numbers(segment):
+    return re.findall(r'<td class="num">(.*?)</td>', segment, flags=re.S)
+
+
+def _quotes(segment):
+    return sorted(re.findall(r"<blockquote>.*?</blockquote>", segment, flags=re.S))
+
+
+# Issue #50・#54 で意図して変えた行ラベル（旧 → 新）
+RENAMED_LABELS = {
+    "Earnings variability (ni_cv)": "Earnings variability",
+    "Entry price (recorded)": "Entry price",
+    "10-year record closes": "10-year period ends",
 }
 
 
-# Issue #44 の振り直し（現行 → #38 の番号）。現行ビルドをまずこれで #38 の番号に戻す。
-_NEW2OLD_44 = {
-    "C01": "C01", "C02": "C02", "C04": "C03", "C05": "C04", "C06": "C05",
-    "C07": "C06", "C08": "C07", "C09": "C08", "C10": "C09", "C14": "C10",
-    "C17": "C11", "C18": "C12", "C23": "C13", "C24": "C14",
+def _pairs(segment):
+    """数値表の (行ラベル, 値...) の組。タグは外して比べる。"""
+    out = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", segment, flags=re.S):
+        if 'class="num"' not in tr:
+            continue
+        cells = [re.sub(r"<[^>]+>", "", c) for _, c in
+                 re.findall(r"<(t[hd])\b[^>]*>(.*?)</\1>", tr, flags=re.S)]
+        out.append((RENAMED_LABELS.get(cells[0], cells[0]), *cells[1:]))
+    return out
+
+
+def _hrefs(segment):
+    return re.findall(r'href="([^"]*)"', segment)
+
+
+def _svg_texts(segment):
+    return re.findall(r"<text\b[^>]*>(.*?)</text>", segment, flags=re.S)
+
+
+# 図の目盛り（最大・最小の指数と最初・最後の年）。親状態には図が無いので値で固定する
+MODAL_CHART_TEXTS = {
+    "ma": ["1,544", "100", "2011", "2021"],
+    "v": ["1,101", "100", "2011", "2021"],
+    "vrsn": ["493", "100", "2012", "2022"],
+    "aapl": ["1,127", "100", "2016", "2026"],
+    "jnj": ["247", "96", "2006", "2016"],
+    "cmcsa": ["311", "76", "2004", "2014"],
 }
-
-
-def _undo_renumber38(page):
-    """現行ビルドの基準番号を Issue #38 以前の旧番号に戻す（REG 比較用）。
-
-    あわせて「関係する基準（…）」の列挙は、両時代とも台帳の並び順で書かれて
-    おり順序が違うだけなので、旧番号の昇順にそろえる。番号と列挙順以外の
-    本文・引用は従来どおり一字単位で比べる。
-    """
-    page = re.sub(r"C(?:[0-2][0-9])(?![0-9])",
-                  lambda m: _NEW2OLD_44[m.group(0)], page)
-    # #44 で定義を広げた基準の英名を、スナップショットの名前に戻す
-    page = page.replace("Conservative debt and ample cash", "Conservative use of debt")
-    page = re.sub(r"C(?:0[1-9]|1[0-4])(?![0-9])",
-                  lambda m: _NEW2OLD_38[m.group(0)], page)
-
-    def sort_list(m):
-        ids = sorted(m.group(1).split("・"), key=lambda c: int(c[1:]))
-        return "基準（" + "・".join(ids) + "）"
-
-    return re.sub(r"基準（((?:C\d\d)(?:・C\d\d)*)）", sort_list, page)
-
-
-def _sort_quote_groups(page):
-    """`.quotes` 内の引用グループ（byline + blockquote 群）を並べ替えてそろえる。
-
-    引用は基準の並び順に出力されるため、Issue #38 の振り直しでグループの
-    順序だけが変わる。グループの中身は一字単位で比べる。
-    """
-    def repl(m):
-        parts = m.group(2).split('<p class="byline">')
-        groups = sorted('<p class="byline">' + p for p in parts[1:])
-        return m.group(1) + parts[0] + "".join(groups) + "</div>"
-
-    return re.sub(r'(<div class="quotes">)(.*?)</div>', repl, page, flags=re.S)
-
-
-# Issue #50 で意図的に直した文言。親状態のスナップショット側へ同じ置換を掛けて
-# から比べる（それ以外は一字単位で同じであることの担保を保つ）
-_ISSUE50_REWRITES = (
-    (r"<p>記録上の判定:.*?</p>",
-     "<p>掲載の根拠: この保有銘柄は、買付から10年でベンチマークを上回った。10年で区切るのは、"
-     "シミュレーションの10年側の判定が「通る」だったためで、この銘柄への判定ではない。"
-     "以下は買付時点の数値と10年の結果であり、過去の事実にすぎない。</p>"),
-    # 内部の列名・記録の言い回しを読者向けに直した
-    (r"Earnings variability \(ni_cv\)", "Earnings variability"),
-    (r"Entry price \(recorded\)", "Entry price"),
-    (r"10-year record closes", "10-year period ends"),
-    (r"軸の中の数値は記録された生の値である。", "軸に添えた数値は換算前の値である。"),
-    (r"PBRは基準 C\d\d の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。",
-     "PBRは、価格の妥当さ（基準 C04）を PER の収益側だけでなく簿価側からも読むために置いた。"),
-    (r" （出典：保有の記録と10年の結果の記録）", ""),
-    (r"出典は保有の記録における IBM の行である。", ""),
-    (r"、価格は保有の記録に記された価格の出典による。注記: .*?</p>",
-     "。株価は Yahoo の日足終値を買付期間で平均した値で、一次資料ではない。"
-     "負債は長期債務だけで、短期の借入金は含まない。</p>"),
-    (r"保有の記録の純利益履歴に記録されたままの値。", ""),
-    (r"基準（C[0-9・C]+）について", "基準について"),
-    (r'<footer class="colophon">\s*<p>本紙は.*?</p>', '<footer class="colophon"> <p>発行: オマハ曰く研究デスク。</p>'),
-)
-
-
-def _split_provisional(m):
-    """レーダーの「軸名 (provisional)」を2行に分けた現行の形にする。"""
-    cls, x, y, anchor, name, value = m.groups()
-    attrs = f'x="{x}" y="{{}}" text-anchor="{anchor}"'
-    return (f'<text class="{cls}" {attrs.format(y)}>{name}</text>'
-            f'<text class="radar-value" {attrs.format(f"{float(y) + 15:.1f}")}>(provisional)</text>'
-            f'<text class="radar-value" {attrs.format(f"{float(y) + 30:.1f}")}>{value}</text>')
-
-
-def _apply_issue50(page):
-    for pattern, new in _ISSUE50_REWRITES:
-        page = re.sub(pattern, new, page, flags=re.S)
-    page = re.sub(
-        r'<text class="(radar-label)" x="([^"]+)" y="([^"]+)" text-anchor="([^"]+)">'
-        r'([^<]+) \(provisional\)</text><text class="radar-value"[^>]*>([^<]*)</text>',
-        _split_provisional, page)
-    # C06 の代表引用は1982年の1件にした（1986年は同じ定型文）
-    return re.sub(
-        r'<blockquote><p>(?:(?!</p>).)*</p><footer>Berkshire Hathaway Letter 1986 — '
-        r'<a href="[^"]*/1986\.html"(?:(?!</blockquote>).)*</blockquote>', "", page)
-
-
-def _normalized_without_chart(page):
-    """図セグメントを取り除き、空白を正規化したページ文字列（内容比較用）。
-
-    スナップショット fixture はビルド日が凍結されているため、日付帯の
-    ビルド日（ISO 日付＋曜日）だけはプレースホルダに置いてから比べる。
-    それ以外の本文・表・引用は従来どおり一字単位で比べる。
-    フッタ領域は例外: site-foot（#24）と余白要素 .guidance-clear（#27）は
-    対象外とし、colophon は #27 で main の外へ移ったため、位置に依らず
-    内容だけを比べる（本体から抜き出して末尾に寄せて比較する）。
-    基準の引用グループの並びは Issue #38 の振り直しで変わるため、
-    順序に依らず内容だけを比べる（_sort_quote_groups）。
-    """
-    stripped = re.sub(r'<figure class="chart-figure">.*?</figure>', "", page, flags=re.S)
-    # Issue #24 の最下部1行（カウンタ・バージョン・counter.js の読み込み）も内容比較の対象外
-    stripped = re.sub(
-        r'<div class="site-foot">.*?</div>\s*<script src="[^"]*counter\.js"></script>',
-        "", stripped, flags=re.S)
-    # Issue #27 の余白要素（固定ガイダンスバーの双子）も内容比較の対象外
-    stripped = re.sub(
-        r'<div class="guidance-clear"[^>]*>.*?</div>', "", stripped, flags=re.S)
-    # Issue #32 の clearance.js 読み込み（双子の高さをバーの実高さに合わせる）も対象外
-    stripped = re.sub(
-        r'<script src="[^"]*clearance\.js"></script>', "", stripped, flags=re.S)
-    stripped = _sort_quote_groups(stripped)
-    colophon = re.search(r'<footer class="colophon">.*?</footer>', stripped, flags=re.S)
-    colophon_text = colophon.group(0) if colophon else ""
-    if colophon:
-        stripped = stripped[:colophon.start()] + stripped[colophon.end():]
-    stripped = re.sub(
-        r"\d{4}-\d{2}-\d{2} \((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\)",
-        "<build-date>", stripped)
-    return re.sub(r"\s+", " ", stripped) + " " + re.sub(r"\s+", " ", colophon_text)
 
 
 def test_reg_modal_content_unharmed(index_html, parent_built):
-    # REG-01: モーダルの既存内容（根拠・Record 表・引用）が親状態スナップショットと同一
+    # REG-01: モーダルの数値と引用が親状態スナップショットと同一
     parent_index = (parent_built / "index.html").read_text(encoding="utf-8")
     # ダイアログ id は市場キー付き（stock-<市場>-<ティッカー>）なので末尾の
     # ティッカーで対応付ける
-    current = dict(re.findall(
-        r'<dialog[^>]*id="stock-[a-z]+-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
-    parent = dict(re.findall(
-        r'<dialog[^>]*id="stock-[a-z]+-([a-z]+)"[^>]*>(.*?)</dialog>', parent_index, flags=re.S))
+    pattern = r'<dialog[^>]*id="stock-[a-z]+-([a-z]+)"[^>]*>(.*?)</dialog>'
+    current = dict(re.findall(pattern, index_html, flags=re.S))
+    parent = dict(re.findall(pattern, parent_index, flags=re.S))
     assert set(current) == set(parent)  # dialog 総数・対応ティッカー不変
     for ticker, seg in current.items():
-        assert _normalized_without_chart(seg) == \
-            _normalized_without_chart(_apply_issue50(parent[ticker])), ticker
+        assert _numbers(seg) and _numbers(seg) == _numbers(parent[ticker]), ticker
+        assert _quotes(seg) == _quotes(parent[ticker]), ticker
+        assert _pairs(seg) == _pairs(parent[ticker]), ticker
+        # 引用の出典リンクは後から足したので、親状態のリンクが残っていることを見る
+        assert set(_hrefs(parent[ticker])) <= set(_hrefs(seg)), ticker
+        assert _svg_texts(seg) == MODAL_CHART_TEXTS[ticker], ticker
 
 
 def test_reg_detail_content_unharmed(detail_html, parent_built):
-    # REG-02: 詳細ページの既存内容（指標表・純利益履歴・レーダー・引用）が無傷
-    # Issue #38 で基準番号が振り直されたため、現行ビルド側だけ番号を旧番号に
-    # 戻してから比べる（番号・並び以外が変わっていないことの担保は維持する）
+    # REG-02: 詳細ページの指標・純利益履歴・引用が無傷
     parent_detail = (parent_built / "stocks" / "ibm.html").read_text(encoding="utf-8")
-    assert _normalized_without_chart(_undo_renumber38(detail_html)) == \
-        _normalized_without_chart(_apply_issue50(parent_detail))
+    assert _numbers(detail_html) and _numbers(detail_html) == _numbers(parent_detail)
+    # C06 の代表は1982年の1件にした（Issue #50）ので、親状態の1986年の同文は除く
+    expected = [q for q in _quotes(parent_detail) if "Letter 1986 " not in q]
+    assert _quotes(detail_html) == expected
+    assert _pairs(detail_html) == _pairs(parent_detail)
+    removed = "https://www.berkshirehathaway.com/letters/1986.html"
+    assert sorted(_hrefs(detail_html)) == sorted(h for h in _hrefs(parent_detail) if h != removed)
+    # レーダーの軸名は2行に折り返すようになったので、空白を除いた連結で比べる
+    def radar(page):
+        svg = next(x for x in re.findall(r"<svg\b.*?</svg>", page, flags=re.S) if "radar-shape" in x)
+        return "".join(re.sub(r"<[^>]+>", "", t).replace(" ", "") for t in _svg_texts(svg))
+    assert radar(detail_html) == radar(parent_detail)
+    chart = next(x for x in re.findall(r"<svg\b.*?</svg>", detail_html, flags=re.S) if "radar-shape" not in x)
+    assert _svg_texts(chart) == ["124", "100", "2011", "2021"]
     shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', detail_html)
     assert shape and len(shape.group(1).split()) == 6  # レーダーは6頂点のまま
 

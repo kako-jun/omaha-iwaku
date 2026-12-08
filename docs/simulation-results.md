@@ -2,7 +2,9 @@
 
 [simulation-preregistration.md](simulation-preregistration.md)（凍結）に従って計算した結果。**設計・閾値は結果を見る前に固定したもので、結果を見て変えていない**（§0・§12）。実装は [prereg-simulation.md](prereg-simulation.md)、数値の正本は [data/prereg_simulation_cohorts.csv](../data/prereg_simulation_cohorts.csv)（コホート×窓×版）と [data/prereg_simulation_verdict.csv](../data/prereg_simulation_verdict.csv)（判定）。
 
-**研究として docs に置くだけで、公開しない。投資助言ではない**（§15。サイトへの掲載は法務確認の後）。**有意性は主張しない**（§11。コホートは重なり、独立でない。p 値は出していない）。
+**結果の要約はサイトに掲載している。投資助言ではない**。事前登録 §15 は公開前の法務確認を求めているが、専門家による確認は未実施で、§15 の手順どおりになっていない。**有意性は主張しない**（§11。コホートは重なり、独立でない。p 値は出していない）。
+
+掲載の判断（kako-jun 2026-12-09、[Issue #54](https://github.com/kako-jun/omaha-iwaku/issues/54)）: 無料・広告なしの間は掲載を継続する。広告などの収益化を付ける前には、必ず専門家の確認を受ける。
 
 ## 判定（§10。(i) のみで判定）
 
