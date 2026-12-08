@@ -103,7 +103,7 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
 # 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
-# Issue #44: 基準と代表引用の追加で実測 551,814 bytes。予算を 544KB にする（余裕約1%）。
+# Issue #44: 基準と代表引用の追加で実測 551,958 bytes。予算を 544KB にする（余裕約1%）。
 TOTAL_BUDGET = 544 * 1024
 
 
@@ -605,13 +605,19 @@ def test_v4_market_follows_data_not_hardcoded_country(index_html):
 
 
 # ---------- v5（日付・数値の整列／イラストの紙への合成／モバイル改行の細部） ----------
-def test_v5_masthead_date_is_iso(index_html, detail_html):
+def test_v5_masthead_date_is_iso(tmp_path):
     # 日付はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ: 題字下の日付帯も
-    # 英語の月名表記（"Friday, 4 December 2026" 型）ではなく ISO で出す
-    import datetime
-    today = datetime.date.today().isoformat()
-    assert today in index_html and today in detail_html
-    for page in (index_html, detail_html):
+    # 英語の月名表記（"Friday, 4 December 2026" 型）ではなく ISO で出す。
+    # 日付は固定して渡す（0時をまたいでも落ちない）。版表記と同じ日になる
+    out = tmp_path / "d"
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--out", str(out), "--build-date", "2031-02-03"],
+        cwd=ROOT, capture_output=True, text=True, timeout=120,
+    )
+    assert r.returncode == 0, r.stderr
+    for rel in ("index.html", "stocks/ibm.html"):
+        page = (out / rel).read_text(encoding="utf-8")
+        assert "2031-02-03 (Monday)" in page and "v2031-02-03" in page, rel
         assert not re.search(
             r"\b(?:January|February|March|April|May|June|July|August|"
             r"September|October|November|December) \d{4}\b", page)

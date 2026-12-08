@@ -28,29 +28,29 @@
 | C01 | 理解できる事業<br>Business within one's circle of competence | 銘柄選び | qualitative | — | 1978, 1982, 1989, 1990, 1992, 1993, 1994, 1996, 1999, 2002, 2004, 2007, 2013, 2019, 2020, 2023 |
 | C02 | 変化の少ない予測しやすい事業<br>Predictable, slow-changing business | 銘柄選び | qualitative | — | 1987, 1992, 1996, 1999, 2000, 2007, 2009, 2023 |
 | C03 | 事業そのものの経済性が良いこと<br>Sound business economics first | 銘柄選び | qualitative | — | 1979, 1980, 1982, 1989, 1990, 2006, 2007 |
-| C04 | 経済的な堀（持続的な競争優位）<br>Durable competitive advantage (moat) | 銘柄選び | qualitative | — | 1978, 1982, 1983, 1990, 1991, 1992, 1993, 1994, 1995, 2000, 2005, 2007, 2012, 2013, 2023 |
+| C04 | 経済的な堀（持続的な競争優位）<br>Durable competitive advantage (moat) | 銘柄選び | qualitative | — | 1978, 1982, 1983, 1991, 1992, 1993, 1994, 1995, 2000, 2005, 2007, 2012, 2013, 2023 |
 | C05 | 価格決定力<br>Pricing power | 銘柄選び | qualitative | — | 1981, 1983, 1988, 1990, 1991, 2011, 2014 |
 | C06 | 一貫した収益力<br>Consistent earning power | 銘柄選び | quantitative | ni_cv, loss_years | 1982, 1986, 1989, 2014 |
-| C07 | 借入に頼らない高い株主資本利益率<br>High return on equity with little debt | 銘柄選び | quantitative | roe, debt_to_equity | 1977, 1979, 1982, 1987, 2014, 2019 |
+| C07 | 借入に頼らない高い株主資本利益率<br>High return on equity with little debt | 銘柄選び | quantitative | roe, debt_to_equity | 1977, 1979, 1982, 1987, 2014 |
 | C08 | 少ない追加投資で、または高い収益率の再投資で成長できること<br>Capital-light or high-return growth | 銘柄選び | quantitative | — | 1981, 1983, 1985, 1987, 1991, 1992, 2000, 2007, 2009, 2014, 2019, 2020, 2023 |
 | C09 | オーナー利益と内在価値<br>Owner earnings and intrinsic value | 銘柄選び | quantitative | — | 1980, 1983, 1986, 1989, 1990, 1992, 1994, 2000, 2018, 2021 |
 | C10 | 有能で誠実な経営者<br>Able and trustworthy management | 銘柄選び | qualitative | — | 1978, 1985, 1989, 1990, 1994, 1995, 2002, 2003, 2005, 2007, 2019, 2022, 2023 |
-| C11 | 株主と利害をともにする経営者<br>Managers aligned with owners | 銘柄選び | qualitative | — | 1983, 1985, 1986, 1991, 1992, 1993, 1994, 2002, 2019, 2024 |
+| C11 | 株主と利害をともにする経営者<br>Managers aligned with owners | 銘柄選び | qualitative | — | 1985, 1991, 1993, 1994, 2002, 2019, 2024 |
 | C12 | 率直な開示と飾らない会計<br>Candid reporting and honest accounting | 銘柄選び | qualitative | — | 1982, 1983, 1992, 2000, 2002, 2013, 2016, 2022, 2024 |
-| C13 | 横並びに流されない経営<br>Resisting the institutional imperative | 銘柄選び | qualitative | — | 1989, 1990, 2001, 2004, 2010, 2024 |
+| C13 | 横並びに流されない経営<br>Resisting the institutional imperative | 銘柄選び | qualitative | — | 1989, 1990, 2001, 2004, 2010, 2017, 2024 |
 | C14 | 資本配分と留保利益の使い道（1ドルの留保は1ドル以上の価値に）<br>Rational capital allocation | 銘柄選び | qualitative | — | 1981, 1982, 1983, 1984, 1987, 1992, 1994, 1996, 2004, 2010, 2012, 2016 |
 | C15 | 自社株買いは内在価値を下回るときだけ<br>Buybacks only below intrinsic value | 銘柄選び | qualitative | — | 1984, 1999, 2011, 2022, 2023 |
 | C16 | 規模でなく1株あたりの価値を増やす<br>Per-share value, not size | 銘柄選び | qualitative | — | 1981, 1982, 1983, 1992, 2005, 2009, 2014 |
 | C17 | 借入への慎重さと手元の備え<br>Conservative debt and ample cash | 銘柄選び | quantitative | debt_to_equity | 1983, 1987, 1989, 1990, 1992, 1996, 2002, 2005, 2008, 2009, 2010, 2014, 2017, 2018 |
-| C18 | 妥当な価格と安全域<br>Sensible price / margin of safety | 銘柄選び | qualitative | per, pbr | 1982, 1987, 1989, 1992, 1996, 1997, 1999, 2002, 2008, 2010, 2013, 2018, 2024 |
-| C19 | 株は事業の持ち分（値上がりに賭けない）<br>Own businesses, do not speculate on prices | 経営・投資姿勢 | qualitative | — | 1977, 1987, 2000, 2004, 2013, 2017, 2021, 2024 |
-| C20 | 取り返せない損失を避ける<br>Never risk permanent loss | 経営・投資姿勢 | qualitative | — | 1980, 1993, 2001, 2006, 2011, 2014, 2023 |
+| C18 | 妥当な価格と安全域<br>Sensible price / margin of safety | 銘柄選び | qualitative | per, pbr | 1982, 1987, 1989, 1992, 1996, 1997, 1999, 2002, 2008, 2010, 2013, 2018 |
+| C19 | 株は事業の持ち分（値上がりに賭けない）<br>Own businesses, do not speculate on prices | 経営・投資姿勢 | qualitative | — | 1977, 1987, 2000, 2004, 2013, 2017, 2021 |
+| C20 | 取り返せない損失を避ける<br>Never risk permanent loss | 経営・投資姿勢 | qualitative | — | 1980, 1993, 2001, 2006, 2011, 2014, 2017, 2023 |
 | C21 | 確信できる少数に集中する<br>Concentrate on a few convictions | 経営・投資姿勢 | qualitative | — | 1978, 1993 |
 | C22 | 好機を待ち、悲観のときに大きく買う<br>Wait, then act boldly amid fear | 経営・投資姿勢 | qualitative | — | 1984, 1986, 1990, 1997, 2002, 2003, 2008, 2016, 2024 |
 | C23 | 長期保有<br>Long-term holding | 経営・投資姿勢 | qualitative | — | 1977, 1983, 1987, 1988, 1991, 1993, 1996, 2004, 2005, 2010, 2017, 2018, 2020, 2022, 2023, 2024 |
 | C24 | 予想と相場の雑音を無視する<br>Ignore forecasts and market noise | 経営・投資姿勢 | qualitative | — | 1978, 1980, 1987, 1988, 1991, 1992, 1994, 2003, 2007, 2012, 2013, 2017, 2022 |
-| C25 | 自分の頭で考え、感情に流されない<br>Think independently | 経営・投資姿勢 | qualitative | — | 2006, 2008, 2012, 2017 |
-| C26 | 誤りは先延ばしせず直す<br>Correct mistakes without delay | 経営・投資姿勢 | qualitative | — | 2014, 2023, 2024 |
+| C25 | 自分の頭で考え、感情に流されない<br>Think independently | 経営・投資姿勢 | qualitative | — | 2006, 2008, 2012 |
+| C26 | 誤りは先延ばしせず直す<br>Correct mistakes without delay | 経営・投資姿勢 | qualitative | — | 1985, 2023, 2024 |
 | C27 | 評価できない人は低コストの指数ファンド<br>Low-cost index funds for non-experts | 経営・投資姿勢 | qualitative | — | 1993, 2003, 2013, 2016 |
 
 年は `data/quotes.csv` から転記した。台帳を更新したらここも合わせる（正本は台帳）。

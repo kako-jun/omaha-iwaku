@@ -134,7 +134,7 @@ JST = datetime.timezone(datetime.timedelta(hours=9))
 
 
 def jst_build_date():
-    """バージョン表記に使うビルド日（日本時間）。"""
+    """題字の日付と版表記に使うビルド日（日本時間）。"""
     return datetime.datetime.now(JST).date()
 
 
@@ -1099,7 +1099,7 @@ def main(argv=None):
     ap.add_argument("--out", default=os.path.join(ROOT, "dist"), help="出力先ディレクトリ")
     ap.add_argument("--ticker", default=DETAIL_TICKER, help="詳細ページにするティッカー")
     ap.add_argument("--build-date", type=datetime.date.fromisoformat, default=None,
-                    help="バージョン表記の日付 YYYY-MM-DD（省略時は日本時間の今日）")
+                    help="題字の日付と版表記 YYYY-MM-DD（省略時は日本時間の今日）")
     args = ap.parse_args(argv)
 
     criteria = load_csv("criteria.csv")
@@ -1120,7 +1120,8 @@ def main(argv=None):
         load_csv(market["files"][1]),
     )
     verdict = load_csv("prereg_simulation_verdict.csv")
-    today = datetime.date.today()
+    # 題字の日付と版表記は同じ日（日本時間。--build-date で固定できる）
+    today = args.build_date or jst_build_date()
 
     out = args.out
     os.makedirs(os.path.join(out, "assets"), exist_ok=True)
@@ -1135,7 +1136,7 @@ def main(argv=None):
 
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(build_index(criteria, quotes, market_datasets, verdict, today,
-                            args.build_date))
+                            today))
 
     holding = next((h for h in holdings if h["ticker"] == args.ticker), None)
     if holding is None and holdings:
@@ -1146,7 +1147,7 @@ def main(argv=None):
     detail_path = os.path.join(out, "stocks", f"{holding['ticker'].lower()}.html")
     forward_row = next((r for r in forward_rows if r["ticker"] == holding["ticker"]), None)
     with open(detail_path, "w", encoding="utf-8") as f:
-        f.write(build_detail(holding, criteria, quotes, today, forward_row, args.build_date))
+        f.write(build_detail(holding, criteria, quotes, today, forward_row, today))
 
     total = 0
     for dirpath, _dirs, files in os.walk(out):
