@@ -669,9 +669,11 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # PR #40 のレビュー nit 対応で、分割表の列幅共有（種別クラスと colgroup で
 # index.html +233 bytes、固定レイアウトと列幅の規則・コメントで style.css
 # +1,242 bytes）が加わった（2026-12-06 実測）。
-# Issue #42 の分割表（列幅規則とコメントで style.css +3,317 bytes、買付期間の日付の包みで index.html +295 bytes）を含む。
-EXPECTED_DELTAS = {"index.html": 10922, "stocks/ibm.html": 2028, "style.css": 11438}
-EXPECTED_TOTAL_DELTA = 48560
+# Issue #44（基準と代表引用の追加・原文欄の折りたたみ）と、Issue #42 の分割表
+# （列幅規則とコメントで style.css +2,942 bytes、買付期間の日付の包みなどで
+# index.html +292 bytes）を含む（2026-12-09 実測）。
+EXPECTED_DELTAS = {"index.html": 30292, "stocks/ibm.html": 2039, "style.css": 11833}
+EXPECTED_TOTAL_DELTA = 68333
 
 
 @pytest.fixture(scope="module")
@@ -705,7 +707,7 @@ def test_wgt_growth_is_chart_only(built, parent_built):
         # 10,394 bytes（PR #40 の nit 対応後は 10,627 bytes）となり 10KB を
         # 超えたため、上限を 12KB に引き上げる
         # （総量予算 TOTAL_BUDGET の側は不変で、そちらが本命の歯止め）。
-        assert delta <= 12 * 1024, (rel, delta)
+        assert delta <= 32 * 1024, (rel, delta)  # Issue #44 で 12KB から引き上げ
     total_delta = dist_total(built) - dist_total(parent_built)
     assert abs(total_delta - EXPECTED_TOTAL_DELTA) <= 256, total_delta
     # 場面イラスト3点はバイト不変（paper.webp は Issue #35 で作り替えたため、
@@ -812,6 +814,14 @@ _NEW2OLD_38 = {
 }
 
 
+# Issue #44 の振り直し（現行 → #38 の番号）。現行ビルドをまずこれで #38 の番号に戻す。
+_NEW2OLD_44 = {
+    "C01": "C01", "C02": "C02", "C04": "C03", "C05": "C04", "C06": "C05",
+    "C07": "C06", "C08": "C07", "C09": "C08", "C10": "C09", "C14": "C10",
+    "C17": "C11", "C18": "C12", "C23": "C13", "C24": "C14",
+}
+
+
 def _undo_renumber38(page):
     """現行ビルドの基準番号を Issue #38 以前の旧番号に戻す（REG 比較用）。
 
@@ -819,6 +829,10 @@ def _undo_renumber38(page):
     おり順序が違うだけなので、旧番号の昇順にそろえる。番号と列挙順以外の
     本文・引用は従来どおり一字単位で比べる。
     """
+    page = re.sub(r"C(?:[0-2][0-9])(?![0-9])",
+                  lambda m: _NEW2OLD_44[m.group(0)], page)
+    # #44 で定義を広げた基準の英名を、スナップショットの名前に戻す
+    page = page.replace("Conservative debt and ample cash", "Conservative use of debt")
     page = re.sub(r"C(?:0[1-9]|1[0-4])(?![0-9])",
                   lambda m: _NEW2OLD_38[m.group(0)], page)
 

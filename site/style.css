@@ -33,7 +33,7 @@
    (Issue #37): the scene illustration beside the lead text, and long
    tables split into two half tables. Narrow widths keep the single
    stacked column (see the v11 block below).
-   v12: on that single column the two half tables read as one
+   v13: on that single column the two half tables read as one
    continuing table (Issue #42). */
 :root {
   --paper: #FFBE9D;
@@ -309,6 +309,7 @@ thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink)
 tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--num); }
 td .sub { display: block; font-size: 11px; }
+td .nowrap { white-space: nowrap; }
 td .date { white-space: nowrap; }
 /* The split tables have fixed columns at every width. The text column
    (the second: criterion, company) is deliberately given no width in any
@@ -322,6 +323,16 @@ td .date { white-space: nowrap; }
 /* ---------- Quotes ---------- */
 .quotes { columns: 2; column-gap: 22px; column-rule: 1px solid var(--ink); }
 @media (max-width: 620px) { .quotes { columns: 1; } }
+
+/* Issue #44: the front page folds each criterion's quotes. A grid rather
+   than CSS columns, so opening one never moves another across columns. */
+.quote-category { font-size: 15px; margin: 12px 0 4px; }
+.quote-index { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: start; }
+@media (max-width: 620px) { .quote-index { grid-template-columns: 1fr; } }
+.quote-group { border-top: 1px solid var(--ink); min-width: 0; }
+.quote-group summary { cursor: pointer; padding: 6px 0; font-size: 13px; font-weight: 700; }
+.quote-group summary .sub { display: block; font-size: 11px; font-weight: 400; margin-left: 1.2em; }
+.quote-group summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 blockquote {
   margin: 0 0 10px;
   break-inside: avoid;
@@ -404,7 +415,7 @@ blockquote footer .source-link { white-space: nowrap; }
   .panes-criteria col:nth-child(3) { width: 70px; }
 }
 /* Below the breakpoint the panes stack back into the single column and
-   the two halves read as ONE continuing table (v12, Issue #42). Auto
+   the two halves read as ONE continuing table (v13, Issue #42). Auto
    layout would size each half from its own rows and let the columns
    drift apart, so here too the layout is fixed and both halves share
    one set of column widths. The short code columns are px (their text
@@ -414,8 +425,8 @@ blockquote footer .source-link { white-space: nowrap; }
   .table-panes table { table-layout: fixed; }
   .panes-criteria col:nth-child(1) { width: 30px; }
   .panes-criteria col:nth-child(3) { width: 70px; }
-  .panes-criteria col:nth-child(4) { width: 26%; }
-  .panes-criteria col:nth-child(5) { width: 18%; }
+  .panes-criteria col:nth-child(4) { width: 25.6%; }
+  .panes-criteria col:nth-child(5) { width: 70px; }
   .panes-passing col:nth-child(1) { width: 58px; }
   .panes-passing col:nth-child(3) { width: 26%; }
   .panes-passing col:nth-child(4) { width: 15%; }
@@ -439,24 +450,15 @@ blockquote footer .source-link { white-space: nowrap; }
   }
   .table-panes .table-wrap:first-child tbody tr:last-child td { border-bottom: none; }
 }
-/* From 375px up there is room for two letter years per line. */
-@media (min-width: 375px) and (max-width: 900px) {
-  .panes-criteria col:nth-child(4) { width: 25%; }
-  .panes-criteria col:nth-child(5) { width: 22%; }
-}
-/* From 390px up the ledger's metric names fit a narrower share, so the
-   room goes to the criterion. */
-@media (min-width: 390px) and (max-width: 900px) {
-  .panes-criteria col:nth-child(4) { width: 23.8%; }
-  .panes-criteria col:nth-child(5) { width: 21.2%; }
-}
 /* Narrowest phones: the type steps down so that a whole date, and a gap
-   between neighbouring figures, still fit at 320px. */
+   between neighbouring figures, still fit at 320px; the ledger's year
+   range may break after its dash. */
 @media (max-width: 359px) {
   .table-panes table { font-size: 11.5px; }
   .table-panes thead th { font-size: 10.5px; letter-spacing: 0; }
   .table-panes th, .table-panes td { padding-right: 4px; }
   .table-panes td .sub { font-size: 10.5px; }
+  .panes-criteria td .nowrap { white-space: normal; }
   .panes-criteria col:nth-child(1) { width: 28px; }
   .panes-criteria col:nth-child(3) { width: 66px; }
   .panes-criteria col:nth-child(4) { width: 27.5%; }
