@@ -273,4 +273,4 @@ def test_source_art_stays_out_of_dist(tmp_path):
     for p in built:
         assert p.read_bytes() not in originals, p
         assert not re.fullmatch(r"(sheet\d+|grain)\.\w+", p.name), p
-    assert {p.name for p in built if p.name.startswith("paper")} == set(PAPERS)
+    assert {re.sub(r"\.[0-9a-f]{8}(?=\.webp)", "", p.name) for p in built if p.name.startswith("paper")} == set(PAPERS)

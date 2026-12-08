@@ -11,8 +11,8 @@ uv run python3 scripts/build_site.py            # dist/ へ生成
 uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 ```
 
-- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`style.css`、`counter.js`、`clearance.js`、`_redirects`（旧 `/stocks/*` を第一面へ 301。Cloudflare Pages の仕様）、紙テクスチャ3点（`assets/paper.webp`、`assets/paper-grain.webp`、`assets/paper-fold.webp`）、場面イラスト6点（`assets/scene-*.webp`）、インクの素材14点（`assets/ink-*.webp`、v23）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は、場面イラストの読み込みごとのランダム選択（インライン）と、`counter.js`（訪問カウンタ）、`clearance.js`（最下部の余白）だけ。外部ネットワークへの読み込みはカウンタ API の1か所だけ。
-- 静的ファイルの参照には内容のハッシュが付く（`style.css?v=<8桁>`。下の「v20 の変更」）。
+- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`404.html`、`style.<8桁>.css`、`counter.<8桁>.js`、`clearance.<8桁>.js`、`_redirects`（旧 `/stocks/*` を第一面へ 301。Cloudflare Pages の仕様）、紙テクスチャ3点（`assets/paper.webp`、`assets/paper-grain.webp`、`assets/paper-fold.webp`）、場面イラスト6点（`assets/scene-*.webp`）、インクの素材14点（`assets/ink-*.webp`、v23）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は、場面イラストの読み込みごとのランダム選択（インライン）と、`counter.js`（訪問カウンタ）、`clearance.js`（最下部の余白）だけ。外部ネットワークへの読み込みはカウンタ API の1か所だけ。
+- CSS・JS・画像のファイル名には内容のハッシュが入る（画像は `assets/<名前>.<8桁>.webp`。下の「静的ファイルの名前と配信」）。
 - プレビューは、生成した `index.html` をブラウザで直接開くだけでよい（相対パスだけで組んである）。ローカルサーバを使う場合は `python3 -m http.server -d dist 8000` でもよい。
 
 ## Cloudflare Pages へのデプロイ設定（想定）
@@ -23,6 +23,24 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 | ビルド出力ディレクトリ | `dist` |
 | ルートディレクトリ | リポジトリのルート |
 | ランタイム | なし（完全静的） |
+
+## 静的ファイルの名前と配信（Issue #63・#74）
+
+決まり: **古い中身が新しい URL に載らないようにする**。CSS・JS・画像は `Cache-Control: public, max-age=14400, must-revalidate` で配信されるので、取り違えると4時間残る。
+
+- `build_site.py` が `<名前>.<内容の SHA-256 の先頭8桁>.<拡張子>` で出力し、HTML の参照（`<noscript>` の画像と、インライン JS が差し替える挿絵6点の `src` を含む）と CSS の `url()` を書き換える。版なしの名前は出力しない。
+- CSS は `url()` を書き換えた後の内容でハッシュを取るので、画像だけが変わっても CSS の名前が変わる。
+- クエリ（`?v=`）にしない理由: クエリはファイルの選択に使われないので、公開の切り替え中は新しい版の URL に古い中身が返り、そのままキャッシュされる。2026-12-09 に紙面が崩れた（#74）。
+- `404.html` を出力する。無いと Cloudflare Pages は存在しないパスに `index.html` を 200 で返し、切り替え中の未配置のファイルがその中身でキャッシュされる。
+- `_headers` は置かない。HTML は Pages の既定の `max-age=0, must-revalidate` で毎回確認される。パス単位の長期キャッシュは、そのパスの 404 にも付くおそれがあるので指定しない。
+- 静的ファイルを足すときは `ASSET_NAMES`（画像）か `write_static`・`remove_old_static` に加える。参照があるのに出力していないファイルはビルドが失敗する。
+
+### 古い HTML や切り替え中に起きること
+
+- HTML は毎回確認されるので、新しく開くページは新しい名前を参照する。読み込み済みのページは取得済みのファイルを使い続ける。
+- 公開の前に取った HTML が、公開の後で古い名前を取りに行くと（読み込みの途中、まだ読んでいない画像など）、404 になり得る。その場合は CSS なら装飾なし、画像なら欠けた表示になり、再読み込みで直る。別の版の CSS が当たって崩れることはない。Pages が古いファイルをしばらく返すことには頼らない。
+- 切り替え中に新しい HTML の参照先がまだ無い場合も同じで、404 の後に再読み込みすれば取れる。CDN が 404 を短時間覚えると、その間は直らない。
+- 公開後の確認は、`index.html` が新しい版になってから参照先を取得する。
 
 ## デザインの根拠
 
@@ -256,10 +274,9 @@ kako の指摘（2026-12-09）は [README](../README.md) の「このサイト�
 
 理由: 本番の CSS・JS・画像は `Cache-Control: public, max-age=14400, must-revalidate` で配信され、URL が版なしだと更新後4時間まで、新しい HTML に古い CSS が当たる。実際に紙面が崩れ、挿絵の下に大きな空白ができた（紙面の原則に反する）。
 
-- `build_site.py` が、HTML の CSS・JS・画像の参照（`<noscript>` の画像と、インライン JS が差し替える挿絵6点の `src` を含む）と、CSS の `url()` の画像に `?v=<内容の SHA-256 の先頭8桁>` を付ける。同じ内容なら同じ値。
+- （#74 でクエリからファイル名に変えた。今の決まりは上の「静的ファイルの名前と配信」）`build_site.py` が、HTML の CSS・JS・画像の参照（`<noscript>` の画像と、インライン JS が差し替える挿絵6点の `src` を含む）と、CSS の `url()` の画像に `?v=<内容の SHA-256 の先頭8桁>` を付ける。同じ内容なら同じ値。
 - CSS は `url()` を書き換えた後の内容でハッシュを取るので、画像だけが変わっても CSS の版が変わる。
 - HTML は `Cache-Control: public, max-age=0, must-revalidate`（2026-12-09 に本番で `curl -I` して確認。Cloudflare Pages の既定）で毎回確認されるため、`_headers` は置いていない。
-- 静的ファイルを足すときは `ASSET_NAMES`（画像）か `write_static` に加える。参照があるのに出力していないファイルはビルドが失敗する。
 - 外部通信を遮断した Chromium の 390・1280px で、版つきの CSS・テクスチャ3点・挿絵6点がすべて読めた。dist 総量 365,625 bytes。
 
 ## v21 の変更（表の向きとそろえの統一、Issue #64）

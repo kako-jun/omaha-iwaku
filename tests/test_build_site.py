@@ -81,7 +81,16 @@ def index_html(built):
 
 @pytest.fixture(scope="module")
 def css(built):
-    return (built / "style.css").read_text(encoding="utf-8")
+    return asset(built, "style.css").read_text(encoding="utf-8")
+
+
+def asset(out, name):
+    """版つきの名前で出力されたファイル（style.css → style.<8桁>.css、Issue #74）。"""
+    p = Path(name)
+    found = [f for f in (out / p.parent).glob(f"{p.stem}.*{p.suffix}")
+             if re.fullmatch(re.escape(p.stem) + r"\.[0-9a-f]{8}" + re.escape(p.suffix), f.name)]
+    assert len(found) == 1, (name, found)
+    return found[0]
 
 
 def versioned_ref(name):
@@ -100,9 +109,9 @@ def load_build_module():
 # ---------- ビルド ----------
 def test_build_outputs_exist(built):
     for rel in ("index.html", "style.css", *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
-        p = built / rel
+        p = built / rel if rel == "index.html" else asset(built, rel)
         assert p.is_file() and p.stat().st_size > 0, rel
-    assert not (built / "assets" / "cartoon.webp").exists()  # 人物の風刺画は v2 で廃止
+    assert not list((built / "assets").glob("cartoon*"))  # 人物の風刺画は v2 で廃止
 
 
 def test_build_index_key_sections(index_html):
@@ -147,7 +156,8 @@ def test_build_is_deterministic(built, tmp_path):
     r = build(out2)
     assert r.returncode == 0, r.stderr
     for rel in ("index.html", "style.css", *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
-        assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
+        a, b = (o / rel if rel == "index.html" else asset(o, rel) for o in (built, out2))
+        assert a.name == b.name and a.read_bytes() == b.read_bytes(), rel
 
 
 def test_build_script_uses_no_network():
@@ -320,12 +330,12 @@ def test_script_is_minimal_and_local(index_html):
     assert "SCENES" in script and "showModal" not in script
     assert "http" not in script  # 外部読み込みなし
     for name in SCENES:
-        assert f"assets/{name}" in script, name
+        assert versioned_ref(f"assets/{name}") in script, name
 
 
 # ---------- 重量予算 ----------
 def test_paper_tile_budget(built):
-    size = sum((built / "assets" / n).stat().st_size for n in PAPERS)
+    size = sum(asset(built, "assets/" + n).stat().st_size for n in PAPERS)
     assert size <= PAPER_BUDGET, size
 
 
@@ -335,7 +345,7 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     # 保存 1074x2148）で、継ぎ目・鏡像対称・濃い斑点が無いことを固定する。
     from PIL import Image as PIL
     from PIL import ImageChops
-    im = PIL.open(built / "assets" / "paper.webp").convert("RGB")
+    im = PIL.open(asset(built, "assets/" + "paper.webp")).convert("RGB")
     assert im.size == (1074, 2148), im.size
     # 平均色は旧テクスチャの実測平均（≒ #FEBE9E、--paper と1階調差以内）。
     thumb = im.resize((32, 32))
@@ -367,10 +377,10 @@ def test_paper_background_size_matches_tile(built, css):
     # CSS の表示寸法は画像の実寸と対応させる: 地は保存寸法の 2.5 倍（縦横比を
     # 保ち、画面幅より大きい）、粒は等倍。ずれると質感の尺度が変わる。
     from PIL import Image as PIL
-    relief = PIL.open(built / "assets" / "paper.webp").size
-    grain = PIL.open(built / "assets" / "paper-grain.webp").size
+    relief = PIL.open(asset(built, "assets/" + "paper.webp")).size
+    grain = PIL.open(asset(built, "assets/" + "paper-grain.webp")).size
     m = re.search(
-        r'background-image:\s*url\("assets/paper-grain\.webp\?v=\w{8}"\),\s*url\("assets/paper\.webp\?v=\w{8}"\);'
+        r'background-image:\s*url\("assets/paper-grain\.\w{8}\.webp"\),\s*url\("assets/paper\.\w{8}\.webp"\);'
         r"\s*background-size:\s*(\d+)px\s+(\d+)px,\s*(\d+)px\s+(\d+)px;"
         r"\s*background-blend-mode:\s*soft-light,\s*normal;",
         css)
@@ -384,7 +394,7 @@ def test_scenes_share_one_pixel_size(built):
     # Issue #41: 絵ごとの寸法と線の細かさの不揃いを無くす。6点とも同じ画素
     # 寸法（表示幅の上限 520px と等倍の 3:2）にする。
     from PIL import Image as PIL
-    sizes = {n: PIL.open(built / "assets" / n).size for n in SCENES}
+    sizes = {n: PIL.open(asset(built, "assets/" + n)).size for n in SCENES}
     assert set(sizes.values()) == {(520, 347)}, sizes
 
 
@@ -398,7 +408,7 @@ def scene_pixels(path):
 def test_scene_ground_is_white(built, name):
     # 四隅の4点だけでなく外周全体を見る（灰色の地は multiply で矩形が浮く）。
     import numpy as np
-    a = scene_pixels(built / "assets" / name)
+    a = scene_pixels(asset(built, "assets/" + name))
     edge = np.ones(a.shape[:2], dtype=bool)
     edge[4:-4, 4:-4] = False
     assert a[edge].mean() >= 254, (name, a[edge].mean())
@@ -406,14 +416,14 @@ def test_scene_ground_is_white(built, name):
 
 @pytest.mark.parametrize("name", SCENES)
 def test_scene_is_achromatic(built, name):
-    a = scene_pixels(built / "assets" / name)
+    a = scene_pixels(asset(built, "assets/" + name))
     spread = (a.max(axis=2) - a.min(axis=2)).max()
     assert spread <= 2, (name, spread)
 
 
 @pytest.mark.parametrize("name", SCENES)
 def test_scene_budget(built, name):
-    size = (built / "assets" / name).stat().st_size
+    size = asset(built, "assets/" + name).stat().st_size
     assert size <= SCENE_BUDGET, (name, size)
 
 
@@ -424,11 +434,11 @@ def test_total_dist_size_budget(built):
 
 def test_assets_copied_verbatim(built):
     for name in (*PAPERS, *SCENES):
-        assert (built / "assets" / name).read_bytes() == \
+        assert asset(built, "assets/" + name).read_bytes() == \
             (ROOT / "site" / "assets" / name).read_bytes(), name
-    # style.css は url() に版を付けるだけで、他は原本のまま（Issue #63）
-    css = (built / "style.css").read_text(encoding="utf-8")
-    assert re.sub(r"\?v=[0-9a-f]{8}", "", css) == (ROOT / "site" / "style.css").read_text(encoding="utf-8")
+    # style.css は url() の名前に版を入れるだけで、他は原本のまま（Issue #63・#74）
+    css = asset(built, "style.css").read_text(encoding="utf-8")
+    assert re.sub(r"\.[0-9a-f]{8}(?=\.webp)", "", css) == (ROOT / "site" / "style.css").read_text(encoding="utf-8")
 
 
 # ---------- 常時表示の案内 ----------
@@ -562,7 +572,7 @@ def test_v5_scene_images_are_white_ground_ink(css, built):
     # 白×紙＝紙そのものになるため矩形の境界・色調の段差が出ない
     from PIL import Image as PIL
     for name in SCENES:
-        im = PIL.open(built / "assets" / name).convert("RGB")
+        im = PIL.open(asset(built, "assets/" + name)).convert("RGB")
         w, h = im.size
         for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
             assert im.getpixel(xy) == (255, 255, 255), (name, xy)
@@ -666,7 +676,7 @@ def test_default_version_is_jst_date(index_html):
 
 
 def test_counter_js_id_url_and_silent_failure(built):
-    js = (built / "counter.js").read_text(encoding="utf-8")
+    js = asset(built, "counter.js").read_text(encoding="utf-8")
     assert js == (ROOT / "site" / "counter.js").read_text(encoding="utf-8")
     assert COUNTER_URL in js
     assert "cache: 'no-store'" in js
@@ -685,7 +695,7 @@ def test_clearance_js_pins_twin_to_measured_bar_height(built, index_html):
     # バーと一致しない（幅540px 実測で +6px）。clearance.js がバーの
     # offsetHeight を実測して双子の height に反映し、リサイズにも追随する。
     # JS 無効時は双子自身の高さがフォールバックとして残る。
-    js = (built / "clearance.js").read_text(encoding="utf-8")
+    js = asset(built, "clearance.js").read_text(encoding="utf-8")
     assert js == (ROOT / "site" / "clearance.js").read_text(encoding="utf-8")
     assert "querySelector('.guidance-bar')" in js
     assert "querySelector('.guidance-clear')" in js
@@ -694,7 +704,7 @@ def test_clearance_js_pins_twin_to_measured_bar_height(built, index_html):
     # ネットワーク読み込みは一切しない（同一オリジンの静的ファイルのみ）
     assert "http" not in js and "fetch" not in js
     # 読み込みタグは両ページとも案内帯の後（バーと双子の両方が DOM にある位置）
-    assert index_html.index('class="guidance-bar"') < index_html.index("clearance.js")
+    assert index_html.index('class="guidance-bar"') < index_html.index(versioned_ref("clearance.js"))
 
 
 def test_site_foot_uses_theme_colors_only(css):
