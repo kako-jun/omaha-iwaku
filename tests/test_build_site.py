@@ -4,7 +4,7 @@
   正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
         assets/paper.webp と場面イラスト6点（scene-moat / scene-mill / scene-shoes /
         scene-rail / scene-candy / scene-market）が揃い、
-        第一面の主要セクション（題字・判定ボックス・通過銘柄一覧・基準の台帳・原文引用・奥付）が全部ある
+        第一面の主要セクション（題字・判定ボックス・通過銘柄一覧・基準の台帳・原文引用）が全部ある
   境界: 2回ビルドすると生成物（HTML/CSS/画像）がバイト単位で一致する（同一日内での決定性。
         イラストのランダム選択は実行時 JS で、生成物自体は決定的）
   異常: ビルドスクリプトはネットワーク系モジュール（urllib / requests / socket）を
@@ -33,14 +33,13 @@
         外部読み込みなし）。詳細ページのインライン JS は無い。両ページが読む外部ファイルは
         counter.js と clearance.js だけ（どちらも同一オリジンの静的ファイル）
 訪問カウンタとバージョン（Issue #24）
-  正常: 両ページの最下部（colophon より下）に左=カウンタ（初期 hidden）・右=vYYYY-MM-DD の1行がある。
+  正常: 両ページの最下部（main の後）に左=カウンタ（初期 hidden）・右=vYYYY-MM-DD の1行がある。
         --build-date で日付を差し替えられ、省略時は JST の日付形式
   異常: counter.js のカウンタ ID・API URL が正しく、取得失敗は握りつぶす。ID は docs/site.md と一致
   異常: 外部ネットワーク読み込みは counter.js の API 1か所だけ。HTML に色指定・絵文字は無い
 最下部の並びと双子のマージン（Issue #29 フォローアップ）
-  正常: colophon（奥付）は両ページとも main の外（シートの直接の子）で、main の後・
-        カウンタ行（.site-foot）の前にちょうど1つある。短いページでフッタブロックが
-        シートの底に付く並びの前提を、生成 HTML の順序で担保する
+  正常: 奥付・発行元の表記は両ページに無く（Issue #57）、main の直後がカウンタ行
+        （.site-foot）。CSS にも奥付の規則を残さない
   正常: 双子（.guidance-clear）の負の左右マージンはシートの左右パディングに追随する
         （通常幅 -22px / モバイル（620px以下） -12px）。モバイル側の規則は基本規則より
         後ろにあり、カスケードで勝つ位置にある
@@ -185,7 +184,7 @@ def test_build_outputs_exist(built):
 
 def test_build_index_key_sections(index_html):
     for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "From the Letters Themselves", "Holdings That Beat the Benchmark",
-                   'class="colophon"', "過去の米国株を4つの財務条件で選んで買っていたら"):
+                   "過去の米国株を4つの財務条件で選んで買っていたら"):
         assert marker in index_html, marker
 
 
@@ -626,13 +625,15 @@ def test_v4_paper_is_pinker_than_v3(css):
 
 def test_v4_mobile_header_rules(css):
     # モバイルでは題字が流動サイズで1行に収まり、帯の要素は語の途中で割れず、
-    # スローガンは独立行になる
+    # 2要素の帯は左右の端に振り分けたままになる（Issue #57）
     mobile = re.search(r"@media \(max-width: 620px\) \{(?P<body>.*?)\n\}", css, flags=re.S)
     assert mobile, "モバイル用メディアクエリが無い"
     body = mobile.group("body")
     assert ".masthead h1" in body and "8.4vw" in body and "white-space: nowrap" in body
-    assert ".date-strip .slogan" in body and "flex-basis: 100%" in body
-    assert ".top-strip" in body and "flex-wrap: wrap" in body
+    assert "flex-basis: 100%" not in body
+    for strip in (r"\.top-strip", r"\.date-strip"):
+        assert re.search(rf"^{strip} \{{[^}}]*justify-content: space-between", css, flags=re.M)
+        assert not re.search(rf"{strip} \{{[^}}]*justify-content: center", body)
     # 帯の要素そのものにも nowrap が効いている（基本ルール側）
     assert ".top-strip span, .date-strip span { white-space: nowrap; }" in css
     # リード見出しは均等割り
@@ -1116,8 +1117,8 @@ def test_footer_has_counter_and_version(which, index_html, detail_html):
         page,
     )
     assert m, which
-    # 既存の colophon より下、ページ最下部（案内帯の前）にある
-    assert page.index("</footer>") < m.start() < page.index('class="guidance-bar"')
+    # main より下、ページ最下部（案内帯の前）にある
+    assert page.index("</main>") < m.start() < page.index('class="guidance-bar"')
 
 
 def test_version_is_build_date_override(tmp_path):
@@ -1215,22 +1216,28 @@ def test_sheet_bottom_clearance_is_the_twin_not_padding(css):
 
 # ---------- 最下部の並びと双子のマージン（Issue #29 フォローアップ） ----------
 @pytest.mark.parametrize("which", ["index", "detail"])
-def test_colophon_sits_between_main_and_site_foot(which, index_html, detail_html):
-    # colophon（奥付）は main の外（シートの直接の子）で、main の後・
-    # カウンタ行（.site-foot）の前に並ぶ。短いページでフッタブロック
-    # （colophon＋カウンタ行）がシートの底に付き、長いページでもこの
-    # 並びが崩れない前提を、生成 HTML の順序で担保する。底付き自体は
-    # .sheet の flex 構成（main の下マージン auto）が担う
-    # （test_sheet_bottom_clearance_is_the_twin_not_padding で担保）。
+def test_no_publisher_line_and_site_foot_follows_main(which, index_html, detail_html):
+    # Issue #57: 発行元の表記も、空になる奥付の要素も出さない。カウンタ行は
+    # main の外（シートの直接の子）で main の直後に並ぶ（短いページで底に付く前提）。
     page = {"index": index_html, "detail": detail_html}[which]
-    assert page.count('<footer class="colophon">') == 1, which
-    main_open = page.index("<main")
-    main_end = page.index("</main>")
-    colophon = page.index('<footer class="colophon">')
-    foot = page.index('class="site-foot"')
-    # main の内側には colophon が無く、並びは main → colophon → カウンタ行
-    assert 'class="colophon"' not in page[main_open:main_end], which
-    assert main_end < colophon < foot, which
+    for word in ("発行:", "発行：", "編集部", "研究デスク", "colophon"):
+        assert word not in page, (which, word)
+    assert re.search(r'</main>\s*<div class="site-foot">', page), which
+
+
+def test_masthead_strips_have_two_items(index_html, detail_html):
+    # Issue #57: 内容が重なる "Research Edition" と "Built from the Letters" は帯に置かない
+    for page in (index_html, detail_html):
+        top = re.search(r'<div class="top-strip">(.*?)</div>', page, flags=re.S).group(1)
+        assert re.findall(r"<span[^>]*>(.*?)</span>", top) == [
+            "Shareholder Letters Research", "Omaha — Letters Desk"]
+        date = re.search(r'<div class="date-strip">(.*?)</div>', page, flags=re.S).group(1)
+        spans = re.findall(r"<span[^>]*>(.*?)</span>", date)
+        assert len(spans) == 2 and spans[1] == "The Evidence Is in the Letters"
+
+
+def test_css_has_no_colophon_rules(css):
+    assert "colophon" not in css
 
 
 def test_twin_margins_track_sheet_padding_including_mobile(css):
