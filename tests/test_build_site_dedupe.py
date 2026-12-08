@@ -65,12 +65,8 @@ def test_verdict_shows_one_row_per_window(index_html):
     rows = [[re.sub(r"<[^>]+>", " ", c).split() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", r)]
             for r in re.findall(r"<tr>(.*?)</tr>", body)]
     assert rows == [
-        [["5年持つ"], ["11回中7回", "×", "64%"], ["+2.9", "○"], ["上位36%", "×"], ["不合格"]],
-        [["10年持つ"], ["6回中4回", "○", "67%"], ["+16.3", "○"], ["上位22%", "○"], ["合格"]]]
-    # 合格ラインは各列の見出しに添える
-    assert re.findall(r'<span class="verdict-note">(.*?)</span>', section) == [
-        "3分の2以上", "プラス", "上位25%以内", "3つ○で<br>合格"]
-    assert "列名の下は合格ライン" in section
+        [["5年持つ"], ["11回中7回"], ["2.9ポイント上"]],
+        [["10年持つ"], ["6回中4回"], ["16.3ポイント上"]]]
 
 
 # ---------- 基準の一覧 ----------
@@ -91,8 +87,8 @@ def test_all_27_criteria_listed_once_each(index_html):
 def test_metric_tag_only_on_the_four_screened_criteria(index_html):
     tags = {cid: m.group(1) for cid, s in _summaries(index_html).items()
             if (m := re.search(r'<span class="metric-tag">(.*?)</span>', s))}
-    assert tags == {"C06": "検証の条件「利益が安定」", "C07": "検証の条件「ROEが高い」「借入が少ない」",
-                    "C17": "検証の条件「借入が少ない」", "C18": "検証の条件「PERが低め」"}
+    assert tags == {"C06": "検証の条件「赤字がなく安定」", "C07": "検証の条件「よく稼ぐ」「借金が少ない」",
+                    "C17": "検証の条件「借金が少ない」", "C18": "検証の条件「割高でない」"}
     assert index_html.count('class="metric-tag"') == 4
 
 
@@ -137,6 +133,3 @@ def test_narrow_width_fixes_are_present(css):
     # 320px の判定表の縮小は、基本の規則より後ろにある
     narrow = re.findall(r"@media \(max-width: 359px\) \{(.*?)\n\}", rules, flags=re.S)
     assert any(".verdict table { font-size: 11px; }" in b for b in narrow)
-    base = rules.index(".verdict .verdict-word {")
-    phone = rules.index(".verdict table { font-size: 12px; }")
-    assert base < phone < rules.index(".verdict table { font-size: 11px; }")

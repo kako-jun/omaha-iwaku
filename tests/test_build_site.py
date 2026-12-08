@@ -105,8 +105,8 @@ def test_build_outputs_exist(built):
 
 def test_build_index_key_sections(index_html):
     for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', 'class="years"',
-                   "From the Letters Themselves", "4条件に合う米国の大企業を、毎年まとめて買っていたら",
-                   "条件に合った25〜53社を同じ金額ずつ購入した場合",
+                   "From the Letters Themselves", "条件で選んだ株は、指数に勝てた？",
+                   "米国株の過去で調べた", "年により25〜53社",
                    "ウォーレン・バフェット", "バークシャー・ハサウェイ（本社はオマハ）"):
         assert marker in index_html, marker
 
@@ -228,32 +228,18 @@ def verdict_section(index_html):
     return m.group(0)
 
 
-def test_verdict_shows_all_three_labels(verdict_section):
-    assert "5年持つと不合格" in verdict_section
-    assert "10年持つと合格" in verdict_section
+def test_verdict_states_wins_of_both_windows(verdict_section):
+    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv") if r["scope"] == "included"}
+    w5, w10 = rows["window5"], rows["window10"]
+    assert (f"5年持つと{w5['n_valid']}回中{w5['n_wins']}回、"
+            f"10年持つと{w10['n_valid']}回中{w10['n_wins']}回、指数を上回った。") in verdict_section
 
 
-def test_verdict_rows_match_csv(verdict_section):
-    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv")
-            if r["scope"] == "included"}
-    assert rows["window5"]["state"] == "通らない"
-    assert rows["window10"]["state"] == "通る"
-    assert rows["overall"]["label"] == "混在"
-    # CSV の値は変えず、表示側で読者向けの語に置き換える
-    words = re.findall(r'<td class="verdict-word">([^<]+)</td>', verdict_section)
-    assert words == ["不合格", "合格"]
-
-
-def test_verdict_no_significance_claim(index_html):
-    notes = re.search(r'<section class="verdict-notes".*?</section>', index_html, flags=re.S).group(0)
-    assert "統計的な有意性は確認していない" in notes
-    assert "検定はしておらず" in notes
-    assert "26.5%" in notes and "31.1%" in notes and "生存者バイアス" in notes
-
-
-def test_verdict_favourable_side_not_alone(verdict_section):
-    # 「合格」だけを掲げる形になっていないこと
-    assert "不合格" in verdict_section and "安定した結果とは言えない" in verdict_section
+def test_page_carries_no_hedging_or_research_terms(index_html):
+    # Issue #70: 紙面は事実だけ。合否・順位・再計算・検定の話は docs に置く
+    for word in ("合格", "無作為", "計算し直", "検定", "有意", "中央値", "生存者", "良く見え",
+                 "日本株の検証", "将来を保証", "この検証を読むときの注意", "verdict-notes"):
+        assert word not in index_html, word
 
 
 # ---------- 規律 ----------
@@ -545,9 +531,8 @@ def test_v5_numeric_alignment_rules(index_html, css):
     assert css.count("font-variant-numeric: tabular-nums") >= 2
     assert re.search(r"td\.num, th\.num \{ text-align: right", css)
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert ('<td class="num">11回中7回<span class="mark">×</span>'
-            '<span class="rate">64%</span></td>') in verdict
-    assert '<td class="num">+16.3<span class="mark">○</span></td>' in verdict
+    assert '<td class="num">11回中7回</td><td class="num">2.9ポイント上</td>' in verdict
+    assert '<td class="num">16.3ポイント上</td>' in verdict
 
 
 def test_all_full_dates_are_iso(index_html):
@@ -586,9 +571,6 @@ def test_v5_scene_images_are_white_ground_ink(css, built):
 
 
 def test_v5_mobile_line_break_fixes(index_html, css):
-    # 判定語は語の途中で割らない
-    word = re.search(r"\.verdict \.verdict-word\s*\{(?P<body>[^}]*)\}", css)
-    assert word and "white-space: nowrap" in word.group("body")
     # 引用フッターの出典リンクは1単位（nbsp＋nowrap）で、"(original letter)"
     # だけが次行に落ちない
     assert "Source&nbsp;(original&nbsp;letter)" in index_html
@@ -601,23 +583,18 @@ def test_v5_mobile_line_break_fixes(index_html, css):
 
 # ---------- v11（PC幅の複数ペイン、Issue #37） ----------
 def test_v11_two_columns_at_pc_width(index_html, css):
-    # DOM は挿絵 → 本文と検証欄 → 年の表 → 注意。PC幅だけ2列にする
+    # DOM は挿絵 → 本文と検証欄 → 年の表。PC幅は検証欄が全幅、下に挿絵と年の表
     split = re.search(r'<div class="lead-split">(.*?)<div class="fold"', index_html, flags=re.S)
     assert split, "lead-split が無い"
     seg = split.group(1)
-    order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years", "verdict-notes")]
+    order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years")]
     assert order == sorted(order)
     wide = next(b for b in css.split("@media") if b.startswith(" (min-width: 1000px) {"))
-    assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
-    assert "(min-width: 1000px) and (max-width: 1099px)" in css and "4fr 7fr" in css
+    assert ".lead-split" in wide and "grid-template-columns: 5fr 7fr" in wide
+    assert ".lead-split .lead-text { grid-column: 1 / -1; grid-row: 1; }" in wide
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
-
-
-def test_verdict_overall_label_not_duplicated(index_html):
-    # 結論は1回だけ述べる（Issue #54）
-    assert index_html.count("安定した結果とは言えない") == 1
 
 
 # ---------- 読者向けの文面の抽出 ----------

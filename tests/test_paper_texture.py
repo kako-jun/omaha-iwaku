@@ -159,7 +159,7 @@ def test_fold_follows_the_verification(tmp_path):
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert page.count('class="fold"') == 1
     fold = page.index('class="fold"')
-    assert page.index('class="verdict-notes"') < fold < page.index("From the Letters Themselves")
+    assert page.index('class="years"') < fold < page.index("From the Letters Themselves")
 
 
 # ---------- 中折れ: CSS ----------
