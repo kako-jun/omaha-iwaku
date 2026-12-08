@@ -436,7 +436,7 @@ def pane_tables(caption, caption_rest, thead, rows, kind=None):
     """行の多い表を前半・後半の2表に割り、.table-panes で包んで返す（v11）。
 
     PC幅では CSS が2表を横に並べて縦を節約する。狭い幅では縦積みになり、
-    後半のキャプションと見出し行を CSS が隠し、1つの続いた表に見せる
+    後半のキャプションと見出し行を CSS が高さ0に潰し、1つの続いた表に見せる
     （style.css の v11 ブロックの注記、Issue #42）。行が3行以下なら割る意味
     がないので、従来どおり1表のまま返す。後半のキャプションは
     caption_rest（「続き」の明示を含む完全な文字列）をそのまま使う。
@@ -674,11 +674,15 @@ def dialogs_noscript():
 def passing_table(passing, total_count, market, market_key):
     rows = []
     for h, f in passing:
+        # 期間は日付の間でだけ折り返す（狭い列で「2011-03-」と割れないように）
+        window = " – ".join(
+            f'<span class="date">{esc(fmt_date(h[k]))}</span>'
+            for k in ("window_start", "window_end"))
         rows.append(
             "<tr>"
             f'<td><button class="stock-open" type="button" data-dialog="stock-{esc(market_key.lower())}-{esc(h["ticker"].lower())}">{esc(h["ticker"])}</button></td>'
             f"<td>{esc(h['name'])}</td>"
-            f"<td class=\"num\">{esc(fmt_window(h['window_start'], h['window_end']))}</td>"
+            f'<td class="num">{window}</td>'
             f'<td class="num">{fmt_num(f["entry_price"])}</td>'
             f'<td class="num">{fmt_signed_pct(f["excess_10y"])}</td>'
             "</tr>"

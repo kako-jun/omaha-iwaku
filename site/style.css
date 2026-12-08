@@ -309,6 +309,12 @@ thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink)
 tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--num); }
 td .sub { display: block; font-size: 11px; }
+td .date { white-space: nowrap; }
+/* The split tables have fixed columns at every width. New rows may bring
+   longer metric or company names: those wrap inside their cell instead
+   of running over. */
+.panes-criteria td:nth-child(2), .panes-criteria td:nth-child(4),
+.panes-passing td:nth-child(2) { overflow-wrap: anywhere; }
 
 /* ---------- Quotes ---------- */
 .quotes { columns: 2; column-gap: 22px; column-rule: 1px solid var(--ink); }
@@ -377,54 +383,95 @@ blockquote footer .source-link { white-space: nowrap; }
   .panes-criteria col:nth-child(3) { width: 15%; }
   .panes-criteria col:nth-child(4) { width: 21%; }
   .panes-criteria col:nth-child(5) { width: 24%; }
-  .panes-passing col:nth-child(1) { width: 9.5%; }
-  .panes-passing col:nth-child(2) { width: 23%; }
-  .panes-passing col:nth-child(3) { width: 27%; }
-  .panes-passing col:nth-child(4) { width: 22%; }
+  /* The code column is px: a share was narrower than "CMCSA" at every
+     pane width (Issue #42). */
+  .panes-passing col:nth-child(1) { width: 58px; }
+  .panes-passing col:nth-child(2) { width: 20.5%; }
+  .panes-passing col:nth-child(3) { width: 26.5%; }
+  .panes-passing col:nth-child(4) { width: 20%; }
   .panes-passing col:nth-child(5) { width: 18.5%; }
 }
+/* At the sheet's full width the window has room to sit on one line. */
+@media (min-width: 1180px) {
+  .panes-passing col:nth-child(2) { width: 21%; }
+  .panes-passing col:nth-child(3) { width: 27%; }
+  .panes-passing col:nth-child(4) { width: 22%; }
+}
+/* In the narrower panes the shares are too small for "C01" and
+   "Quantitative", so those two columns are px. */
+@media (min-width: 901px) and (max-width: 1179px) {
+  .panes-criteria col:nth-child(1) { width: 30px; }
+  .panes-criteria col:nth-child(2) { width: 30%; }
+  .panes-criteria col:nth-child(3) { width: 70px; }
+}
 /* Below the breakpoint the panes stack back into the single column and
-   the two halves read as ONE continuing table (v12, Issue #42): the
-   second half shows no caption and no header row, and the first half
-   drops its closing rule, so only the ordinary row hairline sits at the
-   join. A hidden header takes no part in auto layout, which would let
-   the halves' columns drift apart, so here too the layout is fixed and
-   both halves share one set of column widths. The short code columns
-   are px (their text does not grow with the sheet); the rest are
-   shares measured to fit from 320px up to the breakpoint. */
+   the two halves read as ONE continuing table (v12, Issue #42). Auto
+   layout would size each half from its own rows and let the columns
+   drift apart, so here too the layout is fixed and both halves share
+   one set of column widths. The short code columns are px (their text
+   does not grow with the sheet); the rest are shares measured to fit
+   from 320px up to the breakpoint. */
 @media (max-width: 900px) {
-  .table-panes .table-wrap + .table-wrap caption,
-  .table-panes .table-wrap + .table-wrap thead { display: none; }
-  .table-panes .table-wrap:first-child tbody tr:last-child td { border-bottom: none; }
   .table-panes table { table-layout: fixed; }
   .panes-criteria col:nth-child(1) { width: 30px; }
   .panes-criteria col:nth-child(2) { width: 24%; }
   .panes-criteria col:nth-child(3) { width: 70px; }
-  .panes-criteria col:nth-child(4) { width: 27.5%; }
-  .panes-criteria col:nth-child(5) { width: 15.5%; }
+  .panes-criteria col:nth-child(4) { width: 26%; }
+  .panes-criteria col:nth-child(5) { width: 18%; }
   .panes-passing col:nth-child(1) { width: 58px; }
-  .panes-passing col:nth-child(2) { width: 19%; }
-  .panes-passing col:nth-child(3) { width: 27%; }
+  .panes-passing col:nth-child(2) { width: 20%; }
+  .panes-passing col:nth-child(3) { width: 26%; }
   .panes-passing col:nth-child(4) { width: 15%; }
   .panes-passing col:nth-child(5) { width: 19%; }
 }
+/* On screen only, the second half's caption and header row are folded
+   to zero height and the first half drops its closing rule, leaving the
+   ordinary row hairline at the join. They are NOT display: none (nor
+   visibility: collapse), so a screen reader still gets the second
+   table's name and column headers. Print keeps them visible: a page
+   may break right there. */
+@media screen and (max-width: 900px) {
+  .table-panes .table-wrap + .table-wrap caption,
+  .table-panes .table-wrap + .table-wrap thead th {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border: 0;
+    font-size: 0;
+    line-height: 0;
+  }
+  .table-panes .table-wrap:first-child tbody tr:last-child td { border-bottom: none; }
+}
+/* From 375px up there is room for two letter years per line. */
+@media (min-width: 375px) and (max-width: 900px) {
+  .panes-criteria col:nth-child(2) { width: 24.5%; }
+  .panes-criteria col:nth-child(4) { width: 25%; }
+  .panes-criteria col:nth-child(5) { width: 22%; }
+}
 /* From 390px up the ledger's metric names fit a narrower share, so the
-   room goes to the criterion and to two letter years per line. */
+   room goes to the criterion. */
 @media (min-width: 390px) and (max-width: 900px) {
   .panes-criteria col:nth-child(2) { width: 28%; }
   .panes-criteria col:nth-child(4) { width: 23.8%; }
   .panes-criteria col:nth-child(5) { width: 21.2%; }
 }
-/* Narrowest phones: give the cells' right padding to the text and shift
-   the shares, or the longest name and figure run a few px over their
-   cells at 320px. */
+/* Narrowest phones: the type steps down so that a whole date, and a gap
+   between neighbouring figures, still fit at 320px. */
 @media (max-width: 359px) {
-  .table-panes th, .table-panes td { padding-right: 0; }
-  .table-panes thead th { letter-spacing: 0; }
-  .panes-passing col:nth-child(2) { width: 20.5%; }
-  .panes-passing col:nth-child(3) { width: 25%; }
+  .table-panes table { font-size: 11.5px; }
+  .table-panes thead th { font-size: 10.5px; letter-spacing: 0; }
+  .table-panes th, .table-panes td { padding-right: 4px; }
+  .table-panes td .sub { font-size: 10.5px; }
+  .panes-criteria col:nth-child(1) { width: 28px; }
+  .panes-criteria col:nth-child(2) { width: 24%; }
+  .panes-criteria col:nth-child(3) { width: 66px; }
+  .panes-criteria col:nth-child(4) { width: 27.5%; }
+  .panes-criteria col:nth-child(5) { width: 16%; }
+  .panes-passing col:nth-child(1) { width: 54px; }
+  .panes-passing col:nth-child(2) { width: 19.6%; }
+  .panes-passing col:nth-child(3) { width: 25.7%; }
   .panes-passing col:nth-child(4) { width: 14%; }
-  .panes-passing col:nth-child(5) { width: 21%; }
+  .panes-passing col:nth-child(5) { width: 21.7%; }
 }
 /* v5: strict kinsoku, stated on the Japanese prose itself (standfirst,
    body columns, section notes, captions, modal and verdict text), so a

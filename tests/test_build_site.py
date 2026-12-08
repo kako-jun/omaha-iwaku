@@ -103,8 +103,8 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
 # 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
-# Issue #42: 狭い幅の分割表の列幅規則で style.css が +1,616 bytes となり、
-# 520KB（残り 778 bytes）を超えたため 528KB に改める（実測 533,318 bytes）。
+# Issue #42: 分割表の列幅規則などで style.css が +5,227 bytes となり、
+# 520KB（残り 778 bytes）を超えたため 528KB に改める（実測 535,631 bytes）。
 TOTAL_BUDGET = 528 * 1024
 
 
@@ -605,6 +605,7 @@ def test_v5_masthead_date_is_iso(index_html, detail_html):
 def test_v5_all_full_dates_are_iso(index_html, detail_html):
     # 表・モーダル・詳細の完全な日付はすべて YYYY-MM-DD 形で出る
     seg = table_segment(index_html, "Table 2")
+    seg = re.sub(r'</?span[^>]*>', "", seg)  # 日付の nowrap の包みを外す
     for window in re.findall(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg):
         assert window  # 買付期間が ISO 範囲で揃っている前提の確認
     assert re.search(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg)
@@ -791,20 +792,74 @@ def test_v11_multi_pane_structure(index_html, css):
     assert ".quotes { columns: 3; }" not in wide
     narrow = next(b for b in blocks
                   if b.startswith(" (max-width: 900px)") and ".table-panes" in b)
-    # 狭い幅では後半のキャプションと見出し行を隠し、継ぎ目の太罫を消す。
-    # 見出し行を隠しても列がずれないよう、固定レイアウト＋共通列幅にする
-    assert re.search(
+    # PC幅では後半の見出しを潰さない
+    assert "display: none" not in wide and "font-size: 0" not in wide
+
+
+def media_block(css, query):
+    """"@media <query> {" の中身（入れ子の規則まで）を返す。"""
+    m = re.search(r"@media " + re.escape(query) + r" \{\n(.*?)\n\}", css, flags=re.S)
+    assert m, query
+    return m.group(1)
+
+
+def col_widths(block, kind):
+    return {int(n): v for n, v in re.findall(
+        rf"\.panes-{kind} col:nth-child\((\d)\) \{{ width: ([\d.]+(?:px|%)); \}}",
+        block)}
+
+
+def test_v12_narrow_split_tables_read_as_one(css, index_html):
+    # Issue #42: 画面の狭い幅では後半のキャプションと見出し行を高さ0に潰す。
+    # display: none や visibility: collapse は読み上げから列見出しが消えるので使わない
+    screen = media_block(css, "screen and (max-width: 900px)")
+    folded = re.search(
         r"\.table-panes \.table-wrap \+ \.table-wrap caption,\s*"
-        r"\.table-panes \.table-wrap \+ \.table-wrap thead \{ display: none; \}",
-        narrow)
+        r"\.table-panes \.table-wrap \+ \.table-wrap thead th \{(.*?)\}",
+        screen, flags=re.S)
+    assert folded
+    for decl in ("height: 0;", "border: 0;", "font-size: 0;", "line-height: 0;"):
+        assert decl in folded.group(1), decl
     assert (".table-panes .table-wrap:first-child tbody tr:last-child td "
-            "{ border-bottom: none; }") in narrow
-    assert ".table-panes table { table-layout: fixed; }" in narrow
-    for kind in ("criteria", "passing"):
-        for n in range(1, 6):
-            assert f".panes-{kind} col:nth-child({n}) {{ width:" in narrow, (kind, n)
-    # PC幅では後半の見出しを隠さない
-    assert "display: none" not in wide
+            "{ border-bottom: none; }") in screen
+    rules = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    for block in re.findall(r"[^{}]*\.table-panes[^{}]*\{[^{}]*\}", rules):
+        assert "display: none" not in block and "visibility" not in block, block
+    # 印刷は潰さない（潰す規則は screen 限定の1か所だけ）
+    assert rules.count("font-size: 0;") == 1
+    # 新しい行の長い名前はセル内で折り返し、買付期間は日付の途中で割らない
+    assert (".panes-criteria td:nth-child(2), .panes-criteria td:nth-child(4),\n"
+            ".panes-passing td:nth-child(2) { overflow-wrap: anywhere; }") in rules
+    assert "td .date { white-space: nowrap; }" in rules
+    assert re.search(r'<span class="date">\d{4}-\d\d-\d\d</span> – '
+                     r'<span class="date">\d{4}-\d\d-\d\d</span>', index_html)
+
+
+@pytest.mark.parametrize("query, criteria_cols, passing_cols", [
+    ("(max-width: 900px)", {1, 2, 3, 4, 5}, {1, 2, 3, 4, 5}),
+    ("(min-width: 375px) and (max-width: 900px)", {2, 4, 5}, set()),
+    ("(min-width: 390px) and (max-width: 900px)", {2, 4, 5}, set()),
+    ("(max-width: 359px)", {1, 2, 3, 4, 5}, {1, 2, 3, 4, 5}),
+    ("(min-width: 901px) and (max-width: 1179px)", {1, 2, 3}, set()),
+    ("(min-width: 1180px)", set(), {2, 3, 4}),
+])
+def test_v12_split_table_column_blocks(css, query, criteria_cols, passing_cols):
+    block = media_block(css, query)
+    for kind, expected in (("criteria", criteria_cols), ("passing", passing_cols)):
+        widths = col_widths(block, kind)
+        assert set(widths) == expected, (query, kind, widths)
+        # 割合の合計は 100% 未満（px 列の分の余地を残す）
+        assert sum(float(v[:-1]) for v in widths.values() if v.endswith("%")) < 100
+
+
+def test_v12_column_blocks_override_in_cascade_order(css):
+    # 後から書いた幅の規則が勝つので、基本 → 375px 以上 → 390px 以上の順であること
+    order = [css.index("@media " + q + " {\n") for q in (
+        "(max-width: 900px)",
+        "(min-width: 375px) and (max-width: 900px)",
+        "(min-width: 390px) and (max-width: 900px)",
+        "(max-width: 359px)")]
+    assert order == sorted(order), order
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
