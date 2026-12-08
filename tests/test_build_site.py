@@ -49,7 +49,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #57（奥付の削除）後の実測は 406,974 bytes。
 # Issue #59: 開始年ごとの表で実測 411,668 bytes。予算を 407KB にする（余裕約1%）。
 # Issue #60: 銘柄の一覧と詳細ページを削除して実測 365,543 bytes。予算を 361KB にする（余裕約1%）。
-TOTAL_BUDGET = 361 * 1024
+# Issue #53: インクの素材（画像 144,896 bytes と CSS 内のマスク）。#70 の後の実測は 530,864 bytes。
+# 予算を 523KB にする（余裕約1%）。
+TOTAL_BUDGET = 523 * 1024
 
 
 def read_csv(name):
@@ -79,7 +81,16 @@ def index_html(built):
 
 @pytest.fixture(scope="module")
 def css(built):
-    return (built / "style.css").read_text(encoding="utf-8")
+    return asset(built, "style.css").read_text(encoding="utf-8")
+
+
+def asset(out, name):
+    """版つきの名前で出力されたファイル（style.css → style.<8桁>.css、Issue #74）。"""
+    p = Path(name)
+    found = [f for f in (out / p.parent).glob(f"{p.stem}.*{p.suffix}")
+             if re.fullmatch(re.escape(p.stem) + r"\.[0-9a-f]{8}" + re.escape(p.suffix), f.name)]
+    assert len(found) == 1, (name, found)
+    return found[0]
 
 
 def versioned_ref(name):
@@ -98,15 +109,15 @@ def load_build_module():
 # ---------- ビルド ----------
 def test_build_outputs_exist(built):
     for rel in ("index.html", "style.css", *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
-        p = built / rel
+        p = built / rel if rel == "index.html" else asset(built, rel)
         assert p.is_file() and p.stat().st_size > 0, rel
-    assert not (built / "assets" / "cartoon.webp").exists()  # 人物の風刺画は v2 で廃止
+    assert not list((built / "assets").glob("cartoon*"))  # 人物の風刺画は v2 で廃止
 
 
 def test_build_index_key_sections(index_html):
     for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', 'class="years"',
-                   "From the Letters Themselves", "4条件に合う米国の大企業を、毎年まとめて買っていたら",
-                   "条件に合った25〜53社を同じ金額ずつ購入した場合",
+                   "From the Letters Themselves", "条件で選んだ株は、指数に勝てた？",
+                   "米国株の過去で調べた", "年により25〜53社",
                    "ウォーレン・バフェット", "バークシャー・ハサウェイ（本社はオマハ）"):
         assert marker in index_html, marker
 
@@ -145,7 +156,8 @@ def test_build_is_deterministic(built, tmp_path):
     r = build(out2)
     assert r.returncode == 0, r.stderr
     for rel in ("index.html", "style.css", *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
-        assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
+        a, b = (o / rel if rel == "index.html" else asset(o, rel) for o in (built, out2))
+        assert a.name == b.name and a.read_bytes() == b.read_bytes(), rel
 
 
 def test_build_script_uses_no_network():
@@ -228,32 +240,18 @@ def verdict_section(index_html):
     return m.group(0)
 
 
-def test_verdict_shows_all_three_labels(verdict_section):
-    assert "5年持つと不合格" in verdict_section
-    assert "10年持つと合格" in verdict_section
+def test_verdict_states_wins_of_both_windows(verdict_section):
+    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv") if r["scope"] == "included"}
+    w5, w10 = rows["window5"], rows["window10"]
+    assert (f"5年持つと{w5['n_valid']}回中{w5['n_wins']}回、"
+            f"10年持つと{w10['n_valid']}回中{w10['n_wins']}回、指数を上回った。") in verdict_section
 
 
-def test_verdict_rows_match_csv(verdict_section):
-    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv")
-            if r["scope"] == "included"}
-    assert rows["window5"]["state"] == "通らない"
-    assert rows["window10"]["state"] == "通る"
-    assert rows["overall"]["label"] == "混在"
-    # CSV の値は変えず、表示側で読者向けの語に置き換える
-    words = re.findall(r'<td class="verdict-word">([^<]+)</td>', verdict_section)
-    assert words == ["不合格", "合格"]
-
-
-def test_verdict_no_significance_claim(index_html):
-    notes = re.search(r'<section class="verdict-notes".*?</section>', index_html, flags=re.S).group(0)
-    assert "統計的な有意性は確認していない" in notes
-    assert "検定はしておらず" in notes
-    assert "26.5%" in notes and "31.1%" in notes and "生存者バイアス" in notes
-
-
-def test_verdict_favourable_side_not_alone(verdict_section):
-    # 「合格」だけを掲げる形になっていないこと
-    assert "不合格" in verdict_section and "安定した結果とは言えない" in verdict_section
+def test_page_carries_no_hedging_or_research_terms(index_html):
+    # Issue #70: 紙面は事実だけ。合否・順位・再計算・検定の話は docs に置く
+    for word in ("合格", "無作為", "計算し直", "検定", "有意", "中央値", "生存者", "良く見え",
+                 "日本株の検証", "将来を保証", "この検証を読むときの注意", "verdict-notes"):
+        assert word not in index_html, word
 
 
 # ---------- 規律 ----------
@@ -332,12 +330,12 @@ def test_script_is_minimal_and_local(index_html):
     assert "SCENES" in script and "showModal" not in script
     assert "http" not in script  # 外部読み込みなし
     for name in SCENES:
-        assert f"assets/{name}" in script, name
+        assert versioned_ref(f"assets/{name}") in script, name
 
 
 # ---------- 重量予算 ----------
 def test_paper_tile_budget(built):
-    size = sum((built / "assets" / n).stat().st_size for n in PAPERS)
+    size = sum(asset(built, "assets/" + n).stat().st_size for n in PAPERS)
     assert size <= PAPER_BUDGET, size
 
 
@@ -347,7 +345,7 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     # 保存 1074x2148）で、継ぎ目・鏡像対称・濃い斑点が無いことを固定する。
     from PIL import Image as PIL
     from PIL import ImageChops
-    im = PIL.open(built / "assets" / "paper.webp").convert("RGB")
+    im = PIL.open(asset(built, "assets/" + "paper.webp")).convert("RGB")
     assert im.size == (1074, 2148), im.size
     # 平均色は旧テクスチャの実測平均（≒ #FEBE9E、--paper と1階調差以内）。
     thumb = im.resize((32, 32))
@@ -379,10 +377,10 @@ def test_paper_background_size_matches_tile(built, css):
     # CSS の表示寸法は画像の実寸と対応させる: 地は保存寸法の 2.5 倍（縦横比を
     # 保ち、画面幅より大きい）、粒は等倍。ずれると質感の尺度が変わる。
     from PIL import Image as PIL
-    relief = PIL.open(built / "assets" / "paper.webp").size
-    grain = PIL.open(built / "assets" / "paper-grain.webp").size
+    relief = PIL.open(asset(built, "assets/" + "paper.webp")).size
+    grain = PIL.open(asset(built, "assets/" + "paper-grain.webp")).size
     m = re.search(
-        r'background-image:\s*url\("assets/paper-grain\.webp\?v=\w{8}"\),\s*url\("assets/paper\.webp\?v=\w{8}"\);'
+        r'background-image:\s*url\("assets/paper-grain\.\w{8}\.webp"\),\s*url\("assets/paper\.\w{8}\.webp"\);'
         r"\s*background-size:\s*(\d+)px\s+(\d+)px,\s*(\d+)px\s+(\d+)px;"
         r"\s*background-blend-mode:\s*soft-light,\s*normal;",
         css)
@@ -396,7 +394,7 @@ def test_scenes_share_one_pixel_size(built):
     # Issue #41: 絵ごとの寸法と線の細かさの不揃いを無くす。6点とも同じ画素
     # 寸法（表示幅の上限 520px と等倍の 3:2）にする。
     from PIL import Image as PIL
-    sizes = {n: PIL.open(built / "assets" / n).size for n in SCENES}
+    sizes = {n: PIL.open(asset(built, "assets/" + n)).size for n in SCENES}
     assert set(sizes.values()) == {(520, 347)}, sizes
 
 
@@ -410,7 +408,7 @@ def scene_pixels(path):
 def test_scene_ground_is_white(built, name):
     # 四隅の4点だけでなく外周全体を見る（灰色の地は multiply で矩形が浮く）。
     import numpy as np
-    a = scene_pixels(built / "assets" / name)
+    a = scene_pixels(asset(built, "assets/" + name))
     edge = np.ones(a.shape[:2], dtype=bool)
     edge[4:-4, 4:-4] = False
     assert a[edge].mean() >= 254, (name, a[edge].mean())
@@ -418,14 +416,14 @@ def test_scene_ground_is_white(built, name):
 
 @pytest.mark.parametrize("name", SCENES)
 def test_scene_is_achromatic(built, name):
-    a = scene_pixels(built / "assets" / name)
+    a = scene_pixels(asset(built, "assets/" + name))
     spread = (a.max(axis=2) - a.min(axis=2)).max()
     assert spread <= 2, (name, spread)
 
 
 @pytest.mark.parametrize("name", SCENES)
 def test_scene_budget(built, name):
-    size = (built / "assets" / name).stat().st_size
+    size = asset(built, "assets/" + name).stat().st_size
     assert size <= SCENE_BUDGET, (name, size)
 
 
@@ -436,11 +434,11 @@ def test_total_dist_size_budget(built):
 
 def test_assets_copied_verbatim(built):
     for name in (*PAPERS, *SCENES):
-        assert (built / "assets" / name).read_bytes() == \
+        assert asset(built, "assets/" + name).read_bytes() == \
             (ROOT / "site" / "assets" / name).read_bytes(), name
-    # style.css は url() に版を付けるだけで、他は原本のまま（Issue #63）
-    css = (built / "style.css").read_text(encoding="utf-8")
-    assert re.sub(r"\?v=[0-9a-f]{8}", "", css) == (ROOT / "site" / "style.css").read_text(encoding="utf-8")
+    # style.css は url() の名前に版を入れるだけで、他は原本のまま（Issue #63・#74）
+    css = asset(built, "style.css").read_text(encoding="utf-8")
+    assert re.sub(r"\.[0-9a-f]{8}(?=\.webp)", "", css) == (ROOT / "site" / "style.css").read_text(encoding="utf-8")
 
 
 # ---------- 常時表示の案内 ----------
@@ -545,8 +543,8 @@ def test_v5_numeric_alignment_rules(index_html, css):
     assert css.count("font-variant-numeric: tabular-nums") >= 2
     assert re.search(r"td\.num, th\.num \{ text-align: right", css)
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert '<td class="num">11回中7回（64%） ×</td>' in verdict
-    assert '<td class="num">+16.3 ○</td>' in verdict
+    assert '<td class="num">11回中7回</td><td class="num">2.9ポイント上</td>' in verdict
+    assert '<td class="num">16.3ポイント上</td>' in verdict
 
 
 def test_all_full_dates_are_iso(index_html):
@@ -574,7 +572,7 @@ def test_v5_scene_images_are_white_ground_ink(css, built):
     # 白×紙＝紙そのものになるため矩形の境界・色調の段差が出ない
     from PIL import Image as PIL
     for name in SCENES:
-        im = PIL.open(built / "assets" / name).convert("RGB")
+        im = PIL.open(asset(built, "assets/" + name)).convert("RGB")
         w, h = im.size
         for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
             assert im.getpixel(xy) == (255, 255, 255), (name, xy)
@@ -585,9 +583,6 @@ def test_v5_scene_images_are_white_ground_ink(css, built):
 
 
 def test_v5_mobile_line_break_fixes(index_html, css):
-    # 判定語は語の途中で割らない
-    word = re.search(r"\.verdict \.verdict-word\s*\{(?P<body>[^}]*)\}", css)
-    assert word and "white-space: nowrap" in word.group("body")
     # 引用フッターの出典リンクは1単位（nbsp＋nowrap）で、"(original letter)"
     # だけが次行に落ちない
     assert "Source&nbsp;(original&nbsp;letter)" in index_html
@@ -600,23 +595,18 @@ def test_v5_mobile_line_break_fixes(index_html, css):
 
 # ---------- v11（PC幅の複数ペイン、Issue #37） ----------
 def test_v11_two_columns_at_pc_width(index_html, css):
-    # DOM は挿絵 → 本文と検証欄 → 年の表 → 注意。PC幅だけ2列にする
+    # DOM は挿絵 → 本文と検証欄 → 年の表。PC幅は検証欄が全幅、下に挿絵と年の表
     split = re.search(r'<div class="lead-split">(.*?)<div class="fold"', index_html, flags=re.S)
     assert split, "lead-split が無い"
     seg = split.group(1)
-    order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years", "verdict-notes")]
+    order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years")]
     assert order == sorted(order)
     wide = next(b for b in css.split("@media") if b.startswith(" (min-width: 1000px) {"))
-    assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
-    assert "(min-width: 1000px) and (max-width: 1099px)" in css and "4fr 7fr" in css
+    assert ".lead-split" in wide and "grid-template-columns: 5fr 7fr" in wide
+    assert ".lead-split .lead-text { grid-column: 1 / -1; grid-row: 1; }" in wide
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
-
-
-def test_verdict_overall_label_not_duplicated(index_html):
-    # 結論は1回だけ述べる（Issue #54）
-    assert index_html.count("安定した結果とは言えない") == 1
 
 
 # ---------- 読者向けの文面の抽出 ----------
@@ -686,7 +676,7 @@ def test_default_version_is_jst_date(index_html):
 
 
 def test_counter_js_id_url_and_silent_failure(built):
-    js = (built / "counter.js").read_text(encoding="utf-8")
+    js = asset(built, "counter.js").read_text(encoding="utf-8")
     assert js == (ROOT / "site" / "counter.js").read_text(encoding="utf-8")
     assert COUNTER_URL in js
     assert "cache: 'no-store'" in js
@@ -705,7 +695,7 @@ def test_clearance_js_pins_twin_to_measured_bar_height(built, index_html):
     # バーと一致しない（幅540px 実測で +6px）。clearance.js がバーの
     # offsetHeight を実測して双子の height に反映し、リサイズにも追随する。
     # JS 無効時は双子自身の高さがフォールバックとして残る。
-    js = (built / "clearance.js").read_text(encoding="utf-8")
+    js = asset(built, "clearance.js").read_text(encoding="utf-8")
     assert js == (ROOT / "site" / "clearance.js").read_text(encoding="utf-8")
     assert "querySelector('.guidance-bar')" in js
     assert "querySelector('.guidance-clear')" in js
@@ -714,7 +704,7 @@ def test_clearance_js_pins_twin_to_measured_bar_height(built, index_html):
     # ネットワーク読み込みは一切しない（同一オリジンの静的ファイルのみ）
     assert "http" not in js and "fetch" not in js
     # 読み込みタグは両ページとも案内帯の後（バーと双子の両方が DOM にある位置）
-    assert index_html.index('class="guidance-bar"') < index_html.index("clearance.js")
+    assert index_html.index('class="guidance-bar"') < index_html.index(versioned_ref("clearance.js"))
 
 
 def test_site_foot_uses_theme_colors_only(css):
@@ -745,7 +735,7 @@ def test_guidance_clear_twin_ends_the_sheet(index_html):
 
 def test_sheet_bottom_clearance_is_the_twin_not_padding(css):
     # .sheet の下パディングにバー用の余白（56px の calc）は残っていない
-    assert "56px" not in css
+    assert not re.search(r"(?<![\d.])56px", css)  # 256px などは別物
     sheet = re.search(r"\.sheet \{(?P<body>[^}]*)\}", css).group("body")
     assert "display: flex" in sheet and "flex-direction: column" in sheet
     # 短いページでフッタブロックを底へ付けるための auto マージン

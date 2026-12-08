@@ -159,7 +159,7 @@ def test_fold_follows_the_verification(tmp_path):
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert page.count('class="fold"') == 1
     fold = page.index('class="fold"')
-    assert page.index('class="verdict-notes"') < fold < page.index("From the Letters Themselves")
+    assert page.index('class="years"') < fold < page.index("From the Letters Themselves")
 
 
 # ---------- 中折れ: CSS ----------
@@ -222,7 +222,10 @@ def test_no_ancestor_of_the_fold_traps_it():
     ancestor = re.compile(r"(^|[\s>+~])(html|body|main|:root|\*|\.sheet)$")
     for _, selector, d in css_rules(CSS):
         if any(ancestor.search(s.strip()) for s in selector.split(",")):
-            assert d.get("position", "static") == "static", selector
+            # Issue #53: インクの重ねの基準として body だけは relative にする。
+            # body は余白0で全幅なので、中折れの左右は変わらない
+            allowed = {"static", "relative"} if selector == "body" else {"static"}
+            assert d.get("position", "static") in allowed, selector
             assert not {"transform", "filter", "perspective", "contain",
                         "will-change", "z-index"} & set(d), selector
 
@@ -270,4 +273,4 @@ def test_source_art_stays_out_of_dist(tmp_path):
     for p in built:
         assert p.read_bytes() not in originals, p
         assert not re.fullmatch(r"(sheet\d+|grain)\.\w+", p.name), p
-    assert {p.name for p in built if p.name.startswith("paper")} == set(PAPERS)
+    assert {re.sub(r"\.[0-9a-f]{8}(?=\.webp)", "", p.name) for p in built if p.name.startswith("paper")} == set(PAPERS)
