@@ -1,6 +1,14 @@
 # omaha-iwaku
 
-バフェット（バークシャー・ハサウェイ）の過去の発言と買い付け銘柄の取得時の指標から「バフェット基準」を作り、現在の銘柄を当てはめるサイト「オマハ曰く」の企画リポジトリ。現在は最初の実験（Issue #1）の段階で、**傾向が出るかどうかを先に判定している。傾向なしも正当な結論**として扱う。
+## このサイトの目的
+
+kako-jun の言葉（2026-12-09。「居間」は「今の」）:
+
+> またバークシャーの話になってるぞ。それは関係ないだろ。バークシャーの基準で居間のアメリカ株とか日本株を買ったら？という話と、それをふまえて今日はこの株がその基準に当てはまるという話だけを書くサイトだぞ。バフェット買った具体的な銘柄なんて書くものじゃないだろ
+
+**バークシャー／バフェットが実際に買った銘柄は、紙面に書かない。** `data/holdings.csv` などの買付の記録は、基準づくりと過去の実験の材料であり、掲載する内容ではない。
+
+バフェットが株主への手紙に書いた基準を整理し、サイト「オマハ曰く」にするリポジトリ。サイトは公開していて、いまは米国株の過去の検証までを載せている（今日当てはまる株は Issue #47）。実験で傾向が出なければ、**傾向なしも正当な結論**として扱う。
 
 > 情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。
 
@@ -42,7 +50,7 @@
 | [data/prereg_price_coverage.csv](data/prereg_price_coverage.csv) | コホートごとのティッカー対応・価格取得・§8 の検査・未判定率・途中終了率（`prereg_price_coverage.py` の生成物） |
 | [data/prereg_price_coverage_reuse.csv](data/prereg_price_coverage_reuse.csv) | 既知のティッカー再利用例での §8 の検知の実測 |
 | [docs/prereg-simulation.md](docs/prereg-simulation.md) | 価格シミュレーション（事前登録 §5〜§10）の実装メモ・出力列・文書にない選び・再現手順（Issue #8 フェーズ2） |
-| [docs/simulation-results.md](docs/simulation-results.md) | 価格シミュレーションの結果・複数クラスの系列選びを直した改訂版（事前登録の判定表どおり。5 年「通らない」・10 年「通る」・全体「混在」。研究として docs のみ・非公開・有意性は主張しない） |
+| [docs/simulation-results.md](docs/simulation-results.md) | 価格シミュレーションの結果・複数クラスの系列選びを直した改訂版（事前登録の判定表どおり。5 年「通らない」・10 年「通る」・全体「混在」。数字は紙面の検証欄にも載せる・有意性は主張しない） |
 | [scripts/prereg_simulation.py](scripts/prereg_simulation.py) | `fetch-universe`（母集団の価格・EPS・社名を `.cache/` に取得）と `compute`（コホート別の成績・(a)(b)(c)・感度分析・判定を計算。ネットワーク無し） |
 | [scripts/diag_outliers.py](scripts/diag_outliers.py) | フェーズ2の外れ値診断（成績 +1000% 超の銘柄・指定 CIK を除いた再計算・抽出回数・調整前後の比。Issue #17。主結果の CSV は書き換えない） |
 | [docs/prereg-simulation.md](docs/prereg-simulation.md#探索的改訂版issue-16・17事前登録後に見つかった不具合への対応) | 探索的・改訂版: `--series-rule listed_equity`（出力は `data/prereg_simulation_*_listed_equity.csv`）と `inventory-multiclass`（Issue #16） |
@@ -54,10 +62,10 @@
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
 | [docs/design-references.md](docs/design-references.md) | 英国タブロイド紙面と FT のピンク紙のデザイン調査（実物の観察記録。Issue #12） |
 | [docs/site.md](docs/site.md) | 新聞紙面モックアップのビルド・プレビュー・デプロイ方法とデザイン根拠の要約（Issue #12） |
-| [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は第一面のランダム表示・モーダル開閉と、訪問カウンタの最小限のみ） |
+| [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から第一面だけの静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は場面イラストのランダム表示と、訪問カウンタ・下部の余白の最小限のみ） |
 | [art/paper/](art/paper/) | 紙テクスチャの素材（生成した無地の新聞用紙8枚の明度と粒の切り出し。`dist/` には含めない） |
 | [scripts/generate_paper_texture.py](scripts/generate_paper_texture.py) | `art/paper/` から `site/assets/paper*.webp` を生成（要 numpy・Pillow） |
-| [site/](site/) | サイトの素材（`style.css`・`counter.js` と `assets/` の紙テクスチャ・場面イラスト6点。生成物は `dist/` で gitignore 済み） |
+| [site/](site/) | サイトの素材（`style.css`・`counter.js`・`clearance.js`・`_redirects` と `assets/` の紙テクスチャ・場面イラスト6点。生成物は `dist/` で gitignore 済み） |
 
 ## 使い方
 

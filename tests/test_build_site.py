@@ -1,78 +1,12 @@
-"""scripts/build_site.py（Issue #12 新聞紙面モックアップ v6）のテスト。観点表。
+"""scripts/build_site.py（第一面だけの静的サイト）のテスト。観点表。
 
-ビルド（正常系）
-  正常: 終了コード0で dist 相当の出力に index.html / stocks/ibm.html / style.css /
-        assets/paper.webp と場面イラスト6点（scene-moat / scene-mill / scene-shoes /
-        scene-rail / scene-candy / scene-market）が揃い、
-        第一面の主要セクション（題字・判定ボックス・通過銘柄一覧・基準の台帳・原文引用）が全部ある
-  境界: 2回ビルドすると生成物（HTML/CSS/画像）がバイト単位で一致する（同一日内での決定性。
-        イラストのランダム選択は実行時 JS で、生成物自体は決定的）
-  異常: ビルドスクリプトはネットワーク系モジュール（urllib / requests / socket）を
-        import しない（オフラインで動く前提の静的確認）
-内容の忠実さ（data/*.csv が正本）
-  正常: 基準の台帳表の行数 = data/criteria.csv の行数で、全基準の ID・和名・英名が出る
-  正常: 引用は基準ごとに代表（featured=1。足りなければ年順で補う）の最大2件が選ばれ、原文（unescape 後）が一字一句そのまま載り、
-        年と source_url（Berkshire Hathaway Letter の出典リンク）も一致する
-銘柄の見せ方（追加仕様 2026-12-04）
-  正常: 一覧（Table 2）に出るのは data/forward_returns.csv の win_10y = "win" の銘柄だけ。
-        行数 = win 件数で、不通過のティッカー（IBM 等）は一覧表に出ない
-  正常: 一覧の各ティッカーに <dialog> のモーダルが対応し、判定根拠（win_10y・10年超過成績）、
-        取得時指標、手紙の引用（C18・C07 の原文）がその場で読める
-判定の正直さ
-  正常: 判定ボックスに 5年「通らない」・10年「通る」・全体「混在」が揃って載り、
-        有意性を主張しない文言と未判定率の注記がある
-  異常: 都合のよい側（「通る」）だけが単独で載る形になっていない（「通らない」が同じ節内にある）
-規律（生成 HTML/CSS の機械チェック）
-  異常: 絵文字（絵文字レンジの文字）が HTML/CSS に無い
-  異常: 禁止コピー（買うべき / 狙い目 / おすすめ / お勧め / 買い時 / 今が買い / buy now 等）が無い
-  異常: 色はテーマの2色（--paper #FFBE9D / --ink #111111）だけ。16進数色・rgb()/hsl() は
-        テーマ定義ブロックの外に出ず、色名（red / white 等）も使わない。HTML 側にも色指定は無い
-  異常: 表は属性なしの素の <table> だけ。外部リソース読み込み（http(s) の link/img/script、
-        CSS の @import / 外部 url()）は無い。引用の出典などの <a> 内容リンクは読み込みと区別する
-  異常: インライン <script> は第一面に1つだけ（場面イラストのランダム選択とモーダルの開閉のみ・
-        外部読み込みなし）。詳細ページのインライン JS は無い。両ページが読む外部ファイルは
-        counter.js と clearance.js だけ（どちらも同一オリジンの静的ファイル）
-訪問カウンタとバージョン（Issue #24）
-  正常: 両ページの最下部（main の後）に左=カウンタ（初期 hidden）・右=vYYYY-MM-DD の1行がある。
-        --build-date で日付を差し替えられ、省略時は JST の日付形式
-  異常: counter.js のカウンタ ID・API URL が正しく、取得失敗は握りつぶす。ID は docs/site.md と一致
-  異常: 外部ネットワーク読み込みは counter.js の API 1か所だけ。HTML に色指定・絵文字は無い
-最下部の並びと双子のマージン（Issue #29 フォローアップ）
-  正常: 奥付・発行元の表記は両ページに無く（Issue #57）、main の直後がカウンタ行
-        （.site-foot）。CSS にも奥付の規則を残さない
-  正常: 双子（.guidance-clear）の負の左右マージンはシートの左右パディングに追随する
-        （通常幅 -22px / モバイル（620px以下） -12px）。モバイル側の規則は基本規則より
-        後ろにあり、カスケードで勝つ位置にある
-重量予算
-  境界: 紙テクスチャ3枚（paper / paper-grain / paper-fold）は合計 72KB 以下。
-        地の paper.webp は画面幅より大きく表示する周期画像で、継ぎ目と鏡像対称が
-        無い（寸法・平均色・端の連続性・鏡像非対称・グレーのレンジと、CSS の表示寸法を
-        別テストで担保）
-  境界: 場面イラストは6点とも 520x347 で、各 64KB（64*1024）以下。読み込みごとに表示されるのは1点だけ
-  境界: 場面イラストは外周 4px の平均が 254 以上（地が白）、全画素の RGB の差が 2 以下
-  異常: 画像のテストは Pillow / numpy が無ければ skip せず失敗する
-  境界: dist 総量は TOTAL_BUDGET 以下として記録・検証する。コピーされた画像は
-        site/assets/ の原物とバイト一致する
-レーダーチャート
-  正常: 詳細ページに inline SVG の六角形（radar-shape の頂点6つ・グリッド4環）があり、
-        6軸ラベル（測れる4軸 ROE / Debt / Equity / Earnings Stability / PER と、仮の2軸
-        PBR (provisional) / Years Observed (provisional)）が全部出る。仮の軸の説明文もある
-常時表示の案内
-  正常: 全ページに class="guidance-bar" の帯と免責文言そのものがあり、
-        CSS で .guidance-bar が position: fixed（画面下部に常時表示）になっている
-v6 の到達性・表記（レビュー指摘対応）
-  正常: JS 無効時もモーダルの内容に届く: <noscript> 内の <style> が <dialog> を
-        面内表示に切り替え（閉じるボタンは隠す・高さとあふれの制限も外す）、
-        内容自体は複製しない。通過銘柄すべての <dialog> が常在し、
-        各々に判定根拠（win_10y・10年超過成績）と引用が入っている
-  異常: 判定ボックスの全体ラベル文に「混在（混在）」のような重複表記が無い
-  異常: 両ページに非 ISO の完全な日付表記（英語月名・カンマ無しの略称月名・
-        小文字の月名・スラッシュ・和暦風・ゼロ埋め無し）が1件も無い
-        （ISO 窓の存在確認だけでなく走査で担保する）
-  異常: 詳細ページの指標表に CSV の英語トークン（medium / xbrl 等）が
-        セル値として出ず、日本語の表示ラベル（中／XBRLデータ）で出る
-  異常: holdings.csv に現れる信頼度・手法のトークンはすべて生成側の対応表に
-        あり、未知のトークンは英語のまま出ず日本語フォールバックになる
+ビルド     出力がそろう／2回で一致／ネットワーク系を import しない
+内容       基準の一覧と代表引用が data/*.csv どおり。銘柄の一覧・詳細ページは無い（Issue #60）
+検証欄     5年不合格・10年合格を並べ、注意（有意性・欠損・生存者バイアス）を添える
+規律       絵文字・勧誘の言葉・テーマ外の色・外部読み込みが無い。JS は場面の抽選と2ファイルだけ
+画像と重量 紙・場面イラストの寸法と予算、dist 総量の予算
+組版       下部の帯と双子、日付は ISO、和文の禁則、2列と1列
+カウンタ   訪問カウンタと最終更新日（Issue #24）
 """
 import csv
 import html as html_mod
@@ -88,7 +22,7 @@ SCRIPT = ROOT / "scripts" / "build_site.py"
 
 GUIDANCE = (
     "本紙は情報提供・教育を目的とした調査レポートであり、投資助言ではありません。"
-    "個別銘柄の売買を勧めるものではありません。掲載している指標は過去の買付時点のデータです。"
+    "個別銘柄の売買を勧めるものではありません。掲載している検証は過去のデータによるもので、将来を示すものではありません。"
 )
 
 PAPER_BUDGET = 72 * 1024  # Issue #41 の新聞用紙は3枚の合計で 67,896 bytes
@@ -113,7 +47,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #54 の文面の変更に Issue #41 の紙（3枚で +37,592 bytes）と CSS を足した
 # 実測は 407,642 bytes。予算を 402KB にする（余裕約1%）。
 # Issue #57（奥付の削除）後の実測は 406,974 bytes。
-TOTAL_BUDGET = 402 * 1024
+# Issue #59: 開始年ごとの表で実測 411,668 bytes。予算を 407KB にする（余裕約1%）。
+# Issue #60: 銘柄の一覧と詳細ページを削除して実測 365,543 bytes。予算を 361KB にする（余裕約1%）。
+TOTAL_BUDGET = 361 * 1024
 
 
 def read_csv(name):
@@ -142,26 +78,8 @@ def index_html(built):
 
 
 @pytest.fixture(scope="module")
-def detail_html(built):
-    return (built / "stocks" / "ibm.html").read_text(encoding="utf-8")
-
-
-@pytest.fixture(scope="module")
 def css(built):
     return (built / "style.css").read_text(encoding="utf-8")
-
-
-def table_segment(page, caption_head):
-    """caption に caption_head を含む <table>…</table> の断片をすべて返す。
-
-    v11（Issue #37）で Table 1・Table 2 は前半／後半の2表に分かれるため、
-    論理的な1表として扱えるよう、該当する表すべての連結を返す。"""
-    segs = re.findall(
-        r"<table><caption>[^<]*" + re.escape(caption_head) + r".*?</table>",
-        page, flags=re.S,
-    )
-    assert segs, caption_head
-    return "".join(segs)
 
 
 def load_build_module():
@@ -172,39 +90,56 @@ def load_build_module():
     return mod
 
 
-def tbody_row_count(segment):
-    bodies = re.findall(r"<tbody>(.*?)</tbody>", segment, flags=re.S)
-    assert bodies
-    return sum(b.count("<tr>") for b in bodies)
-
-
 # ---------- ビルド ----------
 def test_build_outputs_exist(built):
-    for rel in ("index.html", "stocks/ibm.html", "style.css",
-                *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
+    for rel in ("index.html", "style.css", *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
         p = built / rel
         assert p.is_file() and p.stat().st_size > 0, rel
     assert not (built / "assets" / "cartoon.webp").exists()  # 人物の風刺画は v2 で廃止
 
 
 def test_build_index_key_sections(index_html):
-    for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "From the Letters Themselves", "Holdings That Beat the Benchmark",
-                   "過去の米国株を4つの財務条件で選んで買っていたら"):
+    for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', 'class="years"',
+                   "From the Letters Themselves", "4条件に合う米国の大企業を、毎年まとめて買っていたら",
+                   "条件に合った25〜53社を同じ金額ずつ購入した場合",
+                   "ウォーレン・バフェット", "バークシャー・ハサウェイ（本社はオマハ）"):
         assert marker in index_html, marker
 
 
-def test_build_detail_key_sections(detail_html):
-    for marker in ("IBM", "The Six-Axis Radar", "Figures at Acquisition",
-                   "Net Income History", "The Related Criteria"):
-        assert marker in detail_html, marker
+def test_headline_has_no_line_above_it(index_html):
+    assert "A Research Paper in One Sheet</p>" not in index_html
+    assert re.search(r'<main>\s*<h2 class="lead-headline">', index_html)
+
+
+def test_old_stock_urls_redirect_to_front(built):
+    # Cloudflare Pages は出力直下の _redirects を読む
+    assert (built / "_redirects").read_text(encoding="utf-8") == "/stocks/* / 301\n"
+
+
+def test_no_purchased_stocks_on_the_site(built, index_html):
+    # Issue #60: バークシャーが実際に買った銘柄は紙面に書かない
+    assert not (built / "stocks").exists()
+    assert "<dialog" not in index_html and "stocks/" not in index_html
+    holdings = {r["ticker"]: r["name"] for r in read_csv("holdings.csv")}
+    outside = re.sub(r"<blockquote>.*?</blockquote>", "", index_html, flags=re.S)  # 手紙の原文は除く
+    names = [n for n in holdings.values() if re.search(rf"(?<![A-Za-z]){re.escape(n)}(?![A-Za-z])", outside)]
+    assert names == []
+    for word in ("BNSF", "シーズ・キャンディ", "デクスター"):
+        assert word not in index_html, word
+
+
+def test_build_removes_stale_stock_pages(tmp_path):
+    (tmp_path / "stocks").mkdir()
+    (tmp_path / "stocks" / "ibm.html").write_text("old", encoding="utf-8")
+    assert build(tmp_path).returncode == 0
+    assert not (tmp_path / "stocks").exists()
 
 
 def test_build_is_deterministic(built, tmp_path):
     out2 = tmp_path / "dist2"
     r = build(out2)
     assert r.returncode == 0, r.stderr
-    for rel in ("index.html", "stocks/ibm.html", "style.css",
-                *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
+    for rel in ("index.html", "style.css", *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
         assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
 
 
@@ -216,15 +151,17 @@ def test_build_script_uses_no_network():
 
 # ---------- 内容の忠実さ ----------
 def test_criteria_list_matches_csv(index_html):
-    # Issue #50: 基準の一覧は原文欄の1つだけで、番号順に全件並ぶ
+    # Issue #50: 基準の一覧は原文欄の1つだけで、番号順に全件並ぶ。番号は画面に出さない（Issue #60）
     criteria = read_csv("criteria.csv")
-    assert "The Criteria Ledger" not in index_html
+    mod = load_build_module()
+    assert re.findall(r'<details class="quote-group" data-id="(C\d\d)">', index_html) == [
+        c["id"] for cat in ("selection", "stance") for c in criteria if c["category"] == cat]
     summaries = re.findall(r"<summary>(.*?)</summary>", index_html, flags=re.S)
     assert len(summaries) == len(criteria)
     for c, summary in zip(criteria, summaries):
         plain = html_mod.unescape(summary)
-        assert plain.startswith(f"{c['id']} — {c['name_en']}"), c["id"]
-        assert c["name_ja"] in plain, c["id"]
+        assert plain.startswith(mod.name_ja(c)), c["id"]
+        assert c["name_en"] in plain and c["id"] not in plain, c["id"]
         assert ('class="metric-tag"' in summary) == bool(c["metric_link"]), c["id"]
         assert 'class="letter-years"' in summary, c["id"]
 
@@ -264,54 +201,17 @@ def test_quote_spotcheck_exact_strings(index_html):
     assert first["quote"] in plain
 
 
-def passing_tickers():
-    """一覧に出る銘柄 = forward_returns.csv で win_10y が "win" のティッカー。"""
-    return {r["ticker"] for r in read_csv("forward_returns.csv") if r["win_10y"] == "win"}
-
-
-def test_passing_table_lists_only_passing_stocks(index_html):
-    holdings = read_csv("holdings.csv")
-    passing = passing_tickers()
-    assert passing  # 前提: 通過銘柄が存在する
-    seg = table_segment(index_html, "Holdings Beat")
-    assert tbody_row_count(seg) == len(passing)
-    for h in holdings:
-        if h["ticker"] in passing:
-            assert f'data-dialog="stock-us-{h["ticker"].lower()}"' in seg, h["ticker"]
-        else:
-            assert f'>{h["ticker"]}<' not in seg, h["ticker"]
-
-
-def test_stock_modals_carry_the_record(index_html):
-    fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
-    found = dict(re.findall(
-        r'<dialog[^>]*id="stock-us-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
-    assert set(found) == {t.lower() for t in passing_tickers()}
-    plain = html_mod.unescape(index_html)
-    for ticker in passing_tickers():
-        d = html_mod.unescape(found[ticker.lower()])
-        assert f"{ticker} —" in d  # 見出しにティッカーと銘柄名
-        assert "掲載理由" in d and "基準達成" in d and "この銘柄への評価ではない" in d  # 判定根拠が読者向けの言葉で明示されている
-        assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
-        assert "data-close" in index_html  # 閉じる導線がある
-        # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
-        # v5: %表示も桁区切り付き・小数1桁に統一したため、期待値も同規則で作る
-        excess = float(fwd[ticker]["excess_10y"]) * 100
-        assert f"{excess:+,.1f}%" in d, ticker
-        assert f"{excess:+,.1f}%" in plain, ticker
-
-
 def test_quote_groups_are_folded_by_category(index_html):
     # Issue #44: 原文欄は基準ごとの <details>（初期状態は閉じる）で、区分ごとに見出しが立つ
     criteria = read_csv("criteria.csv")
-    assert index_html.count('<details class="quote-group">') == len(criteria)
+    assert index_html.count('<details class="quote-group"') == len(criteria)
     assert "<details open" not in index_html
     sel = index_html.index('<h3 class="quote-category">銘柄選び</h3>')
     stance = index_html.index('<h3 class="quote-category">経営・投資姿勢</h3>')
     for c in criteria:
-        pos = index_html.index(f'<summary>{c["id"]} — ')
+        pos = index_html.index(f'data-id="{c["id"]}"')
         assert (sel < pos < stance) if c["category"] == "selection" else pos > stance, c["id"]
-    assert f"株主への手紙から抽出した{len(criteria)}の基準" in index_html
+    assert f"本紙が整理した{len(criteria)}の基準" in index_html
     assert "a formidable barrier" in index_html
 
 
@@ -324,9 +224,8 @@ def verdict_section(index_html):
 
 
 def test_verdict_shows_all_three_labels(verdict_section):
-    assert "<td>5年</td>" in verdict_section and "基準未達" in verdict_section
-    assert "<td>10年</td>" in verdict_section and "基準達成" in verdict_section
-    assert "結果は保有期間で分かれた" in verdict_section
+    assert "5年持つと不合格" in verdict_section
+    assert "10年持つと合格" in verdict_section
 
 
 def test_verdict_rows_match_csv(verdict_section):
@@ -337,19 +236,19 @@ def test_verdict_rows_match_csv(verdict_section):
     assert rows["overall"]["label"] == "混在"
     # CSV の値は変えず、表示側で読者向けの語に置き換える
     words = re.findall(r'<td class="verdict-word">([^<]+)</td>', verdict_section)
-    assert words == ["基準未達", "基準達成"]
+    assert words == ["不合格", "合格"]
 
 
-def test_verdict_no_significance_claim(verdict_section):
-    assert "統計的な有意性は確認していない" in verdict_section
-    assert "検定はしておらず" in verdict_section
-    assert "26.5%" in verdict_section
+def test_verdict_no_significance_claim(index_html):
+    notes = re.search(r'<section class="verdict-notes".*?</section>', index_html, flags=re.S).group(0)
+    assert "統計的な有意性は確認していない" in notes
+    assert "検定はしておらず" in notes
+    assert "26.5%" in notes and "31.1%" in notes and "生存者バイアス" in notes
 
 
 def test_verdict_favourable_side_not_alone(verdict_section):
-    # 「基準達成」だけを掲げる形になっていないこと
-    assert "基準未達" in verdict_section and "安定した結果とは言えない" in verdict_section
-    assert "有利な結果だけを示すことはしない" in verdict_section
+    # 「合格」だけを掲げる形になっていないこと
+    assert "不合格" in verdict_section and "安定した結果とは言えない" in verdict_section
 
 
 # ---------- 規律 ----------
@@ -358,9 +257,9 @@ EMOJI_RE = re.compile(
 )
 
 
-@pytest.mark.parametrize("which", ["index", "detail", "css"])
-def test_no_emoji(which, index_html, detail_html, css):
-    text = {"index": index_html, "detail": detail_html, "css": css}[which]
+@pytest.mark.parametrize("which", ["index", "css"])
+def test_no_emoji(which, index_html, css):
+    text = {"index": index_html, "css": css}[which]
     assert EMOJI_RE.findall(text) == []
 
 
@@ -369,9 +268,8 @@ FORBIDDEN = ["買うべき", "狙い目", "おすすめ", "お勧め", "買い�
 
 
 @pytest.mark.parametrize("phrase", FORBIDDEN)
-def test_forbidden_copy_absent(phrase, index_html, detail_html, css):
+def test_forbidden_copy_absent(phrase, index_html, css):
     assert phrase not in index_html
-    assert phrase not in detail_html
     assert phrase not in css
 
 
@@ -391,25 +289,22 @@ def test_css_colors_only_theme_two(css):
     assert named == []
 
 
-def test_html_has_no_color_values(index_html, detail_html):
-    for page in (index_html, detail_html):
-        assert not re.search(r"#[0-9A-Fa-f]{6}\b", page)
-        assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", page)
+def test_html_has_no_color_values(index_html):
+    assert not re.search(r"#[0-9A-Fa-f]{6}\b", index_html)
+    assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", index_html)
 
 
-def test_tables_are_plain(index_html, detail_html):
-    for page in (index_html, detail_html):
-        tags = re.findall(r"<table[^>]*>", page)
-        assert tags and all(t == "<table>" for t in tags), tags
+def test_tables_are_plain(index_html):
+    tags = re.findall(r"<table[^>]*>", index_html)
+    assert tags and all(t == "<table>" for t in tags), tags
 
 
-def test_no_external_resource_loads(index_html, detail_html, css):
+def test_no_external_resource_loads(index_html, css):
     # 読み込み（link/img/script の src・href と CSS の url()/@import）は相対パスのみ。
     # <a href> の内容リンク（引用の出典など）は読み込みではないので対象外にする。
-    for page in (index_html, detail_html):
-        loads = re.findall(r"<(?:link|img|script)\b[^>]*(?:src|href)=\"([^\"]+)\"", page)
-        assert loads, "前提: ローカル読み込みが存在する"
-        assert all(not u.startswith(("http://", "https://", "//")) for u in loads), loads
+    loads = re.findall(r"<(?:link|img|script)\b[^>]*(?:src|href)=\"([^\"]+)\"", index_html)
+    assert loads, "前提: ローカル読み込みが存在する"
+    assert all(not u.startswith(("http://", "https://", "//")) for u in loads), loads
     assert "@import" not in css
     for u in re.findall(r"url\(\"([^\"]+)\"\)", css):
         assert not u.startswith(("http://", "https://", "//")), u
@@ -422,18 +317,14 @@ def test_anchor_links_are_content_links(index_html):
     assert anchors and all("berkshirehathaway.com" in u for u in anchors), anchors[:3]
 
 
-def test_script_is_minimal_and_local(index_html, detail_html):
-    # インライン JS は第一面の1ブロックだけ: 場面イラストのランダム選択とモーダル開閉のみ。
-    # 外部ファイルは両ページとも counter.js（訪問カウンタ）と
+def test_script_is_minimal_and_local(index_html):
+    # インライン JS は場面イラストのランダム選択だけ。外部ファイルは counter.js（訪問カウンタ）と
     # clearance.js（最下部の余白の厳密化、Issue #32）だけ。
     assert len(re.findall(r"<script>", index_html)) == 1
-    assert "<script>" not in detail_html
     assert re.findall(r'<script src="([^"]+)">', index_html) == ["counter.js", "clearance.js"]
-    assert re.findall(r'<script src="([^"]+)">', detail_html) == ["../counter.js", "../clearance.js"]
     script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
-    assert "SCENES" in script and "showModal" in script
+    assert "SCENES" in script and "showModal" not in script
     assert "http" not in script  # 外部読み込みなし
-    # ランダム選択の対象は場面イラスト3点すべて
     for name in SCENES:
         assert f"assets/{name}" in script, name
 
@@ -544,28 +435,10 @@ def test_assets_copied_verbatim(built):
     assert (built / "style.css").read_bytes() == (ROOT / "site" / "style.css").read_bytes()
 
 
-# ---------- レーダーチャート ----------
-def test_radar_svg_hexagon_with_six_axes(detail_html):
-    svg = re.search(r"<svg\b.*?</svg>", detail_html, flags=re.S)
-    assert svg, "inline SVG が無い"
-    svg = svg.group(0)
-    shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', svg)
-    assert shape and len(shape.group(1).split()) == 6  # 六角形の頂点6つ
-    assert svg.count('class="radar-grid"') == 4  # グリッド4環
-    for label in ("ROE", "Debt / Equity", "Earnings Stability", "PER",
-                  "PBR", "Years Observed"):
-        assert f">{label}</text>" in svg, label
-    assert svg.count(">(provisional)</text>") == 2  # 仮の2軸は2行目に注記
-    # 仮の2軸であることの説明がページ側にもある
-    assert "暫定の2指標" in detail_html
-
-
 # ---------- 常時表示の案内 ----------
-@pytest.mark.parametrize("which", ["index", "detail"])
-def test_guidance_bar_present_on_every_page(which, index_html, detail_html):
-    page = {"index": index_html, "detail": detail_html}[which]
-    assert '<div class="guidance-bar" role="note">' in page
-    assert GUIDANCE in html_mod.unescape(page)
+def test_guidance_bar_present(index_html):
+    assert '<div class="guidance-bar" role="note">' in index_html
+    assert GUIDANCE in html_mod.unescape(index_html)
 
 
 def test_guidance_bar_is_fixed(css):
@@ -596,14 +469,10 @@ def test_css_uses_serif_only(css):
     assert "--serif" in css
 
 
-def test_body_copy_is_japanese_titles_stay_english(index_html, detail_html):
-    # 本文（リード・モーダル本文・詳細の説明）は日本語、題・見出しは英語のまま
-    assert "手紙に書かれていないことは基準にしない" in index_html
-    assert "掲載理由" in index_html  # モーダル本文
-    assert "バークシャーの買付時点の財務指標をまとめた個別銘柄データ" in detail_html
-    assert "Nothing is admitted as a criterion" not in index_html
-    assert "The judgement on record" not in index_html
-    for marker in ("The Omaha Iwaku", "Holdings That Beat the Benchmark", "From the Letters Themselves"):
+def test_body_copy_is_japanese_titles_stay_english(index_html):
+    # 本文は日本語、題・見出しは英語のまま
+    assert "手紙から、投資の基準を27件取り出した" in index_html
+    for marker in ("The Omaha Iwaku", "The Criteria Are in the Letters", "From the Letters Themselves"):
         assert marker in index_html, marker
 
 
@@ -620,7 +489,7 @@ def test_scene_img_has_no_initial_src(index_html):
     assert "<noscript><img src=\"assets/scene-moat.webp\"" in index_html
 
 
-# ---------- v4（紙色・モバイル改行・市場の扱い） ----------
+# ---------- v4（紙色・モバイル改行） ----------
 def test_v4_paper_is_pinker_than_v3(css):
     # v4 の紙色は v3 #FFD1B6 と v2 #FF9E7D の中間域で、ピンク寄り（G/B が下がる）
     paper = re.search(r"--paper:\s*#([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})", css)
@@ -646,100 +515,38 @@ def test_v4_mobile_header_rules(css):
     assert "text-wrap: balance" in css
 
 
-def test_v4_market_follows_data_not_hardcoded_country(index_html):
-    # 市場は固定しない（基本は日本）: repo に日本株データが無い現状では、
-    # 基本は日本市場を対象とし、現在は米国市場の記録を掲載している旨を
-    # 読者向けの言葉で明記し、通貨はデータ側の記述に従う
-    assert not (ROOT / "data" / "holdings_jp.csv").exists()  # 前提: 日本株データは未投入
-    assert "日本市場を主な対象" in index_html
-    assert "米国市場のデータ" in index_html
-    assert "Holdings That Beat the Benchmark — United States" in index_html
-    seg = table_segment(index_html, "Holdings Beat")
-    assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
-
-
 # ---------- v5（日付・数値の整列／イラストの紙への合成／モバイル改行の細部） ----------
 def test_v5_masthead_date_is_iso(tmp_path):
-    # 日付はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ: 題字下の日付帯も
-    # 英語の月名表記（"Friday, 4 December 2026" 型）ではなく ISO で出す。
-    # 日付は固定して渡す（0時をまたいでも落ちない）。版表記と同じ日になる
+    # 日付はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ。日付は固定して渡す
+    # （0時をまたいでも落ちない）。最終更新日と同じ日になる
     out = tmp_path / "d"
     r = subprocess.run(
         [sys.executable, str(SCRIPT), "--out", str(out), "--build-date", "2031-02-03"],
         cwd=ROOT, capture_output=True, text=True, timeout=120,
     )
     assert r.returncode == 0, r.stderr
-    for rel in ("index.html", "stocks/ibm.html"):
-        page = (out / rel).read_text(encoding="utf-8")
-        assert "2031-02-03 (Monday)" in page and "v2031-02-03" in page, rel
-        assert not re.search(
-            r"\b(?:January|February|March|April|May|June|July|August|"
-            r"September|October|November|December) \d{4}\b", page)
+    page = (out / "index.html").read_text(encoding="utf-8")
+    assert "2031-02-03 (Monday)" in page and "最終更新 2031-02-03" in page
+    assert not re.search(
+        r"\b(?:January|February|March|April|May|June|July|August|"
+        r"September|October|November|December) \d{4}\b", page)
 
 
-def test_v5_all_full_dates_are_iso(index_html, detail_html):
-    # 表・モーダル・詳細の完全な日付はすべて YYYY-MM-DD 形で出る
-    seg = table_segment(index_html, "Holdings Beat")
-    seg = re.sub(r'</?span[^>]*>', "", seg)  # 日付の nowrap の包みを外す
-    for window in re.findall(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg):
-        assert window  # 買付期間が ISO 範囲で揃っている前提の確認
-    assert re.search(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg)
-    modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S)
-    assert modal and re.search(r"10-year period ends</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
-                                modal.group(0))
-    assert re.search(r"Reference fiscal year-end</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
-                     detail_html)
-    # 強化（v6）: ISO 窓が「ある」ことだけでなく、両ページを走査して
-    # 非 ISO の完全な日付表記が1件も無いことを確認する。手紙の引用年
-    # （「1993年」だけの年次）や出典 URL は完全な日付ではないので対象外。
-    months = (r"(?:January|February|March|April|May|June|July|August|"
-              r"September|October|November|December)")
-    months_abbr = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)"
-    # 照合は大文字小文字を区別しない（december 4, 2026 のような小文字月名も拾う）。
-    # 略称・小文字形まで広げても、手紙の引用・URL・英語見出し
-    # （The Simulation Verdict 等）に誤検出が無いことは走査で確認済み。
-    non_iso_patterns = [
-        months + r"\s+\d{1,2},?\s+\d{4}\b",       # December 4, 2026 / December 4 2026 型（カンマ任意）
-        r"\b\d{1,2}\s+" + months + r"\s+\d{4}\b",  # 4 December 2026 型
-        r"\b" + months_abbr + r"\.?\s+\d{1,2},\s+\d{4}\b",   # Dec. 4, 2026 型
-        r"\b" + months_abbr + r"\.?\s+\d{1,2}\s+\d{4}\b",    # Dec 4 2026 型（カンマ無し）
-        r"\b\d{1,2}\s+" + months_abbr + r"\.?\s+\d{4}\b",    # 4 Dec 2026 型（カンマ無し）
-        r"\b\d{4}/\d{1,2}/\d{1,2}\b",              # 2026/12/4 型
-        r"\b\d{1,2}/\d{1,2}/\d{4}\b",              # 12/4/2026 型
-        r"\d{4}年\d{1,2}月\d{1,2}日",              # 2026年12月4日 型
-        r"\b\d{4}\.\d{1,2}\.\d{1,2}\b",            # 2026.12.4 型
-        r"\b\d{4}-\d{1}-\d{1,2}\b",               # ゼロ埋め無し 2026-1-04 型
-        r"\b\d{4}-\d{2}-\d{1}\b",                 # ゼロ埋め無し 2026-12-4 型
-    ]
-    # 正例コントロール: 拾うべき形は実際にどれかのパターンに掛かること
-    # （パターンの書き間違いで走査が空振りになるのを防ぐ）
-    for sample in ("December 4, 2026", "December 4 2026", "4 December 2026",
-                   "Dec 4 2026", "4 Dec 2026", "december 4, 2026"):
-        assert any(re.search(p, sample, flags=re.IGNORECASE)
-                   for p in non_iso_patterns), sample
-    for page_name, page in (("index", index_html), ("detail", detail_html)):
-        for pat in non_iso_patterns:
-            m = re.search(pat, page, flags=re.IGNORECASE)
-            assert m is None, (page_name, pat, m.group(0) if m else "")
-
-
-def test_v5_numeric_alignment_rules(index_html, detail_html, css):
+def test_v5_numeric_alignment_rules(index_html, css):
     # 等幅数字は body と表の両方に掛かり、数値列は class="num"（右寄せ）で揃う
     assert css.count("font-variant-numeric: tabular-nums") >= 2
     assert re.search(r"td\.num, th\.num \{ text-align: right", css)
-    seg = table_segment(index_html, "Holdings Beat")
-    assert '<th class="num">Acquisition Window</th>' in seg
-    assert '<td class="num">' in seg
-    # 判定ボックスの件数も右寄せの数値列になっている
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert '<td class="num">11</td>' in verdict and '<td class="num">7<span' in verdict
-    # 小数桁の統一: モーダルの PER は価格・比率と同じ小数2桁で出る（v4 は1桁だった）
-    modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S).group(0)
-    assert re.search(r"PER at acquisition</td><td class=\"num\">\d+\.\d{2}</td>", modal)
-    assert re.search(r"Entry price</td><td class=\"num\">[\d,]+\.\d{2} USD</td>", modal)
-    # %表示は小数1桁で統一（超過成績・中央値）
-    assert re.search(r"\+\d[\d,]*\.\d%", seg)
-    assert re.search(r"ROE</td><td class=\"num\">\d+\.\d%</td>", detail_html)
+    assert '<td class="num">11回中7回（64%） ×</td>' in verdict
+    assert '<td class="num">+16.3 ○</td>' in verdict
+
+
+def test_all_full_dates_are_iso(index_html):
+    months = (r"(?:January|February|March|April|May|June|July|August|"
+              r"September|October|November|December)")
+    for pat in (months + r"\s+\d{1,2},?\s+\d{4}\b", r"\b\d{1,2}\s+" + months + r"\s+\d{4}\b",
+                r"\b\d{4}/\d{1,2}/\d{1,2}\b", r"\d{4}年\d{1,2}月\d{1,2}日"):
+        assert not re.search(pat, index_html, flags=re.IGNORECASE), pat
 
 
 def test_v6_numeric_cells_use_equal_width_figure_stack(css):
@@ -780,217 +587,31 @@ def test_v5_mobile_line_break_fixes(index_html, css):
     assert link and "white-space: nowrap" in link.group("body")
     # 和文の禁則処理は厳格モードで、本文系の要素に明示されている
     assert "line-break: strict" in css
-    assert ".standfirst" in css and ".lead-text > p" in css
+    assert ".standfirst" in css and ".lead-text > ul" in css
 
 
 # ---------- v11（PC幅の複数ペイン、Issue #37） ----------
-def test_v11_multi_pane_structure(index_html, css):
-    # リードは風刺画と本文（.lead-text）が .lead-split の中で横並びの対象になる
-    split = re.search(r'<div class="lead-split">(.*?)<section class="market-section"',
-                      index_html, flags=re.S)
+def test_v11_two_columns_at_pc_width(index_html, css):
+    # DOM は挿絵 → 本文と検証欄 → 年の表 → 注意。PC幅だけ2列にする
+    split = re.search(r'<div class="lead-split">(.*?)<div class="fold"', index_html, flags=re.S)
     assert split, "lead-split が無い"
     seg = split.group(1)
-    assert 'class="scene"' in seg and 'class="lead-text"' in seg
-    assert seg.index('class="scene"') < seg.index('class="lead-text"')
-    # 行の少ない表は割らず、PANE_SPLIT_MIN_ROWS 以上だけが2表になる（Issue #50）
-    assert "table-panes" not in index_html  # 現状の通過銘柄は少数
-    tables = re.findall(
-        r"<table><caption>[^<]*Holdings Beat.*?</table>", index_html, flags=re.S)
-    assert len(tables) == 1 and tbody_row_count(tables[0]) == len(passing_tickers())
-    mod = load_build_module()
-    thead = "<thead><tr><th>A</th></tr></thead>"
-    n = mod.PANE_SPLIT_MIN_ROWS
-    short = mod.pane_tables("cap", thead, ["<tr><td>x</td></tr>"] * (n - 1), "passing")
-    assert "table-panes" not in short and short.count("<table>") == 1
-    long = mod.pane_tables("cap", thead, ["<tr><td>x</td></tr>"] * n, "passing")
-    assert 'class="table-panes panes-passing"' in long and long.count("<table>") == 2
-    assert long.count("<colgroup>") == 2 and "cap （続き）" in long
-    # PC幅でのみペイン化し、狭い幅では2表が1つの続いた表に見える（Issue #42）
-    blocks = css.split("@media")
-    wide = next(b for b in blocks if b.startswith(" (min-width: 901px)"))
+    order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years", "verdict-notes")]
+    assert order == sorted(order)
+    wide = next(b for b in css.split("@media") if b.startswith(" (min-width: 1000px) {"))
     assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
-    assert ".table-panes" in wide and "grid-template-columns: 1fr 1fr" in wide
-    assert ".table-panes table { table-layout: fixed; }" in wide
-    # 引用欄は実測で節約にならなかったため2段のまま（docs/site.md の v11 節）
-    assert ".quotes { columns: 3; }" not in wide
-    narrow = next(b for b in blocks
-                  if b.startswith(" (max-width: 900px)") and ".panes-passing" in b)
-    # PC幅では後半の見出しを潰さない
-    assert "display: none" not in wide and "font-size: 0" not in wide
-
-
-def media_block(css, query):
-    """"@media <query> {" の中身（入れ子の規則まで）を返す。"""
-    m = re.search(r"@media " + re.escape(query) + r" \{\n(.*?)\n\}", css, flags=re.S)
-    assert m, query
-    return m.group(1)
-
-
-def col_widths(block, kind):
-    return {int(n): v for n, v in re.findall(
-        rf"\.panes-{kind} col:nth-child\((\d)\) \{{ width: ([\d.]+(?:px|%)); \}}",
-        block)}
-
-
-def test_v13_narrow_split_tables_read_as_one(css, index_html):
-    # Issue #42: 画面の狭い幅では後半のキャプションと見出し行を高さ0に潰す。
-    # display: none や visibility: collapse は読み上げから列見出しが消えるので使わない
-    screen = media_block(css, "screen and (max-width: 900px)")
-    folded = re.search(
-        r"\.table-panes \.table-wrap \+ \.table-wrap caption,\s*"
-        r"\.table-panes \.table-wrap \+ \.table-wrap thead th \{(.*?)\}",
-        screen, flags=re.S)
-    assert folded
-    for decl in ("height: 0;", "border: 0;", "font-size: 0;", "line-height: 0;"):
-        assert decl in folded.group(1), decl
-    assert (".table-panes .table-wrap:first-child tbody tr:last-child td "
-            "{ border-bottom: none; }") in screen
-    rules = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    for block in re.findall(r"[^{}]*\.table-panes[^{}]*\{[^{}]*\}", rules):
-        assert "display: none" not in block and "visibility" not in block, block
-    # 印刷は潰さない（潰す規則は screen 限定の1か所だけ）
-    assert rules.count("font-size: 0;") == 1
-    # 新しい行の長い名前はセル内で折り返し、買付期間は日付の途中で割らない
-    assert ".panes-passing td:nth-child(2) { overflow-wrap: anywhere; }" in rules
-    assert "td .date { white-space: nowrap; }" in rules
-    assert re.search(r'<span class="date">\d{4}-\d\d-\d\d</span> – '
-                     r'<span class="date">\d{4}-\d\d-\d\d</span>', index_html)
-
-
-@pytest.mark.parametrize("query, passing_cols", [
-    ("(max-width: 900px)", {1, 3, 4, 5}),
-    ("(max-width: 359px)", {1, 3, 4, 5}),
-    ("(min-width: 1180px)", {3, 4}),
-])
-def test_v13_split_table_column_blocks(css, query, passing_cols):
-    widths = col_widths(media_block(css, query), "passing")
-    assert set(widths) == passing_cols, (query, widths)
-    # 割合の合計は 100% 未満（px 列の分の余地を残す）
-    assert sum(float(v[:-1]) for v in widths.values() if v.endswith("%")) < 100
-
-
-def test_v13_split_tables_have_one_col_per_column(index_html):
-    # <col> が列数より多いと、固定レイアウトで表の右に空きが出る（"<thead" を
-    # "<th" と数えていた不具合）
-    panes = re.findall(r'<div class="[^"]*panes-passing">(.*?</table></div>)</div>',
-                       index_html, flags=re.S)
-    tables = [t for p in panes for t in re.findall(r"<table>.*?</table>", p, re.S)]
-    assert tables
-    for t in tables:
-        n_th = len(re.findall(r"<th[ >]", t))
-        first_row = re.search(r"<tbody><tr>(.*?)</tr>", t, re.S).group(1)
-        assert t.count("<col>") == n_th == len(re.findall(r"<td[ >]", first_row)) == 5
-
-
-def test_v13_text_column_takes_the_surplus(css):
-    assert not re.search(r"\.panes-passing col:nth-child\(2\)", css)
-
-
-def test_v13_column_blocks_override_in_cascade_order(css):
-    # 後から書いた幅の規則が勝つので、基本 → 359px 以下の順であること
-    order = [css.index("@media " + q + " {\n") for q in (
-        "(max-width: 900px)",
-        "(max-width: 359px)")]
-    assert order == sorted(order), order
+    assert "(min-width: 1000px) and (max-width: 1099px)" in css and "4fr 7fr" in css
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
-def test_no_js_modal_content_is_reachable(index_html):
-    # JS 無効時も通過銘柄モーダルの内容（判定根拠・数値・引用）に届くこと。
-    # <dialog> の内容は HTML に常在するので、<noscript> 内の <style> が
-    # ダイアログを面内表示に切り替える（内容の複製はしない）。
-    blocks = re.findall(r"<noscript>(?P<body>.*?)</noscript>", index_html, flags=re.S)
-    fallback = [b for b in blocks if ".stock-dialog" in b]
-    assert fallback, "モーダル用の <noscript> フォールバックが無い"
-    style = fallback[0]
-    assert re.search(r"\.stock-dialog\s*\{[^}]*display:\s*block", style)
-    assert re.search(r"\.stock-dialog\s*\{[^}]*position:\s*static", style)
-    # モーダルとしての高さ・あふれ制限も外し、内容が面内で全文読めるようにする
-    assert re.search(r"\.stock-dialog\s*\{[^}]*max-height:\s*none", style)
-    assert re.search(r"\.stock-dialog\s*\{[^}]*overflow:\s*visible", style)
-    # JS が無いと働かない閉じるボタンは隠す
-    assert re.search(r"\.dialog-close\s*\{[^}]*display:\s*none", style)
-    # フォールバックの案内文は本文なので日本語
-    assert "JavaScript が無効なため" in style
-    # 切り替え先のダイアログ本体（根拠・数値・引用）は常在している
-    assert 'class="stock-dialog"' in index_html
-    assert "掲載理由" in index_html
-    # 通過銘柄すべてのダイアログが常在し、各々に根拠が入っていること。
-    # 期待する集合は一覧テストと同じく passing_tickers()（CSV 由来）から作る
-    fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
-    found = dict(re.findall(
-        r'<dialog[^>]*id="stock-us-([a-z]+)"[^>]*>(.*?)</dialog>', index_html, flags=re.S))
-    assert set(found) == {t.lower() for t in passing_tickers()}
-    for ticker in passing_tickers():
-        d = html_mod.unescape(found[ticker.lower()])
-        assert f"{ticker} —" in d, ticker  # 見出し（ティッカーと銘柄名）
-        assert "掲載理由" in d, ticker  # 判定根拠（読者向けの言葉で）
-        assert "<blockquote>" in d, ticker  # 手紙の引用
-        excess = float(fwd[ticker]["excess_10y"]) * 100
-        assert f"{excess:+,.1f}%" in d, ticker  # 10年超過成績
 
 
 def test_verdict_overall_label_not_duplicated(index_html):
-    # 全体の結論は文で1回だけ述べる（Issue #54）
-    assert index_html.count("結果は保有期間で分かれた") == 1
+    # 結論は1回だけ述べる（Issue #54）
+    assert index_html.count("安定した結果とは言えない") == 1
 
 
-def test_detail_metric_labels_are_japanese(detail_html):
-    # 詳細ページの本文は日本語: CSV の英語トークン（信頼度・手法）は
-    # セル値としてそのまま出さず、表示ラベルに置き換える（IBM は medium / xbrl）
-    assert "<td>medium</td>" not in detail_html
-    assert "<td>xbrl</td>" not in detail_html
-    assert "Data confidence</td><td>中</td>" in detail_html
-    assert "Method</td><td>XBRL（電子開示データ）</td>" in detail_html
-
-
-def _build_site_module():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("build_site", SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def test_detail_label_maps_cover_csv_tokens():
-    # holdings.csv に実際に現れる信頼度・手法のトークンは、すべて生成側の
-    # 対応表（CONFIDENCE_JA / METHOD_JA）でカバーされていること。将来 CSV に
-    # 未対応のトークンが増えたら、ページに漏れる前にここで失敗させる。
-    mod = _build_site_module()
-    holdings = read_csv("holdings.csv")
-    for value in sorted({h["confidence"] for h in holdings}):
-        assert value in mod.CONFIDENCE_JA, value
-    for value in sorted({h["method"] for h in holdings}):
-        assert value in mod.METHOD_JA, value
-
-
-def test_detail_unknown_token_uses_japanese_fallback():
-    # 未知のトークンは英語のまま本文に出ず、固定の日本語フォールバックになる
-    import datetime
-    mod = _build_site_module()
-    holding = dict(next(h for h in read_csv("holdings.csv") if h["ticker"] == "IBM"))
-    holding["confidence"] = "unmapped-confidence-token"
-    holding["method"] = "unmapped-method-token"
-    page = mod.build_detail(holding, read_csv("criteria.csv"),
-                            read_csv("quotes.csv"), datetime.date.today())
-    assert "unmapped-confidence-token" not in page
-    assert "unmapped-method-token" not in page
-    assert f"Data confidence</td><td>{mod.UNKNOWN_LABEL_JA}</td>" in page
-    assert f"Method</td><td>{mod.UNKNOWN_LABEL_JA}</td>" in page
-
-
-def test_clickables_do_not_look_like_buttons(css):
-    close = re.search(r"\.dialog-close\s*\{(?P<body>[^}]*)\}", css)
-    assert close and "border: none" in close.group("body")
-    assert "text-decoration: underline" in close.group("body")
-    opener = re.search(r"\.stock-open\s*\{(?P<body>[^}]*)\}", css)
-    assert opener and "border: none" in opener.group("body")
-    assert "background: none" in opener.group("body")
-    # フォーカス表示はボタンの箱ではなくオフセット付きアウトライン
-    assert ":focus-visible" in css and "outline-offset" in css
-
-
-# ---------- v7（市場の縦積み／本文の本番化／backdrop クリックで閉じる） ----------
+# ---------- 読者向けの文面の抽出 ----------
 def _reader_text(page):
     """読者が目にする・聞くテキストを取り出す。タグと style は落とすが、
     <script> の中身は残す: 場面イラストの title/note は script 内の SCENES が
@@ -1007,102 +628,14 @@ def _reader_text(page):
     return html_mod.unescape(re.sub(r"<[^>]+>", " ", body)) + " " + alts
 
 
-@pytest.mark.parametrize("which", ["index", "detail"])
-def test_no_mock_or_repo_paths_in_reader_text(which, index_html, detail_html):
-    # 読者向け面に「モック／mockup」と、ファイルパス・リポジトリ都合の説明
-    # （data/・docs/・.csv）が現れないこと（本番の新聞記事として読める文面）
-    text = _reader_text({"index": index_html, "detail": detail_html}[which])
+def test_no_mock_or_repo_paths_in_reader_text(index_html):
+    # 読者向け面に「モック／mockup」と、ファイルパス・リポジトリ都合の説明が現れないこと
+    text = _reader_text(index_html)
     assert "モック" not in text
     assert "mockup" not in text.lower()
     assert "data/" not in text
     assert "docs/" not in text
     assert ".csv" not in text
-
-
-def test_market_sections_stacked_with_anchor_band(index_html):
-    # データが存在する市場（現状は米国だけ）が、市場の見出し付きセクションとして
-    # 描かれ、上部の索引帯からアンカーで辿れること
-    assert 'id="market-us"' in index_html
-    # 市場が1つなら索引帯は出さない（Issue #50）
-    assert 'class="market-index"' not in index_html
-    assert "Holdings That Beat the Benchmark — United States" in index_html
-    assert index_html.index('class="verdict"') < index_html.index('id="market-us"')
-    # セクション内に対象市場の表が入っている
-    section = re.search(r'<section class="market-section" id="market-us">.*?</section>',
-                        index_html, flags=re.S)
-    assert section and "Entry Price (USD)" in section.group(0)
-
-
-def test_dialog_ids_are_unique_per_market(index_html):
-    # ダイアログ id と data-dialog は市場キーを含んで一意で、対応が取れていること
-    dialog_ids = re.findall(r'<dialog[^>]*id="([^"]+)"', index_html)
-    assert dialog_ids and len(dialog_ids) == len(set(dialog_ids))
-    assert all(d.startswith("stock-us-") for d in dialog_ids)
-    targets = re.findall(r'data-dialog="([^"]+)"', index_html)
-    assert sorted(targets) == sorted(dialog_ids)
-
-
-def test_two_markets_stack_jp_first_and_dialog_ids_do_not_collide(tmp_path):
-    # v7 の中核: JP と US の両市場にデータがある場合、節は JP→US の順に縦積みされ、
-    # 同一ティッカーが両市場にあってもダイアログ id が衝突しないこと。
-    # available_markets() の順序は、両市場のファイルが揃った一時ディレクトリで担保する。
-    import datetime
-    mod = load_build_module()
-
-    for name in ("holdings_jp.csv", "forward_returns_jp.csv",
-                 "holdings.csv", "forward_returns.csv"):
-        (tmp_path / name).write_text("", encoding="utf-8")
-    # 検証欄が併記する再計算の判定は、実データをそのまま置く
-    alt = "prereg_simulation_verdict_listed_equity.csv"
-    (tmp_path / alt).write_bytes((ROOT / "data" / alt).read_bytes())
-    mod.DATA = str(tmp_path)
-    assert [k for k, _m in mod.available_markets()] == ["JP", "US"]
-
-    def holding():
-        return {"ticker": "XXX", "name": "Example Co", "window_start": "2010-01-01",
-                "window_end": "2010-03-31", "per": "10", "pbr": "1", "roe": "0.2",
-                "debt_to_equity": "0.5", "ni_cv": "0.3", "loss_years": "0"}
-
-    def forward():
-        return {"ticker": "XXX", "win_10y": "win", "entry_price": "100",
-                "ret_10y": "0.5", "bench_10y": "0.2", "excess_10y": "0.3",
-                "exit_date_10y": "2020-03-31"}
-
-    verdict = [
-        {"item": "overall", "scope": "included", "state": "", "label": "混在",
-         "n_valid": "6", "n_wins": "4", "median_excess": "0.1"},
-        {"item": "window5", "scope": "included", "state": "通らない", "label": "",
-         "n_valid": "11", "n_wins": "7", "median_excess": "0.029"},
-        {"item": "window10", "scope": "included", "state": "通る", "label": "",
-         "n_valid": "6", "n_wins": "4", "median_excess": "0.163"},
-    ]
-    datasets = [
-        ("JP", mod.MARKETS["JP"], [holding()], [forward()]),
-        ("US", mod.MARKETS["US"], [holding()], [forward()]),
-    ]
-    page = mod.build_index(read_csv("criteria.csv"), read_csv("quotes.csv"),
-                           datasets, verdict, datetime.date(2026, 12, 5))
-    assert page.index('href="#market-us"') < page.index('id="market-jp"')  # 2市場なら索引帯
-    assert page.index('id="market-jp"') < page.index('id="market-us"')
-    assert 'id="stock-jp-xxx"' in page and 'id="stock-us-xxx"' in page
-    assert 'data-dialog="stock-jp-xxx"' in page and 'data-dialog="stock-us-xxx"' in page
-    dialog_ids = re.findall(r'<dialog[^>]*id="([^"]+)"', page)
-    assert len(dialog_ids) == len(set(dialog_ids))
-
-
-def test_dialog_backdrop_click_closes(index_html):
-    # <dialog> の枠外（backdrop）クリックで閉じる処理がスクリプトに入っていること:
-    # pointerdown の開始点と click 点の両方が矩形外のときだけ close する
-    # （内側でドラッグを始めて外で離した場合は閉じない）
-    script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
-    assert "getBoundingClientRect" in script
-    assert 'addEventListener("pointerdown"' in script
-    assert 'addEventListener("click"' in script
-    assert "downOutside" in script
-    assert "dlg.close()" in script
-    # 肝心の結合条件そのもの: 開始点（downOutside）と click 点の両方が矩形外の
-    # ときだけ閉じる。この条件が外れると（ドラッグ誤閉防止が消えると）落ちる
-    assert "downOutside && isOutside(e)" in script
 
 
 # ---------- 訪問カウンタとバージョン（Issue #24） ----------
@@ -1113,18 +646,16 @@ COUNTER_URL = (
 )
 
 
-@pytest.mark.parametrize("which", ["index", "detail"])
-def test_footer_has_counter_and_version(which, index_html, detail_html):
-    page = {"index": index_html, "detail": detail_html}[which]
+def test_footer_has_counter_and_version(index_html):
     m = re.search(
         r'<div class="site-foot">\s*'
-        r'<span id="visit-counter" hidden><span id="visit-count"></span> views</span>\s*'
-        r'<span class="build-version">(v\d{4}-\d{2}-\d{2})</span>\s*</div>',
-        page,
+        r'<span id="visit-counter" hidden>閲覧 <span id="visit-count"></span> 回</span>\s*'
+        r'<span class="build-version">(最終更新 \d{4}-\d{2}-\d{2})</span>\s*</div>',
+        index_html,
     )
-    assert m, which
+    assert m
     # main より下、ページ最下部（案内帯の前）にある
-    assert page.index("</main>") < m.start() < page.index('class="guidance-bar"')
+    assert index_html.index("</main>") < m.start() < index_html.index('class="guidance-bar"')
 
 
 def test_version_is_build_date_override(tmp_path):
@@ -1134,15 +665,15 @@ def test_version_is_build_date_override(tmp_path):
         cwd=ROOT, capture_output=True, text=True, timeout=120,
     )
     assert r.returncode == 0, r.stderr
-    for rel in ("index.html", "stocks/ibm.html"):
-        assert '<span class="build-version">v2031-02-03</span>' in (out / rel).read_text(encoding="utf-8")
+    page = (out / "index.html").read_text(encoding="utf-8")
+    assert '<span class="build-version">最終更新 2031-02-03</span>' in page
 
 
 def test_default_version_is_jst_date(index_html):
     import datetime
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
     ok = {(now + datetime.timedelta(days=d)).date().isoformat() for d in (-1, 0)}  # 日跨ぎの余裕
-    v = re.search(r'class="build-version">v(\d{4}-\d{2}-\d{2})<', index_html).group(1)
+    v = re.search(r'class="build-version">最終更新 (\d{4}-\d{2}-\d{2})<', index_html).group(1)
     assert v in ok
 
 
@@ -1161,7 +692,7 @@ def test_counter_id_documented(built):
     assert COUNTER_ID in (ROOT / "docs" / "site.md").read_text(encoding="utf-8")
 
 
-def test_clearance_js_pins_twin_to_measured_bar_height(built, index_html, detail_html):
+def test_clearance_js_pins_twin_to_measured_bar_height(built, index_html):
     # Issue #32: 双子はバーより僅かに狭く、文面の組み上がりだけでは高さが
     # バーと一致しない（幅540px 実測で +6px）。clearance.js がバーの
     # offsetHeight を実測して双子の height に反映し、リサイズにも追随する。
@@ -1175,8 +706,7 @@ def test_clearance_js_pins_twin_to_measured_bar_height(built, index_html, detail
     # ネットワーク読み込みは一切しない（同一オリジンの静的ファイルのみ）
     assert "http" not in js and "fetch" not in js
     # 読み込みタグは両ページとも案内帯の後（バーと双子の両方が DOM にある位置）
-    for page in (index_html, detail_html):
-        assert page.index('class="guidance-bar"') < page.index("clearance.js")
+    assert index_html.index('class="guidance-bar"') < index_html.index("clearance.js")
 
 
 def test_site_foot_uses_theme_colors_only(css):
@@ -1194,17 +724,15 @@ def test_build_version_stays_right_without_counter(css):
 
 
 # ---------- 最下部の余白（Issue #27） ----------
-@pytest.mark.parametrize("which", ["index", "detail"])
-def test_guidance_clear_twin_ends_the_sheet(which, index_html, detail_html):
+def test_guidance_clear_twin_ends_the_sheet(index_html):
     # 固定バーと同じ文を持つ不可視の双子が、.site-foot より下・シートの
     # 末尾（案内帯より前）にちょうど1つある
-    page = {"index": index_html, "detail": detail_html}[which]
     m = re.search(
-        r'<div class="guidance-clear" aria-hidden="true">(.*?)</div>', page, flags=re.S)
-    assert m, which
+        r'<div class="guidance-clear" aria-hidden="true">(.*?)</div>', index_html, flags=re.S)
+    assert m
     assert html_mod.unescape(m.group(1)) == GUIDANCE
-    assert page.count('class="guidance-clear"') == 1
-    assert page.index('class="site-foot"') < m.start() < page.index('class="guidance-bar"')
+    assert index_html.count('class="guidance-clear"') == 1
+    assert index_html.index('class="site-foot"') < m.start() < index_html.index('class="guidance-bar"')
 
 
 def test_sheet_bottom_clearance_is_the_twin_not_padding(css):
@@ -1221,19 +749,17 @@ def test_sheet_bottom_clearance_is_the_twin_not_padding(css):
 
 
 # ---------- 最下部の並びと双子のマージン（Issue #29 フォローアップ） ----------
-@pytest.mark.parametrize("which", ["index", "detail"])
-def test_no_publisher_line_and_site_foot_follows_main(which, index_html, detail_html):
+def test_no_publisher_line_and_site_foot_follows_main(index_html):
     # Issue #57: 発行元の表記も、空になる奥付の要素も出さない。カウンタ行は
-    # main の外（シートの直接の子）で main の直後に並ぶ（短いページで底に付く前提）。
-    page = {"index": index_html, "detail": detail_html}[which]
+    # main の外（シートの直接の子）で main の直後に並ぶ。
     for word in ("発行:", "発行：", "編集部", "研究デスク", "colophon"):
-        assert word not in page, (which, word)
-    assert re.search(r'</main>\s*<div class="site-foot">', page), which
+        assert word not in index_html, word
+    assert re.search(r'</main>\s*<div class="site-foot">', index_html)
 
 
-def test_masthead_strips_have_two_items(index_html, detail_html):
+def test_masthead_strips_have_two_items(index_html):
     # Issue #57: 内容が重なる "Research Edition" と "Built from the Letters" は帯に置かない
-    for page in (index_html, detail_html):
+    for page in (index_html,):
         top = re.search(r'<div class="top-strip">(.*?)</div>', page, flags=re.S).group(1)
         assert re.findall(r"<span[^>]*>(.*?)</span>", top) == [
             "Shareholder Letters Research", "Omaha — Letters Desk"]

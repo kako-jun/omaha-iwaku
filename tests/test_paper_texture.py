@@ -5,7 +5,7 @@
   点と線: 暗い点の割合と、細長い暗部（繊維）の数の上限
   繰り返し: 画像の内部に周期が無い。上下の鏡像でない（左右は test_build_site）
   平均色: soft-light で合成した後の色
-  中折れ: 最後の銘柄節だけに付く（市場 0/1/2）、詳細ページと印刷で出ない、
+  中折れ: 検証の直後に1本だけ付き、印刷で出ない、
           ポインタを受けず本文の後ろ、横はみ出しを作らない、上が明るく下が影
   再現と配布: 生成スクリプトの出力と一致、素材 art/ は dist に入らない
 観点（非適用・別の場所）
@@ -15,11 +15,9 @@
 画像の依存（numpy / Pillow）が無ければ skip せず失敗する。
 しきい値の横の「実測」はコミット済みの画像の値。
 """
-import datetime
 import re
 import subprocess
 import sys
-from html.parser import HTMLParser
 from pathlib import Path
 
 import numpy as np
@@ -31,7 +29,7 @@ ASSETS = ROOT / "site" / "assets"
 CSS = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
 PAPERS = ("paper.webp", "paper-grain.webp", "paper-fold.webp")
 LUMA = np.array([0.299, 0.587, 0.114])
-FOLD_SELECTOR = ".market-section:not(:has(~ .market-section)) > .fold"
+FOLD_SELECTOR = ".fold"
 
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_site  # noqa: E402
@@ -154,62 +152,14 @@ def test_composited_mean_colour_matches_paper(sheet):
 
 
 # ---------- 中折れ: DOM ----------
-class Sections(HTMLParser):
-    VOID = {"meta", "link", "br", "img", "input", "hr", "source", "col", "wbr"}
-
-    def __init__(self, html):
-        super().__init__()
-        self.stack, self.found, self.serial = [("root", 0)], [], 0
-        self.feed(html)
-
-    def handle_starttag(self, tag, attrs):
-        self.serial += 1
-        if "market-section" in (dict(attrs).get("class") or "").split():
-            self.found.append((dict(attrs).get("id"), tuple(self.stack)))
-        if tag not in self.VOID:
-            self.stack.append((tag, self.serial))
-
-    def handle_endtag(self, tag):
-        for i in range(len(self.stack) - 1, 0, -1):
-            if self.stack[i][0] == tag:
-                del self.stack[i:]
-                return
 
 
-def index_with(keys):
-    holdings = build_site.load_csv("holdings.csv")
-    forward = build_site.load_csv("forward_returns.csv")
-    datasets = [(k, build_site.MARKETS[k], holdings, forward) for k in keys]
-    day = datetime.date(2026, 12, 9)
-    return build_site.build_index(
-        build_site.load_csv("criteria.csv"), build_site.load_csv("quotes.csv"),
-        datasets, build_site.load_csv("prereg_simulation_verdict.csv"), day, day)
-
-
-@pytest.mark.parametrize("keys", [(), ("US",), ("JP", "US")], ids=["0", "1", "2"])
-def test_fold_lands_on_the_last_market_section_only(keys):
-    found = Sections(index_with(keys)).found
-    assert [i for i, _ in found] == [f"market-{k.lower()}" for k in keys]
-    # 全節が main の直下の兄弟なら、「後ろに同じ節が無い」のは最後の1つだけ。
-    # 節ごとに包む要素が入ると、全節に折れが付く。
-    assert len({ancestors for _, ancestors in found}) <= 1
-    assert all(ancestors[-1][0] == "main" for _, ancestors in found)
-    # 目印は各節に1つ。一覧表の後・詳細の前なので、JS 無効で詳細が展開されても
-    # 中折れは一覧の直後に残る。
-    for section in re.findall(r'<section class="market-section".*?</section>', index_with(keys), re.S):
-        assert section.count('class="fold"') == 1
-        listing = section[:section.index("<dialog")]  # 詳細の中の表は数えない
-        assert listing.rindex("</table>") < listing.index('class="fold"')
-
-
-def test_detail_page_has_nothing_to_fold(tmp_path):
+def test_fold_follows_the_verification(tmp_path):
     assert build_site.main(["--out", str(tmp_path), "--build-date", "2026-12-09"]) == 0
-    pages = list((tmp_path / "stocks").glob("*.html"))
-    assert pages
-    for page in pages:
-        html = page.read_text(encoding="utf-8")
-        assert not Sections(html).found
-        assert "paper-fold" not in html
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert page.count('class="fold"') == 1
+    fold = page.index('class="fold"')
+    assert page.index('class="verdict-notes"') < fold < page.index("From the Letters Themselves")
 
 
 # ---------- 中折れ: CSS ----------
@@ -259,7 +209,7 @@ def test_fold_cannot_widen_the_page():
     assert "repeat-x" in d["background"]
 
 
-def test_fold_is_centred_on_the_list_end():
+def test_fold_is_centred_on_its_place_in_the_flow():
     d = fold_rule()
     assert "top" not in d and "bottom" not in d  # 流れの中の位置に置く
     assert d["height"] == "240px" and d["margin-top"] == "-120px"
@@ -269,7 +219,7 @@ def test_fold_is_centred_on_the_list_end():
 
 def test_no_ancestor_of_the_fold_traps_it():
     # 祖先に position や transform があると、左右がページ全幅にならない
-    ancestor = re.compile(r"(^|[\s>+~])(html|body|main|:root|\*|\.sheet|\.market-section)$")
+    ancestor = re.compile(r"(^|[\s>+~])(html|body|main|:root|\*|\.sheet)$")
     for _, selector, d in css_rules(CSS):
         if any(ancestor.search(s.strip()) for s in selector.split(",")):
             assert d.get("position", "static") == "static", selector
@@ -282,13 +232,6 @@ def test_fold_is_not_printed():
              if c == ("@media print",) and s == ".fold"]
     # !important が無いと、後勝ちでも詳細度で本体の規則に負ける
     assert hides == [{"display": "none !important"}]
-
-
-def test_records_laid_out_without_js_do_not_hide_the_fold():
-    # 中折れは本文の後ろに描くので、JS 無効で展開した詳細に地色があると隠れる
-    style = re.search(r"<style>(.*?)</style>", build_site.dialogs_noscript(), re.S).group(1)
-    decls = {s: d for _, s, d in css_rules(style)}[".stock-dialog"]
-    assert decls["background"] == "none"
 
 
 # ---------- 中折れ: 画像 ----------
