@@ -60,6 +60,7 @@ def load(data_dir):
                                key=symbol_order)
                      for y in sorted({r["cohort_year"] for r in us if r["kind"] == "april"})},
         "us_history": group(rows("picks_us_history.csv"), "cik"),
+        "us_debt_checked": {(r["cik"], r["fy_end"]) for r in rows("us_debt_checked.csv")},
         "us_per": group(rows("picks_us_per.csv"), "cik"),
         "us_prices": group(rows("picks_us_prices.csv"), "cik"),
         "us_meta": meta("picks_us.meta.json"),
@@ -334,15 +335,26 @@ def simple_table(heads, rows, cls=""):
 
 # ---------- 米国の詳細 ----------
 
-def history_for(rows, pick):
-    """決算期ごとの値。選んだ時点の判定に使った期は、その時点で分かっていた値にする。"""
+def history_for(rows, pick, checked=()):
+    """決算期ごとの値。選んだ時点の判定に使った期は、その時点で分かっていた値にする。
+
+    借入の総額を確かめた会社（checked は (cik, 期末) の集まり）は、総額の期と一部のタグの期で
+    基準が違うので、直近の判定には総額の期だけ、過去の選定にはそれ以外だけの借入を出す。
+    """
     def own(r):
         return (r["cohort_year"], r["kind"]) == (pick["cohort_year"], pick["kind"])
 
     chosen = {}
     for r in sorted(rows, key=lambda r: (own(r), r["as_of"])):
         chosen[r["fy_end"]] = r
-    return [chosen[k] for k in sorted(chosen)]
+    checked_ends = {end for cik, end in checked if cik == pick.get("cik")}
+    out = []
+    for end in sorted(chosen):
+        r = chosen[end]
+        if checked_ends and (r["kind"] == "latest" and end in checked_ends) != (pick["kind"] == "latest"):
+            r = dict(r, debt_usd="", debt_to_equity="")
+        out.append(r)
+    return out
 
 
 def price_path(prices, pick):
@@ -418,7 +430,9 @@ def us_conditions(pick):
     per_line = (f"まんなかの値<br>{fmt(pick['per_median'])}倍以下" if pick["per_basis"] == "ftd"
                 else "低いほうの半分")
     if pick["financial_debt_rule_skipped"] == "1":
-        de = ["負債÷自己資本", "—", "当てはめない<br>（銀行や保険など）"]
+        # 借入のタグが一部しか取れない値は実際より小さいので出さない
+        value = "—" if "(partial)" in pick["debt_tag"] else fmt(pick["debt_to_equity"], ".2f", suffix="倍")
+        de = ["負債÷自己資本", value, "当てはめない<br>（銀行や保険など）"]
     else:
         de = ["負債÷自己資本", fmt(pick["debt_to_equity"], ".2f", suffix="倍"),
               f"まんなかの値<br>{fmt(pick['debt_to_equity_median'], '.2f')}倍以下"]
@@ -439,7 +453,11 @@ def us_detail(data, pick):
     mark = None if latest else year_frac(pick["as_of"])
     # 決算期の軸では、選定に使った最後の期と次の期のあいだに印を置く
     fiscal_mark = None if latest else fiscal_x(pick["ref_fy_end"]) + 0.5
-    history = history_for(data["us_history"].get(pick["cik"], []), pick)
+    history = history_for(data["us_history"].get(pick["cik"], []), pick, data["us_debt_checked"])
+    financial = pick["financial_debt_rule_skipped"] == "1"
+    # 金融業で借入のタグが一部しか取れない回は、条件の欄と同じく図と表にも出さない
+    if financial and "(partial)" in pick["debt_tag"]:
+        history = [dict(r, debt_usd="", debt_to_equity="") for r in history]
     per = sorted((r for r in data["us_per"].get(pick["cik"], []) if num(r["per_ftd"]) is not None),
                  key=lambda r: r["ftd_price_date"])
 
@@ -451,7 +469,8 @@ def us_detail(data, pick):
 
     figures = [
         metric_figure("ROE", series("roe", 100, "%"), fiscal_mark, "%"),
-        metric_figure("負債÷自己資本", series("debt_to_equity", 1, "倍"), fiscal_mark, "倍",
+        metric_figure("負債÷自己資本" + ("・条件の対象外" if financial else ""),
+                      series("debt_to_equity", 1, "倍"), fiscal_mark, "倍",
                       empty="負債の値が提出書類から取れない"),
         metric_figure("純利益", series("net_income_usd", 1e-8, "億ドル"), fiscal_mark, "億ドル", bars=True),
         metric_figure("PER", [(year_frac(r["ftd_price_date"]), num(r["per_ftd"]),

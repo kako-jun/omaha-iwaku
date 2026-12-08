@@ -243,3 +243,39 @@ def test_missing_price_chart_says_why(rows, reason):
 def test_years_are_a_single_column_in_order():
     css = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
     assert "grid-auto-flow" not in css and ".pick-years {" not in css
+
+
+# ---------- 借入の総額を確かめた会社（データ修正 #79 の取り込み） ----------
+
+
+def test_checked_debt_is_never_drawn_beside_partial_tag_values():
+    data = site_picks.load(str(ROOT / "data"))
+    checked = data["us_debt_checked"]
+    for row in US:
+        if row["cik"] not in {cik for cik, _ in checked}:
+            continue
+        for h in site_picks.history_for(data["us_history"][row["cik"]], row, checked):
+            if not h["debt_to_equity"]:
+                continue
+            total = h["kind"] == "latest" and (row["cik"], h["fy_end"]) in checked
+            assert total == (row["kind"] == "latest"), (row["ticker"], row["cohort_year"], h["fy_end"])
+
+
+def test_latest_detail_shows_the_same_debt_ratio_as_the_judgement():
+    data = site_picks.load(str(ROOT / "data"))
+    for row in data["us_latest"]:
+        history = site_picks.history_for(data["us_history"][row["cik"]], row, data["us_debt_checked"])
+        at_ref = next(h for h in history if h["fy_end"] == row["ref_fy_end"])
+        assert at_ref["debt_to_equity"] == row["debt_to_equity"] or (
+            abs(float(at_ref["debt_to_equity"]) - float(row["debt_to_equity"])) < 1e-9), row["ticker"]
+
+
+def test_financial_company_shows_its_ratio_as_outside_the_condition():
+    data = site_picks.load(str(ROOT / "data"))
+    row = next(r for r in data["us_latest"] if r["ticker"] == "ATLC")
+    value, line = site_picks.us_conditions(row)[1][1:]
+    assert value == f"{float(row['debt_to_equity']):.2f}倍" and "当てはめない" in line
+    assert "負債÷自己資本・条件の対象外" in site_picks.us_detail(data, row)
+    partial = next(r for r in US if r["financial_debt_rule_skipped"] == "1" and "(partial)" in r["debt_tag"])
+    assert site_picks.us_conditions(partial)[1][1] == "—"
+    assert "負債の値が提出書類から取れない" in site_picks.us_detail(data, partial)

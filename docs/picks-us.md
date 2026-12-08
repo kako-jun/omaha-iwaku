@@ -74,7 +74,7 @@ Issue #66 のためのデータの定義。作るのは `scripts/build_picks_us.
 
 ## 紙面での扱い（Issue #73）
 
-[site.md](site.md) の v24。紙面は後からの再現であることを年ごとの一覧に1回書く。`ticker` は出さず `ftd_symbol` を出す。`per_basis=prereg_yahoo` の行の `per_median` は Yahoo の株価から出た値なので出さない。`picks_us*.csv` を作り直したら、`data/site_dates.json` の日付も直す。
+[site.md](site.md) の v24。紙面は後からの再現であることを年ごとの一覧に1回書く。`ticker` は出さず `ftd_symbol` を出す。`per_basis=prereg_yahoo` の行の `per_median` は Yahoo の株価から出た値なので出さない。借入の総額を確かめた会社（`us_debt_checked.csv`）は、取れたタグだけの期と総額の期を同じ図と表に並べない（直近の詳細は総額の期だけ、年の詳細はそれ以外の借入だけを出す）。金融業の借入の倍率は条件の対象外として出し、`(partial)` の回は条件欄・図・表のどれにも出さない。`picks_us*.csv` を作り直したら、`data/site_dates.json` の日付も直す。
 
 ## 出力
 

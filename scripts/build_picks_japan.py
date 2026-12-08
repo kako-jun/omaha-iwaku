@@ -14,7 +14,7 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 COLUMNS = ("sec_code", "name", "edinet_code", "doc_id", "industry", "financial", "accounting_standard",
-           "period_end", "roe", "debt_to_equity", "ni_periods", "loss_years", "ni_cv", "per")
+           "period_end", "roe", "debt_to_equity", "debt_basis", "ni_periods", "loss_years", "ni_cv", "per", "judgement")
 HISTORY_COLUMNS = ("sec_code", "period_end_month", "net_income_jpy")
 
 
@@ -33,6 +33,8 @@ def build(screen_dir, records_path, out_dir):
         passed = sorted(csv.DictReader(f), key=lambda r: r["sec_code"])
     if len(passed) != summary["n_pass"]["all"]:
         raise ValueError("passed.csv の社数が summary.json と合わない")
+    if any(r["judgement"] != "pass" for r in passed):
+        raise ValueError("passed.csv に該当でない会社がある")
     wanted = {r["doc_id"] for r in passed}
     records = {}
     with open(records_path, encoding="utf-8") as f:

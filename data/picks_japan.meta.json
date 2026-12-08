@@ -1,11 +1,11 @@
 {
  "as_of": "2026-12-08",
  "n_population": 711,
- "n_pass": 10,
+ "n_pass": 15,
  "thresholds": {
   "size_jpy": 300000000000,
   "roe_quantile_min": 0.75,
-  "debt_to_equity_median": 0.42891601664190737,
+  "debt_to_equity_median": 0.4011962219032557,
   "ni_cv_median": 0.31639184947753773,
   "per_median": 14.4
  },
