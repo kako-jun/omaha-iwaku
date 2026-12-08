@@ -484,6 +484,8 @@ a:focus-visible,
 .verdict p.verdict-warning { font-weight: 700; }
 .verdict .verdict-note { display: block; font-size: 10px; font-weight: 400; letter-spacing: 0; }
 .verdict td:first-child { white-space: nowrap; }
+/* Break Japanese headline lines between phrases where the browser can. */
+.verdict h2, .verdict p.verdict-summary { word-break: auto-phrase; }
 /* v5: a verdict word (「通らない」 / 「通る」) is never split across lines:
    nowrap keeps the whole word on one line instead of orphaning its
    final 「い」 on the next line at narrow widths. */

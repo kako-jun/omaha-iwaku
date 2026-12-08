@@ -168,7 +168,7 @@ kako の指摘（2026-12-09）: 「通る」「窓」など直訳の不自然な
 - 検証欄の要約文は現在の結果に合わせて書いてある。判定が変わるか、10年の勝率が下限ちょうどでなくなったら、ビルドが失敗する（文を書き直す）。
 - 要約の10年側は「勝っていた」と言い切らない。[simulation-results.md](simulation-results.md) の読み方（勝率が境界ちょうど、頑健とは言えない）に合わせる。
 
-- 重量: dist 総量 367,545 bytes（index.html 61,997 / style.css 27,327 / stocks/ibm.html 12,404）。
+- 重量: dist 総量 367,689 bytes（index.html 61,997 / style.css 27,471 / stocks/ibm.html 12,404）。
 
 ### 用語表
 
