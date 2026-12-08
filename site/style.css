@@ -202,7 +202,6 @@ h2.section-title {
 }
 .section-head .section-sub { font-size: 12px; margin: 0; line-height: 1.4; }
 
-.lead-text .verdict { margin: 10px 0 0; }
 @media (max-width: 620px) {
   .sheet { padding: 10px 12px 0; border-left: none; border-right: none; }
 
@@ -325,32 +324,155 @@ blockquote footer {
 blockquote footer .source-link { white-space: nowrap; }
 
 /* ---------- Two columns at PC width (v11, Issue #37) ---------- */
-/* The lead and the verdict box across the page; below them the scene on the
-   left and the year table on the right. */
+/* The front: headline and summary beside the scene. Inside the U.S. page the
+   verdict box runs across in two columns of its own (Issue #70). */
 @media (min-width: 1000px) {
-  .lead-split {
-    display: grid;
-    /* Issue #70: the verdict box runs across the page in two columns of its
-       own; the scene and the year table share the row below it, so neither
-       side of the page is left with a hole. */
-    grid-template-columns: 5fr 7fr;
-    column-gap: 22px;
-    margin: 12px 0 4px;
-  }
-  .lead-split .lead-text { grid-column: 1 / -1; grid-row: 1; }
-  .lead-split .lead-text .verdict { margin: 0; display: grid; grid-template-columns: 5fr 6fr; column-gap: 26px; align-content: start; }
-  .lead-split .verdict h2 { grid-column: 1 / -1; }
-  .lead-split .verdict-how h3:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  .lead-split { display: grid; grid-template-columns: 7fr 5fr; column-gap: 22px; margin: 12px 0 0; }
+  .lead-split .lead-text { display: flex; flex-direction: column; justify-content: space-between; }
+  .lead-split .lead-headline { margin: 0; font-size: 55px; }
+  .lead-split .standfirst { font-size: 18px; margin: 8px 0; }
+  .lead-split .lead-text > ul { font-size: 16px; line-height: 1.7; margin: 0; }
+  .lead-split .scene { margin: 0; }
+  .lead-split .scene img { width: min(400px, 100%); }
+  .market .verdict { display: grid; grid-template-columns: 5fr 6fr; column-gap: 26px; align-content: start; }
+  .market .verdict h2 { grid-column: 1 / -1; }
+  .market .verdict-how h3:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
   /* The result is the short column: set it large so it fills the box. */
-  .lead-split .verdict-result { display: flex; flex-direction: column; }
-  .lead-split .verdict p.verdict-lead { font-size: 24px; margin-top: 0; }
-  .lead-split .verdict-result table { flex: 1; font-size: 16px; }
-  .lead-split .verdict-result .verdict-note { font-size: 11px; }
-  /* Stretched so the scene and the table end on the same line. */
-  .lead-split .scene { grid-column: 1; grid-row: 2; margin: 12px 0 0; display: flex; flex-direction: column; justify-content: center; }
-  .lead-split .years { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; margin: 12px 0 0; }
-  .lead-split .years table { flex: 1; }
+  .market .verdict-result { display: flex; flex-direction: column; }
+  .market .verdict p.verdict-lead { font-size: 24px; margin-top: 0; }
+  .market .verdict-result table { flex: 1; font-size: 16px; }
+  .market .verdict-result .verdict-note { font-size: 11px; }
 }
+
+/* ---------- Market pages (Issue #73) ---------- */
+/* Section fronts, not buttons: nameplate type between rules; the chosen
+   page carries the heavy rule. */
+.market-tabs { display: flex; margin: 18px 0 0; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.market-tabs[hidden] { display: none; }
+.market-tabs a {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding: 8px 4px 4px;
+  border-bottom: 7px solid transparent;
+  text-decoration: none;
+}
+.market-tabs a + a { border-left: 1px solid var(--ink); }
+/* Narrow: both names stack the same way, so the two fronts stay level. */
+@media (max-width: 620px) { .market-tabs a { flex-direction: column; align-items: center; } }
+.tab-en { font-size: clamp(18px, 3vw, 30px); font-weight: 400; text-transform: uppercase; letter-spacing: 0.06em; }
+.tab-ja { font-size: 13px; letter-spacing: 0.2em; white-space: nowrap; }
+.market-tabs a[aria-selected="true"] { border-bottom-color: var(--ink); }
+.market-tabs a[aria-selected="true"] span { font-weight: 900; }
+.market-name { margin: 18px 0 0; padding: 6px 0 4px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); font-size: 24px; font-weight: 900; }
+.market[hidden] { display: none; }
+.tabbed .market-name { display: none; }
+.market .verdict { margin: 10px 0 4px; }
+
+.picks { margin: 16px 0 0; border-top: 3px solid var(--ink); }
+.picks h3 { margin: 4px 0 0; font-size: 18px; font-weight: 900; }
+.count { font-size: 13px; font-weight: 400; margin-left: 0.6em; white-space: nowrap; }
+.picks > ul { margin: 4px 0 8px; padding-left: 1.4em; font-size: 12px; line-height: 1.5; }
+.picks-table table { table-layout: fixed; }
+.picks-table th, .picks-table td { overflow-wrap: anywhere; }
+.picks-table tbody th { font-weight: 400; }
+.picks-table tbody tr:last-child th { border-bottom: 2px solid var(--ink); }
+.picks-table thead th { vertical-align: bottom; letter-spacing: 0; }
+.picks-table .name a { text-decoration-thickness: 1px; }
+.picks-table .code { font-family: var(--num); font-weight: 700; }
+.picks-table .state { display: block; text-align: center; font-family: var(--serif); font-size: 11px; }
+.picks-table tr[data-detail] { cursor: pointer; }
+.picks-table tr[data-detail]:hover, .picks-table tr[data-detail]:focus-within { background: var(--ink); color: var(--paper); }
+.picks-table tr[data-detail]:hover a, .picks-table tr[data-detail]:focus-within a { color: var(--paper); }
+/* Widths sit on the head cells, in px: the squeezed head of a second pane has
+   a zero font size. The company name takes what is left. */
+.picks-table .col-code { width: 54px; }
+.picks-table .col-roe { width: 62px; }
+.picks-table .col-de { width: 68px; }
+.picks-table .col-per { width: 50px; }
+.picks-table .col-industry { width: 130px; }
+.picks-table .col-term { width: 110px; }
+.picks-jp .col-per { width: 80px; }
+@media (max-width: 699px) {
+  .picks-jp .col-industry, .picks-jp .col-term, .picks-jp .industry, .picks-jp .term { display: none; }
+}
+@media (max-width: 479px) {
+  .picks-table table { font-size: 11.5px; }
+  .picks-table thead th { font-size: 10px; }
+  .picks-table th, .picks-table td { padding-right: 3px; }
+  .picks-table .col-code { width: 44px; }
+  .picks-table .col-roe { width: 46px; }
+  .picks-table .col-de { width: 55px; }
+  .picks-table .col-per { width: 40px; }
+  .picks-jp .col-per { width: 58px; }
+}
+@media (min-width: 1000px) {
+  .picks-table.panes { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: start; }
+}
+/* One column: the two halves read as one table. The second head is squeezed
+   rather than removed, so it keeps naming the columns to screen readers. */
+@media screen and (max-width: 999px) {
+  .picks-table.panes table:first-child tbody tr:last-child > * { border-bottom: 0; }
+  .picks-table.panes table + table thead th { height: 0; padding-top: 0; padding-bottom: 0; border: 0; font-size: 0; line-height: 0; }
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Years: an index in columns; the opened year takes the whole width. */
+.pick-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; column-gap: 18px; align-items: start; }
+@media (min-width: 700px) { .pick-years { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pick-year { border-top: 1px solid var(--ink); min-width: 0; }
+.pick-year[open] { grid-column: 1 / -1; }
+/* A closed year's table must not widen the page from its narrow cell
+   (Firefox and WebKit count hidden content in the scroll width). */
+.pick-year:not([open]) .picks-table { display: none; }
+.pick-year summary { cursor: pointer; padding: 7px 0; font-weight: 700; font-size: 14px; }
+.pick-year summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pick-year .picks-table { margin-bottom: 12px; }
+.source { margin: 10px 0 0; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* ---------- Company details ---------- */
+#company-dialog {
+  width: min(900px, calc(100vw - 16px));
+  max-height: calc(100vh - 100px);
+  max-height: calc(100dvh - 100px);
+  margin-top: 12px;
+  padding: 8px 16px 14px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#company-dialog form { position: sticky; top: -8px; display: flex; justify-content: flex-end; background: var(--paper); z-index: 1; }
+.dialog-close { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px 0 6px 12px; }
+.company-detail h2 { margin: 6px 0 0; font-size: 24px; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
+.company-sub { margin: 2px 0 8px; font-size: 13px; }
+.company-detail h3 { margin: 0 0 4px; font-size: 14px; }
+.company-detail .conditions tbody th { white-space: normal; }
+.company-detail tbody tr:last-child th { border-bottom: 2px solid var(--ink); }
+/* Side by side, the shorter table stretches its rows so both end together. */
+.charts, .company-tables { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 22px; margin-top: 14px; }
+.company-tables > table, .charts > div > table { height: 100%; }
+@media (min-width: 700px) { .charts, .company-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.charts figure { margin: 0; border-top: 1px solid var(--ink); }
+.charts figcaption { font-weight: 700; font-size: 13px; padding: 3px 0; }
+.charts svg { display: block; width: 100%; height: auto; font-family: var(--num); font-size: 10px; fill: var(--ink); }
+.charts .grid { stroke: var(--ink); stroke-width: 0.5; stroke-dasharray: 1 3; }
+.charts .y-tick { text-anchor: end; }
+.charts .x-tick { text-anchor: middle; }
+.charts .series { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.charts .series.index { stroke-width: 1.5; stroke-dasharray: 5 3; }
+.charts .dot { stroke: var(--paper); stroke-width: 1; }
+.charts .mark { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 2; }
+.legend { display: flex; gap: 16px; margin: 0; font-size: 12px; }
+.legend span::before { content: ""; display: inline-block; width: 22px; margin-right: 5px; vertical-align: middle; border-top: 2px solid var(--ink); }
+.legend .key-index::before { border-top-style: dashed; }
+.price-result { display: flex; flex-direction: column; border-top: 1px solid var(--ink); padding-top: 3px; }
+.price-result table { flex: 1; font-size: 15px; }
+.price-result ul { margin: 8px 0 0; padding-left: 1.4em; font-size: 12px; line-height: 1.5; }
 
 /* v5: strict kinsoku, stated on the Japanese prose itself (standfirst,
    section notes, captions and verdict text), so a
@@ -505,10 +627,11 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
   .guidance-bar { position: static; background: none; color: var(--ink); border-top: 1px solid var(--ink); }
   .guidance-clear { display: none; }
   .verdict { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .market-tabs { display: none; }
 }
 
-/* v17 (Issue #41): the half-fold. It follows the verification (Issue #60; once the
-   list of matching stocks exists, that list), not a screen position, so it is there at every
+/* v17 (Issue #41): the half-fold. It follows the list of matching stocks
+   (Issue #73), not a screen position, so it is there at every
    width. No ancestor is positioned: left/right therefore span the whole page
    (no vw, no horizontal scroll), while the vertical position stays where the
    element falls in the flow. It is painted behind all text and ignores the
@@ -537,6 +660,7 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
      reversed-out (paper on ink) text. */
   body { position: relative; text-shadow: 0 0 .55px color-mix(in srgb, var(--ink) 75%, transparent); }
   .verdict, .guidance-bar, .years .lost { text-shadow: none; }
+  .picks-table tr[data-detail]:hover, .picks-table tr[data-detail]:focus-within { text-shadow: none; }
 
   /* Paper-coloured specks over the whole sheet: invisible on paper, thin
      spots on ink. The three tile sizes do not share a period. */
@@ -567,7 +691,8 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
   /* Rules that swell, fade and break. Only the border painting changes. */
   .date-strip { border-image: url("assets/ink-rule-hl0.webp") 10 0 6 0 / 5px 0 3px 0 / 1px 0 repeat; }
   .section-head { border-image: url("assets/ink-rule-hl1.webp") 10 0 6 0 / 5px 0 3px 0 / 1px 0 repeat; }
-  .years { border-image: url("assets/ink-rule-hl2.webp") 10 0 6 0 / 5px 0 0 0 / 1px 0 0 0 repeat; }
+  .years, .picks { border-image: url("assets/ink-rule-hl2.webp") 10 0 6 0 / 5px 0 0 0 / 1px 0 0 0 repeat; }
+  .market-tabs, .market-name { border-image: url("assets/ink-rule-hl0.webp") 10 0 6 0 / 5px 0 3px 0 / 1px 0 repeat; }
   .top-strip { border-image: url("assets/ink-rule-ll0.webp") 6 0 / 0 0 3px 0 / 0 0 1px 0 repeat; }
   .standfirst { border-image: url("assets/ink-rule-ll1.webp") 6 0 / 0 0 3px 0 / 0 0 1px 0 repeat; }
   .quote-group { border-image: url("assets/ink-rule-ll1.webp") 6 0 / 3px 0 0 0 / 1px 0 0 0 repeat; }
@@ -606,6 +731,6 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
   .verdict, .guidance-bar { background-image: none; }
   /* The inked rules carry their own dark colour: on a forced dark palette
      they would vanish, so the plain borders come back. */
-  .date-strip, .section-head, .years, .top-strip, .standfirst, .quote-group:nth-of-type(n),
+  .date-strip, .section-head, .years, .picks, .market-tabs, .market-name, .top-strip, .standfirst, .quote-group:nth-of-type(n),
   .scene, .sheet, .verdict { border-image: none; }
 }

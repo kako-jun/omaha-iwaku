@@ -6,7 +6,7 @@
   勝敗    win 列と「勝ち・負け」の対応。超過の符号とも一致
   整合    開始年の数・勝った数・超過の中央値が検証欄の集計と一致し、
           合わなければビルドを止める
-  配置    DOM は挿絵 → 検証欄 → 年の表（1列表示の順）。2列では挿絵の下
+  配置    米国の面の中で、検証欄 → 年の表（Issue #73）
 """
 import csv
 import importlib.util
@@ -91,8 +91,7 @@ def test_build_stops_when_the_table_and_the_summary_disagree(column):
 def test_order_and_placement(tmp_path):
     assert load_build_site().main(["--out", str(tmp_path)]) == 0
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
-    order = [page.index(f'class="{c}"') for c in ("scene", "verdict", "years", "fold")]
+    order = [page.index(c) for c in ('class="scene"', 'id="us"', 'class="verdict"', 'class="years"',
+                                     'id="japan"', 'class="fold"')]
     assert order == sorted(order)
     assert "持っていた期間全体の増減率（%、配当込み）" in page and "S&amp;P500" in page
-    css = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
-    assert ".lead-split .years { grid-column: 2; grid-row: 2;" in css

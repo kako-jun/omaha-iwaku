@@ -2,7 +2,7 @@
 
 > 情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。
 
-「オマハ曰く / The Omaha Iwaku」のサイト。英国タブロイド／FT 紙面の文法で組んだ新聞の第一面1枚だけの静的サイトである。載せるのは、手紙から取った基準、その条件で米国株を買っていたらどうなったか、（今後）今日当てはまる株（[README](../README.md) の「このサイトの目的」）。**バークシャーが実際に買った銘柄は紙面に書かない**（v19）。題字・大きな見出しは英語、本文・表の列名は日本語。読者向けの面にはファイルパスを出さない。掲載する内容はすべてリポジトリのデータ（`data/*.csv`）と文書から作っている。下の v8〜v18 の節は変更の記録で、銘柄の一覧・詳細ページ・チャートに関する記述は v19 で無くなった。
+「オマハ曰く / The Omaha Iwaku」のサイト。英国タブロイド／FT 紙面の文法で組んだ新聞の第一面1枚だけの静的サイトである。載せるのは、手紙から取った基準、その条件で米国株を買っていたらどうなったか、今当てはまる米国と日本の株（[README](../README.md) の「このサイトの目的」）。**バークシャーが実際に買った銘柄は紙面に書かない**（v19）。題字・大きな見出しは英語、本文・表の列名は日本語。読者向けの面にはファイルパスを出さない。掲載する内容はすべてリポジトリのデータ（`data/*.csv`）と文書から作っている。下の v8〜v23 の節は変更の記録で、v18 以前の銘柄の一覧・詳細ページ・チャート（買付銘柄のもの）は v19 で無くなった。今の銘柄の欄は v24。
 
 ## ビルドとプレビュー
 
@@ -11,7 +11,7 @@ uv run python3 scripts/build_site.py            # dist/ へ生成
 uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 ```
 
-- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`404.html`、`style.<8桁>.css`、`counter.<8桁>.js`、`clearance.<8桁>.js`、`_redirects`（旧 `/stocks/*` を第一面へ 301。Cloudflare Pages の仕様）、紙テクスチャ3点（`assets/paper.webp`、`assets/paper-grain.webp`、`assets/paper-fold.webp`）、場面イラスト6点（`assets/scene-*.webp`）、インクの素材14点（`assets/ink-*.webp`、v23）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は、場面イラストの読み込みごとのランダム選択（インライン）と、`counter.js`（訪問カウンタ）、`clearance.js`（最下部の余白）だけ。外部ネットワークへの読み込みはカウンタ API の1か所だけ。
+- 生成物は `dist/`（`.gitignore` 済み）: `index.html`、`404.html`、`style.<8桁>.css`、`counter.<8桁>.js`、`clearance.<8桁>.js`、`markets.<8桁>.js`、`company/*.html`（会社ごとの詳細、v24）、`_redirects`（旧 `/stocks/*` を第一面へ 301。Cloudflare Pages の仕様）、紙テクスチャ3点（`assets/paper.webp`、`assets/paper-grain.webp`、`assets/paper-fold.webp`）、場面イラスト6点（`assets/scene-*.webp`）、インクの素材14点（`assets/ink-*.webp`、v23）。フレームワークは使わない（ビルドは Python 標準ライブラリのみ）。JavaScript は、場面イラストの読み込みごとのランダム選択（インライン）と、`counter.js`（訪問カウンタ）、`clearance.js`（最下部の余白）、`markets.js`（市場のタブと会社の詳細）だけ。外部ネットワークへの読み込みはカウンタ API の1か所だけ。
 - CSS・JS・画像のファイル名には内容のハッシュが入る（画像は `assets/<名前>.<8桁>.webp`。下の「静的ファイルの名前と配信」）。
 - プレビューは、生成した `index.html` をブラウザで直接開くだけでよい（相対パスだけで組んである）。ローカルサーバを使う場合は `python3 -m http.server -d dist 8000` でもよい。
 
@@ -69,13 +69,17 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 
 | 内容（上から順。1列表示の順） | 正本 |
 | --- | --- |
-| 題字・日付帯、誰の手紙かの説明、場面イラスト | `scripts/build_site.py` |
-| 米国株の検証欄（黒地）: 結果、勝った回数と指数との差の表、調べ方、4条件 | `data/prereg_simulation_verdict.csv`、`data/prereg_simulation_cohorts.csv` |
-| 買い始めた年ごとの勝ち負けの表 | `data/prereg_simulation_cohorts.csv` |
-| 手紙から取った基準の一覧（原文引用つき） | `data/criteria.csv`、`data/quotes.csv` |
+| 題字・日付帯 | `scripts/build_site.py`、日付は `data/site_dates.json` |
+| 大見出し、誰の手紙かの説明、要点、場面イラスト（市場に共通） | `scripts/build_site.py` |
+| 市場のタブ（米国・日本） | `scripts/build_site.py`、`site/markets.js` |
+| 米国: 検証欄（黒地）: 結果、勝った回数と指数との差の表、調べ方、4条件 | `data/prereg_simulation_verdict.csv`、`data/prereg_simulation_cohorts.csv` |
+| 米国: 買い始めた年ごとの勝ち負けの表 | `data/prereg_simulation_cohorts.csv` |
+| 米国: 直近の該当銘柄、年ごとの選定銘柄、会社の詳細 | `data/picks_us*.csv`（[picks-us.md](picks-us.md)） |
+| 日本: 直近の該当銘柄、会社の詳細 | `data/picks_japan*`（[japan-screen.md](japan-screen.md)） |
+| 手紙から取った基準の一覧（原文引用つき。市場に共通） | `data/criteria.csv`、`data/quotes.csv` |
 
-- 検証欄は事実だけを書く（v22）。5年と10年の両方の結果を必ず並べる。合否の判定と限界は [simulation-results.md](simulation-results.md) に置く。中折れは年の表の直後。
-- 「今日、基準に当てはまる銘柄」の一覧（米国・日本）は、データがそろってから追加する（Issue #47）。仮の表や「準備中」の表示は置かない。追加するときは、中折れをその一覧の直後へ移す。
+- 検証欄は事実だけを書く（v22）。5年と10年の両方の結果を必ず並べる。合否の判定と限界は [simulation-results.md](simulation-results.md) に置く。中折れは市場の欄の直後。
+- データの無い欄は作らない。仮の表や「準備中」の表示は置かない（日本には過去の検証が無いので、検証の欄も置かない）。
 - 長い説明は段落にせず、手順は番号つきの箇条書き、条件は箇条書き、数字の比較は表にする（Issue #60）。
 
 ## 組版・操作の仕様
@@ -310,11 +314,46 @@ kako の指摘（2026-12-09）: 以前は文字ももっとインクのように
 - 重量: dist 総量 362,873（v22）→ 530,864 bytes（予算 361KB → 523KB）。第一面の1回の表示の最大は約 345KB。増分はインクの画像、CSS 内のマスク、指定そのもの。画像はキャッシュされる静的ファイルで、読み込みに失敗しても文字と罫線は通常の描画になる。
 
 
+## v24 の変更（市場の面と銘柄の掲載、Issue #66・#73）
+
+### 市場のタブ
+
+- 検証と銘柄を1つの欄にまとめ、市場のタブは1組だけ。市場を足すときは、タブと `<section class="market">` を1つずつ足す。
+- タブは面の見出しの形（罫と大きな書体。選んだ面は太い下罫）。`markets.js` が `tablist` にし、矢印・Home・End・Space で移れる。
+- URL の `#us`・`#japan` で面を指定できる。
+- JavaScript が無いと、タブは出ず、2つの面が見出しつきで縦に並ぶ。年ごとの一覧は `<details>` で開き、会社名は詳細ページへの普通のリンクになる。
+
+### 一覧
+
+- 米国の直近と年ごとの表は、行が1社。記号は `ftd_symbol`（無ければ「—」）。11行以上は 1000px 以上で左右2表に分け、狭い幅では1つの表に見せる。
+- 年ごとの一覧は 4列（699px 以下は2列）の見出しで、開いた年は全幅を使う（前後の年が詰まる）。
+- 日本の表は 699px 以下で業種と決算期の列を隠す（詳細に出る）。
+- 社数は CSV から数える。
+
+### 会社の詳細
+
+- 1回の選定ごとに1ファイル（`company/us-<CIK>-<年 または latest>.html`、`company/jp-<コード>.html`）。第一面を開いた時には読まない。行を選ぶと本文（`article`）を取りに行き、`<dialog>` に重ねる。取れないとき（`file://` など）はそのページへ移る。
+- 米国: 条件の値と線、ROE・負債÷自己資本・純利益・PER の推移。年の一覧から開くと選定日の印が付き、起点を100にした株価と SPY を重ねる。
+- 日本: 条件の値と線、純利益の推移。ROE・負債・PER は当期の値しか持っていないので推移を出さない。
+- 株価と PER は FTD 由来だけ。`per_basis=prereg_yahoo` の年の中央値は出さない。
+- 段差（`segment` の変わり目）の先の会社の株価は描かず、増減率は会社も SPY も段差の手前を終点にする。
+- グラフは `site_picks.py` が SVG にする。2色なので、系列は実線と破線で分ける。値は表にも出す。
+
+### 日付
+
+- 題字の下は**最終チェック日**、末尾の「最終更新」は**中身が変わった日**。正本は `data/site_dates.json`（`checked`・`updated`）で、ビルドした日は使わない。`--checked-date`・`--updated-date` で差し替えられる（テスト用）。
+- データを確かめたら `checked` を、紙面の内容を変えたら `updated` も書き換える。夜間の自動チェックはまだ無い（Issue #48）。
+
+### 重量
+
+- 一覧は JavaScript が無くても読めるように `index.html` に全件置くので、約 63KB → 約 217KB（gzip で約 29KB）になった。`company/` を除く dist の予算を 523KB → 712KB にした（実測 約 705KB）。
+- `company/` は 619 ファイル・約 8.5MB だが、読むのは開いた1件（20KB 以下）だけ。1件 24KB、合計 10MB を上限にする。
+
 ## 訪問カウンタとバージョン
 
 - ページの最下部（`main` の後）に1行を置く（`.site-foot`。通常の文書フローで、本文に重ならない。390px 幅でも1行）。左が訪問カウンタ、右が最終更新日。バージョンはカウンタが表示されないときも常に右下に固定する（`.build-version` の `margin-left: auto`。`space-between` だけではカウンタ不在時に左へ寄ってしまう。Issue #30）。色はテーマの `--ink` / `--paper` だけで、新しい色や寸法はテーマに入れない。
 - カウンタ: Nostalgic Counter、ID は `omaha-iwaku-c61dd68b`。`site/counter.js` がページ表示のたびに `https://api.nostalgic.llll-ll.com/visit?action=increment&id=omaha-iwaku-c61dd68b&format=text` を `fetch`（`cache: 'no-store'`）し、本文が `/^\d+$/` に合うときだけ `Number(count).toLocaleString()` を左に出す。要素 `#visit-counter` は `hidden` が初期値で、失敗・不正値・オフライン・JS 無効では何も出さず、例外も出さない。mise と同じ作り。
-- バージョン: 右に `最終更新 YYYY-MM-DD`。`build_site.py` が生成時に日本時間（JST）のビルド日を HTML に直接埋める（題字の日付帯も同じ日）（fetch しない。同日の複数ビルドは同じ表記）。`--build-date YYYY-MM-DD` で日付を差し替えられる（テスト用）。手動更新は不要。
+- バージョン: 右に `最終更新 YYYY-MM-DD`。日付の決まりは v24 の「日付」。`build_site.py` が HTML に直接埋める（fetch しない）。
 
 ## ページ重量（実測）
 

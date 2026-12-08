@@ -1,0 +1,13 @@
+{
+ "as_of": "2026-12-08",
+ "n_population": 711,
+ "n_pass": 10,
+ "thresholds": {
+  "size_jpy": 300000000000,
+  "roe_quantile_min": 0.75,
+  "debt_to_equity_median": 0.42891601664190737,
+  "ni_cv_median": 0.31639184947753773,
+  "per_median": 14.4
+ },
+ "attribution": "出典：EDINET閲覧（提出）サイト（https://disclosure2.edinet-fsa.go.jp/）、PDL1.0（https://www.digital.go.jp/resources/open_data/public_data_license_v1.0）。有価証券報告書の値をもとに omaha-iwaku が抽出・計算して作成（国が作成した未加工の情報ではありません）。"
+}

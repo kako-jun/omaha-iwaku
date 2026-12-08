@@ -1,9 +1,9 @@
 """scripts/build_site.py（第一面だけの静的サイト）のテスト。観点表。
 
 ビルド     出力がそろう／2回で一致／ネットワーク系を import しない
-内容       基準の一覧と代表引用が data/*.csv どおり。銘柄の一覧・詳細ページは無い（Issue #60）
+内容       基準の一覧と代表引用が data/*.csv どおり。買付銘柄は書かない（Issue #60。銘柄の欄は test_build_site_picks.py）
 検証欄     5年不合格・10年合格を並べ、注意（有意性・欠損・生存者バイアス）を添える
-規律       絵文字・勧誘の言葉・テーマ外の色・外部読み込みが無い。JS は場面の抽選と2ファイルだけ
+規律       絵文字・勧誘の言葉・テーマ外の色・外部読み込みが無い。JS は場面の抽選と3ファイルだけ
 画像と重量 紙・場面イラストの寸法と予算、dist 総量の予算
 組版       下部の帯と双子、日付は ISO、和文の禁則、2列と1列
 カウンタ   訪問カウンタと最終更新日（Issue #24）
@@ -51,7 +51,11 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #60: 銘柄の一覧と詳細ページを削除して実測 365,543 bytes。予算を 361KB にする（余裕約1%）。
 # Issue #53: インクの素材（画像 144,896 bytes と CSS 内のマスク）。#70 の後の実測は 530,864 bytes。
 # 予算を 523KB にする（余裕約1%）。
-TOTAL_BUDGET = 523 * 1024
+# Issue #73: 銘柄の一覧（JS が無くても読めるよう index.html に全件置く）で第一面が大きく増えた。
+# 会社ごとの詳細は開いたときだけ読むので別枠にする（理由は docs/site.md の v24）。
+TOTAL_BUDGET = 712 * 1024  # 会社の詳細（company/）を除く
+DETAIL_FILE_BUDGET = 24 * 1024
+DETAIL_TOTAL_BUDGET = 10 * 1024 * 1024
 
 
 def read_csv(name):
@@ -124,7 +128,7 @@ def test_build_index_key_sections(index_html):
 
 def test_headline_has_no_line_above_it(index_html):
     assert "A Research Paper in One Sheet</p>" not in index_html
-    assert re.search(r'<main>\s*<h2 class="lead-headline">', index_html)
+    assert re.search(r'<main>\s*<div class="lead-split">\s*<div class="lead-text">\s*<h2 class="lead-headline">', index_html)
 
 
 def test_old_stock_urls_redirect_to_front(built):
@@ -133,11 +137,13 @@ def test_old_stock_urls_redirect_to_front(built):
 
 
 def test_no_purchased_stocks_on_the_site(built, index_html):
-    # Issue #60: バークシャーが実際に買った銘柄は紙面に書かない
+    # Issue #60: バークシャーが実際に買った銘柄は紙面に書かない。市場の欄（Issue #73）は
+    # 条件に当てはまった会社を全件載せるので、買付と重なる会社があっても落とさない
     assert not (built / "stocks").exists()
-    assert "<dialog" not in index_html and "stocks/" not in index_html
+    assert "stocks/" not in index_html
     holdings = {r["ticker"]: r["name"] for r in read_csv("holdings.csv")}
     outside = re.sub(r"<blockquote>.*?</blockquote>", "", index_html, flags=re.S)  # 手紙の原文は除く
+    outside = re.sub(r'<div class="markets".*?<dialog', "", outside, flags=re.S)
     names = [n for n in holdings.values() if re.search(rf"(?<![A-Za-z]){re.escape(n)}(?![A-Za-z])", outside)]
     assert names == []
     for word in ("BNSF", "シーズ・キャンディ", "デクスター"):
@@ -173,7 +179,7 @@ def test_criteria_list_matches_csv(index_html):
     mod = load_build_module()
     assert re.findall(r'<details class="quote-group" data-id="(C\d\d)">', index_html) == [
         c["id"] for cat in ("selection", "stance") for c in criteria if c["category"] == cat]
-    summaries = re.findall(r"<summary>(.*?)</summary>", index_html, flags=re.S)
+    summaries = re.findall(r'<details class="quote-group"[^>]*><summary>(.*?)</summary>', index_html, flags=re.S)
     assert len(summaries) == len(criteria)
     for c, summary in zip(criteria, summaries):
         plain = html_mod.unescape(summary)
@@ -315,17 +321,20 @@ def test_no_external_resource_loads(index_html, css):
 
 
 def test_anchor_links_are_content_links(index_html):
-    # 引用の出典リンクは berkshirehathaway.com への内容リンクとして存在する
+    # 外へのリンクは、引用の出典（berkshirehathaway.com）と日本の面の出典表記だけ
     anchors = re.findall(r'<a href="(https?://[^"]+)"', index_html)
-    assert anchors and all("berkshirehathaway.com" in u for u in anchors), anchors[:3]
+    others = [u for u in anchors if "berkshirehathaway.com" not in u]
+    assert len(others) < len(anchors)
+    assert others == ["https://disclosure2.edinet-fsa.go.jp/",
+                      "https://www.digital.go.jp/resources/open_data/public_data_license_v1.0"]
 
 
 def test_script_is_minimal_and_local(index_html):
-    # インライン JS は場面イラストのランダム選択だけ。外部ファイルは counter.js（訪問カウンタ）と
-    # clearance.js（最下部の余白の厳密化、Issue #32）だけ。
+    # インライン JS は場面イラストのランダム選択だけ。外部ファイルは counter.js（訪問カウンタ）、
+    # clearance.js（最下部の余白、Issue #32）、markets.js（市場のタブと会社の詳細、Issue #73）だけ。
     assert len(re.findall(r"<script>", index_html)) == 1
     assert re.findall(r'<script src="([^"]+)">', index_html) == [
-        versioned_ref("counter.js"), versioned_ref("clearance.js")]
+        versioned_ref("counter.js"), versioned_ref("clearance.js"), versioned_ref("markets.js")]
     script = re.search(r"<script>(.*?)</script>", index_html, flags=re.S).group(1)
     assert "SCENES" in script and "showModal" not in script
     assert "http" not in script  # 外部読み込みなし
@@ -428,8 +437,10 @@ def test_scene_budget(built, name):
 
 
 def test_total_dist_size_budget(built):
-    total = sum(p.stat().st_size for p in built.rglob("*") if p.is_file())
+    total = sum(p.stat().st_size for p in built.rglob("*") if p.is_file() and p.parent.name != "company")
     assert 0 < total <= TOTAL_BUDGET, total
+    details = [p.stat().st_size for p in (built / "company").iterdir()]
+    assert max(details) <= DETAIL_FILE_BUDGET and sum(details) <= DETAIL_TOTAL_BUDGET, (max(details), sum(details))
 
 
 def test_assets_copied_verbatim(built):
@@ -522,17 +533,19 @@ def test_v4_mobile_header_rules(css):
 
 
 # ---------- v5（日付・数値の整列／イラストの紙への合成／モバイル改行の細部） ----------
-def test_v5_masthead_date_is_iso(tmp_path):
-    # 日付はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ。日付は固定して渡す
-    # （0時をまたいでも落ちない）。最終更新日と同じ日になる
-    out = tmp_path / "d"
+def build_with_dates(out, checked, updated):
     r = subprocess.run(
-        [sys.executable, str(SCRIPT), "--out", str(out), "--build-date", "2031-02-03"],
+        [sys.executable, str(SCRIPT), "--out", str(out), "--checked-date", checked, "--updated-date", updated],
         cwd=ROOT, capture_output=True, text=True, timeout=120,
     )
     assert r.returncode == 0, r.stderr
-    page = (out / "index.html").read_text(encoding="utf-8")
-    assert "2031-02-03 (Monday)" in page and "最終更新 2031-02-03" in page
+    return (out / "index.html").read_text(encoding="utf-8")
+
+
+def test_v5_masthead_date_is_iso(tmp_path):
+    # 日付はサイト全体で ISO 形式 YYYY-MM-DD の1形式だけ。題字の下は最終チェック日、末尾は最終更新日
+    page = build_with_dates(tmp_path / "d", "2031-02-03", "2031-01-05")
+    assert "2031-02-03 (Monday)" in page and "最終更新 2031-01-05" in page
     assert not re.search(
         r"\b(?:January|February|March|April|May|June|July|August|"
         r"September|October|November|December) \d{4}\b", page)
@@ -595,15 +608,14 @@ def test_v5_mobile_line_break_fixes(index_html, css):
 
 # ---------- v11（PC幅の複数ペイン、Issue #37） ----------
 def test_v11_two_columns_at_pc_width(index_html, css):
-    # DOM は挿絵 → 本文と検証欄 → 年の表。PC幅は検証欄が全幅、下に挿絵と年の表
-    split = re.search(r'<div class="lead-split">(.*?)<div class="fold"', index_html, flags=re.S)
+    # DOM は見出しと要約 → 挿絵。PC幅は横に並べ、米国の検証欄は全幅の2段組
+    split = re.search(r'<div class="lead-split">(.*?)<div class="markets"', index_html, flags=re.S)
     assert split, "lead-split が無い"
     seg = split.group(1)
-    order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years")]
-    assert order == sorted(order)
+    assert seg.index('class="lead-text"') < seg.index('class="scene"')
     wide = next(b for b in css.split("@media") if b.startswith(" (min-width: 1000px) {"))
-    assert ".lead-split" in wide and "grid-template-columns: 5fr 7fr" in wide
-    assert ".lead-split .lead-text { grid-column: 1 / -1; grid-row: 1; }" in wide
+    assert ".lead-split { display: grid; grid-template-columns: 7fr 5fr;" in wide
+    assert ".market .verdict { display: grid; grid-template-columns: 5fr 6fr;" in wide
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
@@ -622,6 +634,7 @@ def _reader_text(page):
     # それらを含む文字列やコメントを書くと誤検出する点は承知のうえの設計。
     body = re.sub(r"<style\b.*?</style>", " ", page, flags=re.S)
     body = re.sub(r'\b(?:href|src)="[^"]*"', " ", body)
+    body = re.sub(r"https://[A-Za-z0-9./_\-]+", " ", body)  # 出典表記の URL
     alts = " ".join(re.findall(r'\balt="([^"]*)"', body))
     return html_mod.unescape(re.sub(r"<[^>]+>", " ", body)) + " " + alts
 
@@ -656,23 +669,17 @@ def test_footer_has_counter_and_version(index_html):
     assert index_html.index("</main>") < m.start() < index_html.index('class="guidance-bar"')
 
 
-def test_version_is_build_date_override(tmp_path):
-    out = tmp_path / "d"
-    r = subprocess.run(
-        [sys.executable, str(SCRIPT), "--out", str(out), "--build-date", "2031-02-03"],
-        cwd=ROOT, capture_output=True, text=True, timeout=120,
-    )
-    assert r.returncode == 0, r.stderr
-    page = (out / "index.html").read_text(encoding="utf-8")
-    assert '<span class="build-version">最終更新 2031-02-03</span>' in page
-
-
-def test_default_version_is_jst_date(index_html):
+def test_dates_come_from_the_committed_file(index_html):
+    # Issue #73: ビルドした日ではなく data/site_dates.json の日付。チェック日は掲載データの基準日以後
     import datetime
-    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
-    ok = {(now + datetime.timedelta(days=d)).date().isoformat() for d in (-1, 0)}  # 日跨ぎの余裕
-    v = re.search(r'class="build-version">最終更新 (\d{4}-\d{2}-\d{2})<', index_html).group(1)
-    assert v in ok
+    import json
+    saved = json.loads((ROOT / "data" / "site_dates.json").read_text(encoding="utf-8"))
+    checked = datetime.date.fromisoformat(saved["checked"])
+    assert f"{saved['checked']} ({checked.strftime('%A')})" in index_html
+    assert f'<span class="build-version">最終更新 {saved["updated"]}</span>' in index_html
+    for meta in ("picks_us.meta.json", "picks_japan.meta.json"):
+        as_of = json.loads((ROOT / "data" / meta).read_text(encoding="utf-8"))["as_of"]
+        assert saved["checked"] >= as_of, meta
 
 
 def test_counter_js_id_url_and_silent_failure(built):

@@ -8,7 +8,7 @@ kako-jun の言葉（2026-12-09。「居間」は「今の」）:
 
 **バークシャー／バフェットが実際に買った銘柄は、紙面に書かない。** `data/holdings.csv` などの買付の記録は、基準づくりと過去の実験の材料であり、掲載する内容ではない。
 
-バフェットが株主への手紙に書いた基準を整理し、サイト「オマハ曰く」にするリポジトリ。サイトは公開していて、いまは米国株の過去の検証までを載せている（今日当てはまる株は Issue #47）。実験で傾向が出なければ、**傾向なしも正当な結論**として扱う。
+バフェットが株主への手紙に書いた基準を整理し、サイト「オマハ曰く」にするリポジトリ。サイトは公開していて、米国株の過去の検証と、米国・日本で条件に当てはまる会社を載せている。実験で傾向が出なければ、**傾向なしも正当な結論**として扱う。
 
 > 情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。
 
@@ -55,20 +55,22 @@ kako-jun の言葉（2026-12-09。「居間」は「今の」）:
 | [scripts/prereg_simulation.py](scripts/prereg_simulation.py) | `fetch-universe`（母集団の価格・EPS・社名を `.cache/` に取得）と `compute`（コホート別の成績・(a)(b)(c)・感度分析・判定を計算。ネットワーク無し） |
 | [scripts/diag_outliers.py](scripts/diag_outliers.py) | フェーズ2の外れ値診断（成績 +1000% 超の銘柄・指定 CIK を除いた再計算・抽出回数・調整前後の比。Issue #17。主結果の CSV は書き換えない） |
 | [docs/prereg-simulation.md](docs/prereg-simulation.md#探索的改訂版issue-16・17事前登録後に見つかった不具合への対応) | 探索的・改訂版: `--series-rule listed_equity`（出力は `data/prereg_simulation_*_listed_equity.csv`）と `inventory-multiclass`（Issue #16） |
-| [docs/japan-screen.md](docs/japan-screen.md) | 日本株への当てはめの定義（4 条件・正規化レコードの形式・事前登録との違い・EDINET の利用条件と未確認点。Issue #47。実データでは未実行） |
+| [docs/japan-screen.md](docs/japan-screen.md) | 日本株への当てはめの定義（4 条件・正規化レコードの形式・事前登録との違い・EDINET の利用条件と未確認点。Issue #47） |
 | [scripts/edinet_fetch.py](scripts/edinet_fetch.py) | EDINET API から有価証券報告書の CSV を取り、正規化レコードを作る（要 APIキー。取得物は `.cache/edinet/`） |
 | [scripts/japan_screen.py](scripts/japan_screen.py) | 正規化レコードに 4 条件を当て、通過した会社の全件と除外・欠損の件数を出す（`.cache/japan/`） |
 | [scripts/rog_edinet_nightly.ps1](scripts/rog_edinet_nightly.ps1) / [scripts/rog_register_task.ps1](scripts/rog_register_task.ps1) | EDINET の取得から判定までを Windows（kako-rog）で夜間に回すスクリプトと登録（手順は [docs/japan-screen.md](docs/japan-screen.md)） |
+| [scripts/build_picks_japan.py](scripts/build_picks_japan.py) | 日本の該当銘柄のうち紙面に載せる分を `data/picks_japan*` に書き出す |
+| [data/site_dates.json](data/site_dates.json) | 紙面の最終チェック日と最終更新日 |
 | [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
 | [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
 | [docs/design-references.md](docs/design-references.md) | 英国タブロイド紙面と FT のピンク紙のデザイン調査（実物の観察記録。Issue #12） |
 | [docs/site.md](docs/site.md) | 新聞紙面モックアップのビルド・プレビュー・デプロイ方法とデザイン根拠の要約（Issue #12） |
-| [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から第一面だけの静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は場面イラストのランダム表示と、訪問カウンタ・下部の余白の最小限のみ） |
+| [scripts/build_site.py](scripts/build_site.py) | `data/` から第一面と会社ごとの詳細ページを `dist/` へ生成（標準ライブラリのみ。銘柄の組版は [scripts/site_picks.py](scripts/site_picks.py)。JS は場面イラストのランダム表示、市場のタブと詳細の表示、訪問カウンタ、下部の余白だけ） |
 | [art/paper/](art/paper/) | 紙テクスチャの素材（生成した無地の新聞用紙8枚の明度と粒の切り出し。`dist/` には含めない） |
 | [scripts/generate_paper_texture.py](scripts/generate_paper_texture.py) | `art/paper/` から `site/assets/paper*.webp` を生成（要 numpy・Pillow） |
 | [scripts/generate_ink_texture.py](scripts/generate_ink_texture.py) | インクの素材 `site/assets/ink-*.webp` と `style.css` 内のマスクを生成（seed 固定、要 numpy・Pillow） |
-| [site/](site/) | サイトの素材（`style.css`・`counter.js`・`clearance.js`・`_redirects` と `assets/` の紙テクスチャ・場面イラスト6点。生成物は `dist/` で gitignore 済み） |
+| [site/](site/) | サイトの素材（`style.css`・`counter.js`・`clearance.js`・`markets.js`・`_redirects` と `assets/` の紙テクスチャ・場面イラスト6点。生成物は `dist/` で gitignore 済み） |
 
 ## 使い方
 

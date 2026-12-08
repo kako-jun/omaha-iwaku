@@ -155,7 +155,7 @@ def test_composited_mean_colour_matches_paper(sheet):
 
 
 def test_fold_follows_the_verification(tmp_path):
-    assert build_site.main(["--out", str(tmp_path), "--build-date", "2026-12-09"]) == 0
+    assert build_site.main(["--out", str(tmp_path), "--checked-date", "2026-12-09", "--updated-date", "2026-12-09"]) == 0
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert page.count('class="fold"') == 1
     fold = page.index('class="fold"')
@@ -267,7 +267,7 @@ def test_source_art_stays_out_of_dist(tmp_path):
     sources = [p for p in (ROOT / "art" / "paper").iterdir() if p.is_file()]
     assert len(sources) == 9
     assert sum(p.stat().st_size for p in sources) <= 2 * 1024 * 1024
-    assert build_site.main(["--out", str(tmp_path), "--build-date", "2026-12-09"]) == 0
+    assert build_site.main(["--out", str(tmp_path), "--checked-date", "2026-12-09", "--updated-date", "2026-12-09"]) == 0
     built = [p for p in tmp_path.rglob("*") if p.is_file()]
     originals = {p.read_bytes() for p in sources}
     for p in built:

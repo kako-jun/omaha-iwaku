@@ -1,0 +1,180 @@
+"""市場の面と会社の詳細（Issue #66・#73）。
+
+観点:
+  面      タブは1組。JS が無くても両方の面が HTML にそろい、タブは隠れている
+  一覧    社数と行が data/picks_us.csv・picks_japan.csv どおり。再現の説明は1回
+  詳細    すべての行に詳細ページがあり、第一面の読み込み時には取らない
+  株価    FTD 由来だけ。段差（segment の変わり目）をまたがない。Yahoo 由来の中央値を出さない
+  出典    日本は summary.json の attribution をそのまま
+"""
+import csv
+import html as html_mod
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import build_picks_japan  # noqa: E402
+import site_picks  # noqa: E402
+
+from test_build_site_wording import banned_hits, reader_text  # noqa: E402
+
+
+def read_csv(name):
+    with open(ROOT / "data" / name, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+US = read_csv("picks_us.csv")
+JP = read_csv("picks_japan.csv")
+
+
+@pytest.fixture(scope="module")
+def out(tmp_path_factory):
+    spec = importlib.util.spec_from_file_location("build_site_picks_t", ROOT / "scripts" / "build_site.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    path = tmp_path_factory.mktemp("picks")
+    assert mod.main(["--out", str(path)]) == 0
+    return path
+
+
+@pytest.fixture(scope="module")
+def page(out):
+    return (out / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def data():
+    return site_picks.load(str(ROOT / "data"))
+
+
+def test_one_set_of_tabs_and_both_markets_readable_without_js(page):
+    assert page.count('class="market-tabs"') == 1
+    nav = re.search(r"<nav class=\"market-tabs\"[^>]*>.*?</nav>", page, flags=re.S)[0]
+    assert " hidden>" in nav and re.findall(r'href="([^"]+)"', nav) == ["#us", "#japan"]
+    for market in ("us", "japan"):
+        tag = re.search(rf'<section class="market" id="{market}"[^>]*>', page)[0]
+        assert "hidden" not in tag
+
+
+def test_hidden_rules_beat_display_rules():
+    css = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
+    assert ".market-tabs[hidden] { display: none; }" in css
+    assert ".market[hidden] { display: none; }" in css
+
+
+def test_rows_and_counts_follow_the_csv(page):
+    latest = [r for r in US if r["kind"] == "latest"]
+    assert f'直近の該当銘柄 <span class="count">{len(latest)}社</span>' in page
+    years = sorted({r["cohort_year"] for r in US if r["kind"] == "april"})
+    assert years[0] == "2011"
+    assert re.findall(r'<summary>(\d{4})年4月末 <span class="count">(\d+)社</span>', page) == [
+        (y, str(sum(r["kind"] == "april" and r["cohort_year"] == y for r in US))) for y in years]
+    assert f'直近の該当銘柄 <span class="count">{len(JP)}社</span>' in page
+    linked = re.findall(r'<tr data-detail="([^"]+)">', page)
+    assert len(linked) == len(US) + len(JP) == len(set(linked))
+
+
+def test_every_row_has_a_detail_page_and_the_front_does_not_embed_it(out, page):
+    linked = set(re.findall(r'<tr data-detail="([^"]+)">', page))
+    assert linked == {f"company/{p.name}" for p in (out / "company").iterdir()}
+    assert "<svg viewBox" not in page
+    detail = (out / sorted(linked)[0]).read_text(encoding="utf-8")
+    assert "投資助言ではありません" in detail and 'class="company-detail"' in detail
+    for ref in re.findall(r'(?:href|src)="\.\./([^"#]+)"', detail):
+        assert (out / ref).is_file(), ref
+
+
+def test_wording_of_detail_pages(out):
+    for p in (out / "company").iterdir():
+        found = banned_hits(reader_text(p.read_text(encoding="utf-8")))
+        assert not found, (p.name, found)
+
+
+def test_reconstruction_is_stated_once(page):
+    assert page.count("後から当てはめた再現") == 1
+    assert "準備中" not in page
+
+
+def test_per_column_of_japan_names_the_price_date(page):
+    assert "PER<br>決算期末の<br>株価" in page
+
+
+def test_attribution_is_verbatim(page):
+    meta = json.loads((ROOT / "data" / "picks_japan.meta.json").read_text(encoding="utf-8"))
+    plain = html_mod.unescape(re.sub(r"<[^>]+>", "", page))
+    assert meta["attribution"] in plain
+
+
+def price_row(date, close, spy, segment="0", point=None):
+    return {"point": point or date[:7], "price_date": date, "close_split_adjusted": str(close),
+            "spy_close": str(spy), "segment": segment}
+
+
+PICK = {"cohort_year": "2013", "as_of": "2013-04-30"}
+
+
+def test_price_line_stops_at_a_segment_break():
+    rows = [price_row("2013-04-29", 10, 100, point="2013-04"), price_row("2013-06-28", 12, 110),
+            price_row("2013-09-30", 3, 120, "1"), price_row("2013-12-31", 4, 130, "1")]
+    company, spy, broken = site_picks.price_path(rows, PICK)
+    assert company == [("2013-04-29", 100.0), ("2013-06-28", 120.0)]
+    assert [round(v) for _, v in spy] == [100, 110, 120, 130]
+    assert broken == "2013-09-30"
+    html = site_picks.price_figures(rows, {**PICK, "ftd_symbol": "AAA", "company_name": "A"})
+    assert "+20.0%" in html and "+10.0%" in html  # 指数も同じ終点まで
+    assert "-60.0%" not in html and "+30.0%" not in html
+
+
+def test_segment_break_before_the_selection_is_not_a_break():
+    rows = [price_row("2012-12-31", 50, 90), price_row("2013-04-29", 10, 100, "1", "2013-04"),
+            price_row("2013-06-28", 15, 100, "1")]
+    company, _spy, broken = site_picks.price_path(rows, PICK)
+    assert company[-1][1] == 150.0 and broken is None
+
+
+def test_price_base_is_not_taken_from_far_after_the_selection():
+    assert site_picks.price_path([price_row("2014-06-30", 10, 100)], PICK) is None
+
+
+def test_prereg_per_median_is_not_published(out, data):
+    # prereg_yahoo の中央値は Yahoo の株価から出た値
+    pick = data["us_years"]["2011"][0]
+    assert pick["per_basis"] == "prereg_yahoo"
+    text = (out / site_picks.us_path(pick)).read_text(encoding="utf-8")
+    assert f"{float(pick['per_median']):.1f}倍以下" not in text and "低いほうの半分" in text
+
+
+def test_history_uses_the_values_known_at_the_selection():
+    rows = [{"kind": "april", "cohort_year": "2013", "as_of": "2013-04-30", "fy_end": "2012-12-31", "roe": "1"},
+            {"kind": "april", "cohort_year": "2015", "as_of": "2015-04-30", "fy_end": "2012-12-31", "roe": "2"},
+            {"kind": "april", "cohort_year": "2015", "as_of": "2015-04-30", "fy_end": "2014-12-31", "roe": "3"}]
+    got = site_picks.history_for(rows, {"kind": "april", "cohort_year": "2013"})
+    assert [r["roe"] for r in got] == ["1", "3"]
+
+
+def test_japan_data_matches_its_own_meta():
+    meta = json.loads((ROOT / "data" / "picks_japan.meta.json").read_text(encoding="utf-8"))
+    assert len(JP) == meta["n_pass"]
+    history = read_csv("picks_japan_history.csv")
+    for r in JP:
+        mine = [h for h in history if h["sec_code"] == r["sec_code"]]
+        assert len(mine) == int(r["ni_periods"]), r["sec_code"]
+        assert mine[-1]["period_end_month"] == r["period_end"][:7]
+
+
+def test_period_months_go_back_one_year_each():
+    assert build_picks_japan.period_months("2026-02-28", 3) == ["2026-02", "2025-02", "2024-02"]
+
+
+def test_incomplete_screen_is_not_published(tmp_path):
+    (tmp_path / "summary.json").write_text(
+        json.dumps({"complete": False, "incomplete_reasons": ["x"]}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        build_picks_japan.build(str(tmp_path), "unused", str(tmp_path))

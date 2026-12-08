@@ -1,8 +1,24 @@
 # 日本株への当てはめ（定義の正本・Issue #47）
 
-EDINET の有価証券報告書から会社ごとの正規化レコードを作り、[事前登録](simulation-preregistration.md) §4 の 4 条件を当てる。現在は第 1 段（判定の計算と取得・抽出の層）で、**紙面には載せていない**。実データは 2026-12-09 に一部（19 社）を確かめた（§7）。
+EDINET の有価証券報告書から会社ごとの正規化レコードを作り、[事前登録](simulation-preregistration.md) §4 の 4 条件を当てる。紙面の日本の面には、該当した会社の全件を載せる（§0）。実データは 2026-12-09 に一部（19 社）を確かめた（§7）。
 
 > 情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。
+
+## 0. 紙面に載せるデータ
+
+判定の出力と正規化レコードから、載せる分だけを `data/` に書き出す（判定はしない）。
+
+```
+uv run python3 scripts/build_picks_japan.py --screen .cache/japan --records .cache/edinet/records-YYYY-MM-DD.jsonl
+```
+
+| ファイル | 内容 |
+| --- | --- |
+| `data/picks_japan.csv` | 該当した会社と判定に使った値。`per` は決算期末の株価の値 |
+| `data/picks_japan_history.csv` | その会社の純利益（当期を含む最大5期。決算月は当期末から1年ずつ戻す） |
+| `data/picks_japan.meta.json` | 基準日、母集団の社数、条件の線、出典の文（紙面にそのまま出す） |
+
+`--screen` には `japan_screen.py` の出力先を指定する。書き出したら `data/site_dates.json` の日付も直す。
 
 ## 1. 条件
 
