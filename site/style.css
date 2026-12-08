@@ -34,7 +34,10 @@
    tables split into two half tables. Narrow widths keep the single
    stacked column (see the v11 block below).
    v13: on that single column the two half tables read as one
-   continuing table (Issue #42). */
+   continuing table (Issue #42).
+   v14: the criteria table is gone and the quote index is the only list
+   of criteria; short tables are not split; the guidance bar prints
+   as ordinary text (Issue #50). */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -203,12 +206,10 @@ h2.section-title {
   margin: 0 0 6px;
 }
 
-/* ---------- Columns ---------- */
-.cols { columns: 3; column-gap: 22px; column-rule: 1px solid var(--ink); }
-.cols p { margin: 0 0 7px; text-align: justify; }
-@media (max-width: 900px) { .cols { columns: 2; } }
+/* ---------- Lead text and narrow widths ---------- */
+.lead-text > p { margin: 0 0 7px; text-align: justify; }
+.lead-text .verdict { margin: 10px 0 0; }
 @media (max-width: 620px) {
-  .cols { columns: 1; }
   .sheet { padding: 10px 12px 0; border-left: none; border-right: none; }
 
   /* --- Mobile header (v4): deliberate breaks, no mid-phrase splits --- */
@@ -311,13 +312,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-fam
 td .sub { display: block; font-size: 11px; }
 td .nowrap { white-space: nowrap; }
 td .date { white-space: nowrap; }
-/* The split tables have fixed columns at every width. The text column
-   (the second: criterion, company) is deliberately given no width in any
-   block, so it takes whatever the others leave; if every column had one,
-   the surplus would spread into the px code columns. New rows may bring
-   longer metric or company names: those wrap inside their cell instead
-   of running over. */
-.panes-criteria td:nth-child(2), .panes-criteria td:nth-child(4),
+/* Split tables have fixed columns at every width, and the passing table
+   also does on narrow sheets whether split or not. The text column (the
+   second: company) is deliberately given no width in any block, so it
+   takes whatever the others leave; longer names wrap inside their cell. */
 .panes-passing td:nth-child(2) { overflow-wrap: anywhere; }
 
 /* ---------- Quotes ---------- */
@@ -328,10 +326,13 @@ td .date { white-space: nowrap; }
    than CSS columns, so opening one never moves another across columns. */
 .quote-category { font-size: 15px; margin: 12px 0 4px; }
 .quote-index { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: start; }
+.quote-col { min-width: 0; }
 @media (max-width: 620px) { .quote-index { grid-template-columns: 1fr; } }
 .quote-group { border-top: 1px solid var(--ink); min-width: 0; }
 .quote-group summary { cursor: pointer; padding: 6px 0; font-size: 13px; font-weight: 700; }
 .quote-group summary .sub { display: block; font-size: 11px; font-weight: 400; margin-left: 1.2em; }
+.letter-years { white-space: nowrap; margin-left: 0.8em; font-family: var(--num); }
+.metric-tag { display: inline-block; white-space: nowrap; margin-left: 0.8em; padding: 0 4px; border: 1px solid var(--ink); font-weight: 700; }
 .quote-group summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 blockquote {
   margin: 0 0 10px;
@@ -353,8 +354,8 @@ blockquote footer .source-link { white-space: nowrap; }
 
 /* ---------- Multi-pane layout at PC width (v11, Issue #37) ---------- */
 /* Wide sheets save vertical room by running elements side by side:
-   the scene illustration beside the lead body text (the text drops to
-   two columns inside its pane), and long tables — split by the
+   the scene illustration beside the lead text and the verdict box, and
+   long tables — split by the
    builder into two half tables inside .table-panes — in two panes.
    The split point is a row boundary, so no row is ever cut across
    panes; side by side, each half keeps its own caption and header
@@ -374,7 +375,6 @@ blockquote footer .source-link { white-space: nowrap; }
     margin: 12px 0 4px;
   }
   .lead-split .scene { margin: 0; }
-  .lead-split .cols { columns: 2; }
   .table-panes {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -383,19 +383,10 @@ blockquote footer .source-link { white-space: nowrap; }
   }
   /* The two halves are separate tables, so under auto layout each half
      sizes its columns from its own rows and the columns drift apart
-     (measured: the criteria ledger's Linked Metrics column was 112.7px
-     in the first half and 100.9px in the second, where the header
-     wrapped to two lines; the passing table's Company column was
-     86.5px against 126.0px). Inside the panes the layout is fixed and
-     both halves share one set of column widths per table kind, so a
-     column sits in the same place in both halves. The percentages
-     follow the first halves' measured auto layout, rounded, with
-     Linked Metrics widened past the width where its header wraps. */
+     (measured: the passing table's Company column was 86.5px against
+     126.0px). Inside the panes the layout is fixed and both halves share
+     one set of column widths. */
   .table-panes table { table-layout: fixed; }
-  .panes-criteria col:nth-child(1) { width: 6%; }
-  .panes-criteria col:nth-child(3) { width: 15%; }
-  .panes-criteria col:nth-child(4) { width: 21%; }
-  .panes-criteria col:nth-child(5) { width: 24%; }
   /* The code column is px: a share was narrower than "CMCSA" at every
      pane width (Issue #42). */
   .panes-passing col:nth-child(1) { width: 58px; }
@@ -408,12 +399,6 @@ blockquote footer .source-link { white-space: nowrap; }
   .panes-passing col:nth-child(3) { width: 27%; }
   .panes-passing col:nth-child(4) { width: 22%; }
 }
-/* In the narrower panes the shares are too small for "C01" and
-   "Quantitative", so those two columns are px. */
-@media (min-width: 901px) and (max-width: 1179px) {
-  .panes-criteria col:nth-child(1) { width: 30px; }
-  .panes-criteria col:nth-child(3) { width: 70px; }
-}
 /* Below the breakpoint the panes stack back into the single column and
    the two halves read as ONE continuing table (v13, Issue #42). Auto
    layout would size each half from its own rows and let the columns
@@ -422,11 +407,7 @@ blockquote footer .source-link { white-space: nowrap; }
    does not grow with the sheet); the rest are shares measured to fit
    from 320px up to the breakpoint. */
 @media (max-width: 900px) {
-  .table-panes table { table-layout: fixed; }
-  .panes-criteria col:nth-child(1) { width: 30px; }
-  .panes-criteria col:nth-child(3) { width: 70px; }
-  .panes-criteria col:nth-child(4) { width: 25.6%; }
-  .panes-criteria col:nth-child(5) { width: 70px; }
+  .panes-passing table { table-layout: fixed; }
   .panes-passing col:nth-child(1) { width: 58px; }
   .panes-passing col:nth-child(3) { width: 26%; }
   .panes-passing col:nth-child(4) { width: 15%; }
@@ -451,18 +432,11 @@ blockquote footer .source-link { white-space: nowrap; }
   .table-panes .table-wrap:first-child tbody tr:last-child td { border-bottom: none; }
 }
 /* Narrowest phones: the type steps down so that a whole date, and a gap
-   between neighbouring figures, still fit at 320px; the ledger's year
-   range may break after its dash. */
+   between neighbouring figures, still fit at 320px. */
 @media (max-width: 359px) {
-  .table-panes table { font-size: 11.5px; }
-  .table-panes thead th { font-size: 10.5px; letter-spacing: 0; }
-  .table-panes th, .table-panes td { padding-right: 4px; }
-  .table-panes td .sub { font-size: 10.5px; }
-  .panes-criteria td .nowrap { white-space: normal; }
-  .panes-criteria col:nth-child(1) { width: 28px; }
-  .panes-criteria col:nth-child(3) { width: 66px; }
-  .panes-criteria col:nth-child(4) { width: 27.5%; }
-  .panes-criteria col:nth-child(5) { width: 16%; }
+  .panes-passing table { font-size: 11.5px; }
+  .panes-passing thead th { font-size: 10.5px; letter-spacing: 0; }
+  .panes-passing th, .panes-passing td { padding-right: 4px; }
   .panes-passing col:nth-child(1) { width: 54px; }
   .panes-passing col:nth-child(3) { width: 25.7%; }
   .panes-passing col:nth-child(4) { width: 14%; }
@@ -471,7 +445,7 @@ blockquote footer .source-link { white-space: nowrap; }
 /* v5: strict kinsoku, stated on the Japanese prose itself (standfirst,
    body columns, section notes, captions, modal and verdict text), so a
    small kana or closing mark never lands at the start of a line. */
-.standfirst, .cols p, .section-sub, .scene-note, blockquote p,
+.standfirst, .lead-text > p, .section-sub, .scene-note, blockquote p,
 .stock-dialog p, .verdict p, .note, .colophon p, .chart-caption { line-break: strict; }
 
 a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
@@ -674,4 +648,15 @@ a:focus-visible,
    early mobile block sits before it in the cascade and cannot reach. */
 @media (max-width: 620px) {
   .guidance-clear { margin: 0 -12px; }
+}
+
+/* ---------- Print (Issue #50) ---------- */
+/* The guidance bar is the page's only disclaimer. Printers drop
+   backgrounds, which would leave paper-coloured text on white, and a
+   fixed bar covers the text: print it as an ordinary closing line. */
+@media print {
+  .sheet { min-height: 0; }
+  .guidance-bar { position: static; background: none; color: var(--ink); border-top: 1px solid var(--ink); }
+  .guidance-clear { display: none; }
+  .verdict { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

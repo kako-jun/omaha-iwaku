@@ -672,8 +672,10 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # Issue #44（基準と代表引用の追加・原文欄の折りたたみ）と、Issue #42 の分割表
 # （列幅規則とコメントで style.css +2,942 bytes、買付期間の日付の包みなどで
 # index.html +292 bytes）を含む（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 30292, "stocks/ibm.html": 2039, "style.css": 11833}
-EXPECTED_TOTAL_DELTA = 68333
+# Issue #50（基準の表の廃止ほか重複の解消）で index.html は -12.3KB、詳細ページと
+# style.css も縮んだ（2026-12-09 実測）。
+EXPECTED_DELTAS = {"index.html": 17989, "stocks/ibm.html": 1582, "style.css": 11074}
+EXPECTED_TOTAL_DELTA = 54814
 
 
 @pytest.fixture(scope="module")
@@ -857,6 +859,28 @@ def _sort_quote_groups(page):
     return re.sub(r'(<div class="quotes">)(.*?)</div>', repl, page, flags=re.S)
 
 
+# Issue #50 で意図的に直した文言。親状態のスナップショット側へ同じ置換を掛けて
+# から比べる（それ以外は一字単位で同じであることの担保を保つ）
+_ISSUE50_REWRITES = (
+    (r"<p>記録上の判定:.*?</p>",
+     "<p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は"
+     "ベンチマークを上回って終えた。これが掲載の根拠である。以下は買付時点の数値と"
+     "10年の結果であり、歴史の記録にすぎない。</p>"),
+    (r" （出典：保有の記録と10年の結果の記録）", ""),
+    (r"出典は保有の記録における IBM の行である。", ""),
+    (r"、価格は保有の記録に記された価格の出典による。注記: .*?</p>", "。</p>"),
+    (r"保有の記録の純利益履歴に記録されたままの値。", ""),
+    (r"基準（C[0-9・C]+）について", "基準について"),
+    (r'<footer class="colophon">\s*<p>本紙は.*?</p>', '<footer class="colophon"> <p>発行: オマハ曰く研究デスク。</p>'),
+)
+
+
+def _apply_issue50(page):
+    for pattern, new in _ISSUE50_REWRITES:
+        page = re.sub(pattern, new, page, flags=re.S)
+    return page
+
+
 def _normalized_without_chart(page):
     """図セグメントを取り除き、空白を正規化したページ文字列（内容比較用）。
 
@@ -902,8 +926,8 @@ def test_reg_modal_content_unharmed(index_html, parent_built):
         r'<dialog[^>]*id="stock-[a-z]+-([a-z]+)"[^>]*>(.*?)</dialog>', parent_index, flags=re.S))
     assert set(current) == set(parent)  # dialog 総数・対応ティッカー不変
     for ticker, seg in current.items():
-        assert _normalized_without_chart(seg) == _normalized_without_chart(parent[ticker]), \
-            ticker
+        assert _normalized_without_chart(seg) == \
+            _normalized_without_chart(_apply_issue50(parent[ticker])), ticker
 
 
 def test_reg_detail_content_unharmed(detail_html, parent_built):
@@ -912,7 +936,7 @@ def test_reg_detail_content_unharmed(detail_html, parent_built):
     # 戻してから比べる（番号・並び以外が変わっていないことの担保は維持する）
     parent_detail = (parent_built / "stocks" / "ibm.html").read_text(encoding="utf-8")
     assert _normalized_without_chart(_undo_renumber38(detail_html)) == \
-        _normalized_without_chart(parent_detail)
+        _normalized_without_chart(_apply_issue50(parent_detail))
     shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', detail_html)
     assert shape and len(shape.group(1).split()) == 6  # レーダーは6頂点のまま
 

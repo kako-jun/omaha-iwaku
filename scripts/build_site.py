@@ -1,10 +1,14 @@
 """data/*.csv から「オマハ曰く / The Omaha Iwaku」の静的サイト（新聞紙面 v7）を生成する。
 
+Issue #50（紙面の重複の解消）:
+- 基準の表は廃止し、基準の一覧は原文欄（quote_index）の1つだけにする。
+- 同じ説明を2か所に書かない。読者が読めない記録への言及は載せない。
+
 v11 の要点（Issue #37、組版は CSS 側にも注記）:
 - PC幅では複数ペインで縦を節約する: リードは風刺画と本文を横並びにし
-  （.lead-split）、行の多い表（基準台帳・通過銘柄）は前半／後半の2表に
-  割って横に並べる（pane_tables）。割るのは4行以上の表だけで、狭い幅では
-  2表が1つの続いた表に見えるように縦に並ぶ（Issue #42）。
+  （.lead-split）、行の多い表（通過銘柄）は前半／後半の2表に割って横に並べる
+  （pane_tables）。割るのは PANE_SPLIT_MIN_ROWS 行以上の表だけ（Issue #50）で、
+  狭い幅では2表が1つの続いた表に見えるように縦に並ぶ（Issue #42）。
 
 v7 の要点:
 - 読者向け文面の本番化: 生成HTMLから「モックアップ／mockup」の語と
@@ -125,6 +129,9 @@ SITE_SRC = os.path.join(ROOT, "site")
 DETAIL_TICKER = "IBM"  # サンプルの銘柄詳細ページにする買付銘柄
 
 # 免責は法的なニュアンスを保つため日本語のまま維持する（英語優先の例外）。
+PANE_SPLIT_MIN_ROWS = 11  # これ未満の表は割らない（Issue #50）
+PUBLISHER = "発行: オマハ曰く研究デスク。"
+
 GUIDANCE = (
     "本紙は情報提供・教育目的の研究紙であり、投資助言ではありません。"
     "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
@@ -200,18 +207,11 @@ def pick_market():
     return "US", MARKETS["US"]
 
 
-def market_note(market_key, market):
-    """市場の扱いを面に明記する（本文は日本語）。データの無い市場は捏造しない。"""
+def market_note(market_key):
+    """既定でない市場の節にだけ、その旨を添える。市場名と通貨は見出しと表が示す。"""
     if market_key == DEFAULT_MARKET:
-        return (
-            "この節の市場は日本である。コードは証券コード、価格の通貨は円（JPY）で、"
-            "表記はすべて日本市場の保有と結果の記録に従う。"
-        )
-    return (
-        "本紙は基本として日本市場を対象としている。この節に掲載するのは米国市場の記録で、"
-        "コードはティッカー、価格の通貨は米ドル（USD）であり、"
-        "表記はすべて米国市場の保有と結果の記録に従う。"
-    )
+        return ""
+    return "本紙は基本として日本市場を対象としている。この節は米国市場の記録である。"
 
 # 手紙に読める出来事・比喩の場面イラスト（人物は描かない）。根拠は data/quotes.csv と
 # data/mistakes.csv / docs/mistakes.md。表示は読み込みごとのランダム（最小限の JS）。
@@ -231,7 +231,7 @@ SCENES = [
         "title": "The Mill That Closed in 1985",
         "note": (
             "バークシャーはもともと繊維業だった。18年の苦闘の末、その事業は1985年に閉鎖された"
-            "――手紙自身の台帳に残る最初の失敗である（手紙 1989年・2014年、記録 M01）。"
+            "――手紙自身の台帳に残る最初の失敗である（手紙 1989年・2014年）。"
         ),
     },
     {
@@ -240,7 +240,7 @@ SCENES = [
         "title": "The Shoe Stockroom",
         "note": (
             "1993年にバークシャー株で買ったデクスター・シューは、数年で競争優位を失った"
-            "――手紙の中で最悪の取引と呼ばれる（手紙 2000年・2007年、記録 M09）。"
+            "――手紙の中で最悪の取引と呼ばれる（手紙 2000年・2007年）。"
         ),
     },
     {
@@ -347,14 +347,11 @@ def quotes_by_criterion(quotes):
 
 
 def basis_years(by, criterion_id):
-    """根拠の年（HTML）。4年以上は「最初–最後」と年の数に縮める。全部並べると台帳表が縦に伸びる。"""
+    """根拠の年。4年以上は「最初–最後」に縮める。"""
     years = sorted({int(q["year"]) for q in by.get(criterion_id, [])})
-    if not years:
-        return ""
     if len(years) <= 3:
         return ", ".join(str(y) for y in years)
-    return (f'<span class="nowrap">{years[0]}–{years[-1]}</span>'
-            f'<span class="sub">{len(years)} yrs</span>')
+    return f"{years[0]}–{years[-1]}"
 
 
 def shown_quotes(by, criterion_id, limit=2):
@@ -365,7 +362,6 @@ def shown_quotes(by, criterion_id, limit=2):
 
 
 CATEGORY_JA = {"selection": "銘柄選び", "stance": "経営・投資姿勢"}
-CATEGORY_SHORT_JA = {"selection": "銘柄選び", "stance": "姿勢"}  # 台帳表の狭い列用
 
 
 def quote_html(q):
@@ -440,7 +436,7 @@ def masthead(today):
 
 # ---------------------------------------------------------------- index
 
-def _single_table(caption, thead, rows, colgroup=""):
+def _single_table(caption, thead, rows, colgroup):
     return (
         '<div class="table-wrap"><table>'
         f"<caption>{caption}</caption>"
@@ -450,59 +446,26 @@ def _single_table(caption, thead, rows, colgroup=""):
     )
 
 
-def pane_tables(caption, caption_rest, thead, rows, kind=None):
+def pane_tables(caption, thead, rows, kind):
     """行の多い表を前半・後半の2表に割り、.table-panes で包んで返す（v11）。
 
     PC幅では CSS が2表を横に並べて縦を節約する。狭い幅では縦積みになり、
     後半のキャプションと見出し行を CSS が高さ0に潰し、1つの続いた表に見せる
-    （style.css の v11 ブロックの注記、Issue #42）。行が3行以下なら割る意味
-    がないので、従来どおり1表のまま返す。後半のキャプションは
-    caption_rest（「続き」の明示を含む完全な文字列）をそのまま使う。
-    割る場合は kind（表の種別）を包みのクラスに足し、各半分に colgroup
-    を付ける。2表は別々の表なので自動レイアウトでは列幅が半分ごとに
-    決まってずれるため、どの幅でも CSS が固定レイアウト＋種別ごとの共通
-    列幅で両半分の列幅を一致させる（style.css の v11 注記）。"""
-    if len(rows) <= 3:
-        return _single_table(caption, thead, rows)
+    （style.css の v11 ブロックの注記、Issue #42）。PANE_SPLIT_MIN_ROWS 未満なら
+    1表のまま返す（Issue #50）。どちらの場合も kind（表の種別）のクラスと
+    colgroup を付け、固定レイアウトの列幅を CSS が種別ごとに与える。"""
+    n_cols = len(re.findall(r"<th[ >]", thead))  # "<thead" は数えない
+    colgroup = "<colgroup>" + "<col>" * n_cols + "</colgroup>"
+    if len(rows) < PANE_SPLIT_MIN_ROWS:
+        return (f'<div class="panes-{kind}">'
+                + _single_table(caption, thead, rows, colgroup) + "</div>")
     half = (len(rows) + 1) // 2
-    wrap_class = "table-panes" + (f" panes-{kind}" if kind else "")
-    colgroup = ""
-    if kind:
-        n_cols = len(re.findall(r"<th[ >]", thead))  # "<thead" は数えない
-        colgroup = "<colgroup>" + "<col>" * n_cols + "</colgroup>"
     return (
-        f'<div class="{wrap_class}">'
+        f'<div class="table-panes panes-{kind}">'
         + _single_table(caption, thead, rows[:half], colgroup)
-        + _single_table(caption_rest, thead, rows[half:], colgroup)
+        + _single_table(f"{caption} （続き）", thead, rows[half:], colgroup)
         + "</div>"
     )
-
-
-def criteria_table(criteria, by):
-    kind_en = {"qualitative": "Qualitative", "quantitative": "Quantitative"}
-    rows = []
-    for c in criteria:
-        rows.append(
-            "<tr>"
-            f"<td>{esc(c['id'])}</td>"
-            f"<td>{esc(c['name_en'])}<span class=\"sub\">{esc(c['name_ja'])}</span></td>"
-            f"<td>{esc(kind_en.get(c['kind'], c['kind']))}"
-            f"<span class=\"sub\">{esc(CATEGORY_SHORT_JA.get(c['category'], c['category']))}</span></td>"
-            f"<td>{esc(c['metric_link'].replace(';', ', ') or '—')}</td>"
-            f"<td class=\"num\">{basis_years(by, c['id'])}</td>"
-            "</tr>"
-        )
-    thead = ("<thead><tr><th>ID</th><th>Criterion</th><th>Type</th>"
-             "<th>Linked Metrics</th><th class=\"num\">Letter Years</th></tr></thead>")
-    caption = "Table 1 — The Criteria Ledger （出典：株主への手紙と保有の記録）"
-    caption_rest = caption
-    if len(rows) > 3:
-        half = (len(rows) + 1) // 2
-        caption_rest = (
-            "Table 1 — The Criteria Ledger "
-            f"（続き：{esc(criteria[half]['id'])}–{esc(criteria[-1]['id'])}）"
-        )
-    return pane_tables(caption, caption_rest, thead, rows, kind="criteria")
 
 
 def passing_stocks(holdings, forward_rows):
@@ -661,12 +624,9 @@ def stock_dialog(h, f, by, market, market_key):
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
   <h3 id="dlg-{esc(dialog_id)}">{esc(h['ticker'])} — {esc(h['name'])}</h3>
-  <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は
-  ベンチマークを上回って終えた。記録上の判定で「通る」とされたことが、掲載の根拠である。
-  以下の数値は保有の記録に残る買付時点の数値と、10年の結果の記録である。
-  歴史であり、掲載の根拠として示すもので、それ以上のものではない。</p>
+  <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄はベンチマークを上回って終えた。これが掲載の根拠である。以下は買付時点の数値と10年の結果であり、歴史の記録にすぎない。</p>
   <div class="table-wrap"><table>
-    <caption>Record — {esc(h['ticker'])} （出典：保有の記録と10年の結果の記録）</caption>
+    <caption>Record — {esc(h['ticker'])}</caption>
     <tbody>{metric_rows}</tbody>
   </table></div>
   {return_chart_figure(f)}
@@ -707,19 +667,14 @@ def passing_table(passing, total_count, market, market_key):
             f'<td class="num">{fmt_signed_pct(f["excess_10y"])}</td>'
             "</tr>"
         )
-    counts = (
-        f"({len(passing)} of {total_count} holdings; market: {market['label_en']}; "
-        "出典：保有と結果の記録)"
-    )
-    caption = f"Table 2 — Stocks That Passed the Ten-Year Judgement {counts}"
-    caption_rest = f"Table 2 — Stocks That Passed the Ten-Year Judgement （続き）{counts}"
+    caption = f"{len(passing)} of {total_count} Holdings Passed the Ten-Year Judgement"
     thead = (
         f"<thead><tr><th>{esc(market['code_label'])}</th><th>Company</th>"
         f"<th class=\"num\">Acquisition Window</th>"
         f"<th class=\"num\">Entry Price ({esc(market['currency'])})</th>"
         f"<th class=\"num\">10-Year Excess</th></tr></thead>"
     )
-    return pane_tables(caption, caption_rest, thead, rows, kind="passing")
+    return pane_tables(caption, thead, rows, kind="passing")
 
 
 def verdict_box(verdict_rows):
@@ -744,12 +699,8 @@ def verdict_box(verdict_rows):
     <thead><tr><th>Window</th><th class="num">Valid Cohorts</th><th class="num">Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
     <tbody>{row("window5", "5 years")}{row("window10", "10 years")}</tbody>
   </table></div>
-  <p>全体ラベルは「{overall}」である。5年窓は「通らない」、10年窓は「通る」。
-  本紙はその両方を載せ、都合のよい側だけを切り取ることはしない。有意性は主張しない。
-  コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
-  26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に
-  事前登録で固定し、その後変更していない。出典は事前登録の判定記録であり、
-  その読み方はシミュレーション結果の記録に記されている。</p>
+  <p>基準のうち数値で測れる部分（価格は PER による粗い近似）を、過去の銘柄群に当てはめた結果である。2つの窓の両方を載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張せず、有意性は主張しない。コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
+  26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に事前登録で固定し、その後変更していない。</p>
 </section>"""
 
 
@@ -813,12 +764,13 @@ def market_section(market_key, market, holdings, forward_rows, by):
     dialogs = "".join(
         stock_dialog(h, f, by, market, market_key) for h, f in passing
     )
+    note = market_note(market_key)
+    note_html = f'\n    <p class="section-sub">{esc(note)}</p>' if note else ""
     return f"""
   <section class="market-section" id="market-{esc(market_key.lower())}">
   <div class="section-head">
     <h2 class="section-title">Stocks That Passed — {esc(market['label_en'])}</h2>
-    <p class="section-sub">短く形式的な一覧。記録上の判定で「通る」とされた保有銘柄――事前登録の判定で「通る」となった10年窓でベンチマークを上回った銘柄――だけを載せる。価格は記録に残るエントリー価格であり、実勢価格や前日終値は掲載しない。コードを選ぶと、その記録をこの面のまま読める。</p>
-    <p class="section-sub">{esc(market_note(market_key, market))}</p>
+    <p class="section-sub">シミュレーションの判定が「通る」だった10年窓で、ベンチマークを上回った保有銘柄だけを載せる。価格は買付時点の記録で、現在の株価ではなく、数値は現在の各社への評価でもない。コードを選ぶと、その記録が開く。</p>{note_html}
   </div>
   {passing_table(passing, len(holdings), market, market_key)}
 {dialogs}
@@ -826,7 +778,9 @@ def market_section(market_key, market, holdings, forward_rows, by):
 
 
 def market_index_band(market_datasets):
-    """各市場セクションへのアンカー索引帯（新聞のテキストリンク様式）。"""
+    """各市場セクションへのアンカー索引帯。市場が1つなら出さない（Issue #50）。"""
+    if len(market_datasets) < 2:
+        return ""
     links = " • ".join(
         f'<a href="#market-{esc(key.lower())}">Stocks That Passed — {esc(market["label_en"])}</a>'
         for key, market, _holdings, _forward in market_datasets
@@ -834,28 +788,47 @@ def market_index_band(market_datasets):
     return f'  <p class="market-index">Markets in This Issue: {links}</p>'
 
 
+def criterion_entry(c, by):
+    """基準1件。閉じた状態で番号・名前・数値判定の有無・手紙の年が読める。
+
+    「数値判定」は metric_link を持つ基準（シミュレーションの合否に使うもの）。
+    そのうち kind が qualitative のものは近似と明記する。印の無い基準には
+    何も書かない（「—」や全行同じ語を並べない）。
+    """
+    tag = ""
+    if c["metric_link"]:
+        label = "数値判定（近似）" if c["kind"] == "qualitative" else "数値判定"
+        tag = f' <span class="metric-tag">{label}</span>'
+    years = basis_years(by, c["id"])
+    years_html = f' <span class="letter-years">{years}</span>' if years else ""
+    return (
+        '<details class="quote-group">'
+        f'<summary>{esc(c["id"])} — {esc(c["name_en"])}'
+        f'<span class="sub">{esc(c["name_ja"])}{years_html}{tag}</span>'
+        "</summary>"
+        + "".join(quote_html(q) for q in shown_quotes(by, c["id"]))
+        + "</details>"
+    )
+
+
 def quote_index(criteria, by):
-    """原文の欄。基準ごとに <details> で畳み（JS 不要）、区分ごとに見出しを立てる。"""
+    """唯一の基準一覧。基準ごとに <details> で畳み（JS 不要）、区分ごとに見出しを立てる。
+
+    各区分は前半・後半の2列に分け、番号が縦に読めるようにする（狭い幅では
+    そのまま1列に続く）。
+    """
     out = []
     for category, label in CATEGORY_JA.items():
-        groups = []
-        for c in criteria:
-            if c["category"] != category:
-                continue
-            picked = shown_quotes(by, c["id"])
-            if not picked:
-                continue
-            groups.append(
-                '<details class="quote-group">'
-                f'<summary>{esc(c["id"])} — {esc(c["name_en"])}'
-                f'<span class="sub">{esc(c["name_ja"])}（{len(picked)}件を掲載／記録は{len(by[c["id"]])}件）</span>'
-                "</summary>"
-                + "".join(quote_html(q) for q in picked)
-                + "</details>"
-            )
-        if groups:
-            out.append(f'<h3 class="quote-category">{esc(label)}</h3>'
-                       f'<div class="quote-index">{"".join(groups)}</div>')
+        entries = [criterion_entry(c, by) for c in criteria if c["category"] == category]
+        if not entries:
+            continue
+        half = (len(entries) + 1) // 2
+        cols = "".join(
+            f'<div class="quote-col">{"".join(part)}</div>'
+            for part in (entries[:half], entries[half:])
+        )
+        out.append(f'<h3 class="quote-category">{esc(label)}</h3>'
+                   f'<div class="quote-index">{cols}</div>')
     return "".join(out)
 
 
@@ -876,40 +849,25 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
 <main>
   <p class="kicker">The Lead — A Research Paper in One Sheet</p>
   <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
-  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準の台帳を作り • 過去の買付時点で記録された数値と並べ • バックテスト・シミュレーションの判定を、不利な側も含めて全文載せる研究紙</p>
+  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準を抜き出し • 過去の買付時点の数値と並べ • 基準を当てはめたシミュレーションの判定を載せる研究紙</p>
   <div class="lead-split">
 {scene_figure()}
   <div class="lead-text">
-  <p class="byline">By The Letters Desk — Omaha</p>
-  <div class="cols">
-    <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトである。手紙が述べていないことは、基準として採用しない。</p>
-    <p>台帳には現在{len(criteria)}の基準が載る。数値で近似できるのはその一部にすぎず、多くの基準について手紙は閾値を定めていない――たとえばROEがどれだけ高ければよいかは述べていない。各基準には、その根拠となる手紙の一節を、原文の英語のまま、年と出典つきで添える。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。</p>
-    <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、記録にある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、コードから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
-    <p>基準を過去の銘柄に当てはめたシミュレーションでは、判定は窓によって分かれた。本紙はその結果を、下の判定ボックスに全文載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張しない。</p>
-    <p>銘柄ファイルの例として <a href="stocks/{detail}.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページに明記してある。</p>
-  </div>
+    <p>手紙が実際に述べたことだけを基準にし、述べていないことは採用しない。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。銘柄ファイルの例として <a href="stocks/{detail}.html">IBM</a> を置く。</p>
+  {verdict_box(verdict_rows)}
   </div>
   </div>
 {market_index_band(market_datasets)}
-
-  {verdict_box(verdict_rows)}
 {sections}
 {dialogs_noscript()}
   <div class="section-head">
-    <h2 class="section-title">The Criteria Ledger</h2>
-    <p class="section-sub">手紙から引いた基準。銘柄選びの物差しと、経営・投資の姿勢を区別して示す。質的基準は数値で直接近似できない。「Letter Years」は引用した手紙の年（4年以上は最初と最後の年と、年の数）である。</p>
-  </div>
-  {criteria_table(criteria, by)}
-
-  <div class="section-head">
-    <h2 class="section-title">From the Letters Themselves</h2>
-    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。基準の名前を選ぶと、代表の引用が開く。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は手紙の引用の記録に収めている。</p>
+    <h2 class="section-title">The Criteria — From the Letters Themselves</h2>
+    <p class="section-sub">手紙から引いた{len(criteria)}の基準。名前を選ぶと、手紙の原文（英語のまま）が開く。年はその基準を述べた手紙の年。「数値判定」の印がある基準だけを、上のシミュレーションの合否に使っている。合否の閾値は手紙に無く、本紙が定めた。</p>
   </div>
   {quote_blocks}
 </main>
 <footer class="colophon">
-  <p>発行: オマハ曰く研究デスク。掲載内容の出典は、株主への手紙の原文と、保有・基準・判定の記録である。基準は手紙の引用に基づき、シミュレーションの結果は事前登録の判定記録に基づく。</p>
-  <p>{esc(GUIDANCE)}</p>
+  <p>{PUBLISHER}</p>
 </footer>
 {site_foot(build_date)}
 {guidance_clear()}
@@ -1061,18 +1019,18 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
 
   <div class="section-head">
     <h2 class="section-title">Figures at Acquisition</h2>
-    <p class="section-sub">出典は保有の記録における {esc(holding['ticker'])} の行である。欠けた値は「—」とし、推測で埋めることはしない。</p>
+    <p class="section-sub">欠けた値は「—」とし、推測で埋めることはしない。</p>
   </div>
   <div class="table-wrap"><table>
     <caption>Table — Acquisition-Time Metrics</caption>
     <tbody>{metric_table}</tbody>
   </table></div>
-  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>、価格は保有の記録に記された価格の出典による。注記: {esc(holding['note'] or '—')}</p>
+  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>。</p>
   {return_chart_figure(forward_row)}
 
   <div class="section-head">
     <h2 class="section-title">Net Income History</h2>
-    <p class="section-sub">単位は10億ドル。保有の記録の純利益履歴に記録されたままの値。</p>
+    <p class="section-sub">単位は10億ドル。</p>
   </div>
   <div class="table-wrap"><table>
     <thead><tr><th class="num">Fiscal Period</th><th class="num">Net Income</th></tr></thead>
@@ -1081,12 +1039,12 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
 
   <div class="section-head">
     <h2 class="section-title">The Related Criteria, in the Letters' Words</h2>
-    <p class="section-sub">この銘柄の数値に関係する基準（{esc('・'.join(related_ids))}）について、手紙の一節を最大2件ずつ。</p>
+    <p class="section-sub">この銘柄の数値に関係する基準について、手紙の一節を最大2件ずつ。</p>
   </div>
   <div class="quotes">{''.join(related)}</div>
 </main>
 <footer class="colophon">
-  <p>{esc(GUIDANCE)}</p>
+  <p>{PUBLISHER}</p>
 </footer>
 {site_foot(build_date, "../")}
 {guidance_clear()}
