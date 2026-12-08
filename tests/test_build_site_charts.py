@@ -669,10 +669,12 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # PR #40 のレビュー nit 対応で、分割表の列幅共有（種別クラスと colgroup で
 # index.html +233 bytes、固定レイアウトと列幅の規則・コメントで style.css
 # +1,242 bytes）が加わった（2026-12-06 実測）。
-# Issue #44（基準と代表引用の追加・原文欄の折りたたみ）と、Issue #41（紙の模様の
-# 復元で paper.webp 58,780 bytes、場面イラスト6点の描き直し）を含む（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 30000, "stocks/ibm.html": 2039, "style.css": 8978}
-EXPECTED_TOTAL_DELTA = -82968
+# Issue #44（基準と代表引用の追加・原文欄の折りたたみ）と、Issue #42 の分割表
+# （列幅規則とコメントで style.css +2,942 bytes、買付期間の日付の包みなどで
+# index.html +292 bytes）を含む（2026-12-09 実測）。
+EXPECTED_DELTAS = {"index.html": 30292, "stocks/ibm.html": 2039, "style.css": 11833}
+# Issue #41 の場面イラストの描き直しで総量が 176,630 bytes 減った。
+EXPECTED_TOTAL_DELTA = -108297
 
 
 @pytest.fixture(scope="module")
@@ -709,7 +711,7 @@ def test_wgt_growth_is_chart_only(built, parent_built):
         assert delta <= 32 * 1024, (rel, delta)  # Issue #44 で 12KB から引き上げ
     total_delta = dist_total(built) - dist_total(parent_built)
     assert abs(total_delta - EXPECTED_TOTAL_DELTA) <= 256, total_delta
-    # paper.webp（Issue #35・#41）と場面イラスト（Issue #41）の作り替え分は
+    # paper.webp（Issue #35）と場面イラスト（Issue #41）の作り替え分は
     # 総量差分の側で説明する
 
 

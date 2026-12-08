@@ -4,7 +4,7 @@ v11 の要点（Issue #37、組版は CSS 側にも注記）:
 - PC幅では複数ペインで縦を節約する: リードは風刺画と本文を横並びにし
   （.lead-split）、行の多い表（基準台帳・通過銘柄）は前半／後半の2表に
   割って横に並べる（pane_tables）。割るのは4行以上の表だけで、狭い幅では
-  各半分が自前の見出し行を持つ完全な表として縦に並ぶ。
+  2表が1つの続いた表に見えるように縦に並ぶ（Issue #42）。
 
 v7 の要点:
 - 読者向け文面の本番化: 生成HTMLから「モックアップ／mockup」の語と
@@ -115,6 +115,7 @@ import html
 import json
 import math
 import os
+import re
 import shutil
 import sys
 
@@ -453,13 +454,13 @@ def pane_tables(caption, caption_rest, thead, rows, kind=None):
     """行の多い表を前半・後半の2表に割り、.table-panes で包んで返す（v11）。
 
     PC幅では CSS が2表を横に並べて縦を節約する。狭い幅では縦積みになり、
-    各半分が自前の見出し行を持つ完全な表として並ぶ（後半のキャプション
-    だけを CSS が隠す。style.css の v11 注記）。行が3行以下なら割る意味
+    後半のキャプションと見出し行を CSS が高さ0に潰し、1つの続いた表に見せる
+    （style.css の v11 ブロックの注記、Issue #42）。行が3行以下なら割る意味
     がないので、従来どおり1表のまま返す。後半のキャプションは
     caption_rest（「続き」の明示を含む完全な文字列）をそのまま使う。
     割る場合は kind（表の種別）を包みのクラスに足し、各半分に colgroup
     を付ける。2表は別々の表なので自動レイアウトでは列幅が半分ごとに
-    決まってずれるため、PC幅では CSS が固定レイアウト＋種別ごとの共通
+    決まってずれるため、どの幅でも CSS が固定レイアウト＋種別ごとの共通
     列幅で両半分の列幅を一致させる（style.css の v11 注記）。"""
     if len(rows) <= 3:
         return _single_table(caption, thead, rows)
@@ -467,7 +468,8 @@ def pane_tables(caption, caption_rest, thead, rows, kind=None):
     wrap_class = "table-panes" + (f" panes-{kind}" if kind else "")
     colgroup = ""
     if kind:
-        colgroup = "<colgroup>" + "<col>" * thead.count("<th") + "</colgroup>"
+        n_cols = len(re.findall(r"<th[ >]", thead))  # "<thead" は数えない
+        colgroup = "<colgroup>" + "<col>" * n_cols + "</colgroup>"
     return (
         f'<div class="{wrap_class}">'
         + _single_table(caption, thead, rows[:half], colgroup)
@@ -692,11 +694,15 @@ def dialogs_noscript():
 def passing_table(passing, total_count, market, market_key):
     rows = []
     for h, f in passing:
+        # 期間は日付の間でだけ折り返す（狭い列で「2011-03-」と割れないように）
+        window = " – ".join(
+            f'<span class="date">{esc(fmt_date(h[k]))}</span>'
+            for k in ("window_start", "window_end"))
         rows.append(
             "<tr>"
             f'<td><button class="stock-open" type="button" data-dialog="stock-{esc(market_key.lower())}-{esc(h["ticker"].lower())}">{esc(h["ticker"])}</button></td>'
             f"<td>{esc(h['name'])}</td>"
-            f"<td class=\"num\">{esc(fmt_window(h['window_start'], h['window_end']))}</td>"
+            f'<td class="num">{window}</td>'
             f'<td class="num">{fmt_num(f["entry_price"])}</td>'
             f'<td class="num">{fmt_signed_pct(f["excess_10y"])}</td>'
             "</tr>"

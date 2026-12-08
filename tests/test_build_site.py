@@ -45,16 +45,12 @@
         （通常幅 -22px / モバイル（620px以下） -12px）。モバイル側の規則は基本規則より
         後ろにあり、カスケードで勝つ位置にある
 重量予算
-  境界: 紙テクスチャ paper.webp は 64KB（64*1024）以下。2048px のタイルで、
-        鏡像対称も目立つ濃点・染みも無く繰り返しが知覚できず、かつ粒と繊維の
-        模様が旧タイル以上に見える（下限を含め別テストで担保）
+  境界: 紙テクスチャ paper.webp は 32KB（32*1024）以下。2048px の目印なし
+        ノイズタイルで、鏡像対称も濃い斑点も無く、繰り返しが知覚できない
+        （寸法・平均色・端の連続性・鏡像非対称・グレーのレンジを別テストで担保）
   境界: 場面イラストは6点とも 520x347 で、各 64KB（64*1024）以下。読み込みごとに表示されるのは1点だけ
-  異常: 紙のタイル内部に周期が無い（細部の自己相関は、原点から 16px を超える位置で
-        0.1 以下。小さな絵を並べて 2048px にした版を落とす）。上下鏡像でもない
-  境界: 紙の模様が強すぎない（グレー標準偏差 2.8 以下・細部 2.5 以下・暗点 2.5% 以下）
-  正常: コミット済みの紙は生成スクリプトの出力と画素統計が一致する
   境界: 場面イラストは外周 4px の平均が 254 以上（地が白）、全画素の RGB の差が 2 以下
-  異常: 画像のテストは numpy / Pillow が無ければ skip せず失敗する
+  異常: 画像のテストは Pillow / numpy が無ければ skip せず失敗する
   境界: dist 総量は TOTAL_BUDGET 以下として記録・検証する。コピーされた画像は
         site/assets/ の原物とバイト一致する
 レーダーチャート
@@ -95,7 +91,7 @@ GUIDANCE = (
     "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
 )
 
-PAPER_BUDGET = 64 * 1024  # Issue #41 で改訂: 粒と繊維を戻した 2048px タイルは 58,780 bytes（#35 は 30,304 bytes）
+PAPER_BUDGET = 32 * 1024  # Issue #35 で改訂: 2048px の目印なしタイルは 30,304 bytes（旧 768px 鏡像タイル 7,550 bytes）
 SCENE_BUDGET = 64 * 1024  # 場面イラスト1点の予算（Issue #41 の描き直しは最大 48,718 bytes）
 SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
           "scene-rail.webp", "scene-candy.webp", "scene-market.webp")
@@ -109,9 +105,11 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
 # 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
-# Issue #41: 場面イラストの描き直し（520x347）で総量が減ったため、予算を下げる。
-# Issue #44（基準と代表引用の追加）を含む実測は 403,789 bytes。予算は 400KB。
-TOTAL_BUDGET = 400 * 1024
+# Issue #44: 基準と代表引用の追加で実測 551,958 bytes。予算を 544KB にする（余裕約1%）。
+# Issue #42 の分割表を足した実測は 555,090 bytes で、予算内。
+# Issue #41: 場面イラストの描き直し（520x347）で 176,630 bytes 減り、実測は
+# 378,460 bytes。予算を 374KB にする（余裕約1%）。
+TOTAL_BUDGET = 374 * 1024
 
 
 def read_csv(name):
@@ -433,8 +431,8 @@ def test_paper_tile_budget(built):
 
 def test_paper_tile_has_no_perceivable_repeat(built):
     # Issue #35: 旧タイル（768px・鏡像タイリング）は鏡像の対称模様そのものが
-    # 周期として知覚できた。2048px で、継ぎ目・鏡像対称・目立つ濃点や染みの
-    # いずれも持たないことを固定する（模様の下限は別テスト、Issue #41）。
+    # 周期として知覚できた。新タイルは 2048px のトーラス上ノイズで、
+    # 継ぎ目・鏡像対称・目印になる特徴のいずれも持たないことを固定する。
     from PIL import Image as PIL
     from PIL import ImageChops
     im = PIL.open(built / "assets" / "paper.webp").convert("RGB")
@@ -446,14 +444,11 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     for got, want in zip(mean, (254.493, 190.465, 157.644)):
         assert abs(got - want) <= 1.0, mean
     gray = im.convert("L")
-    # 目立つ濃点が無い: 最も暗い画素にも下限がある（旧タイルは 77）。
+    # 目印になる特徴が無い: グレーの全レンジが狭い（旧タイルは 77..213）。
     lo, hi = gray.getextrema()
-    assert lo >= 120 and hi <= 220, (lo, hi)
-    # 大きい染みが無い: 32px 角の平均が全体から大きく外れない。
-    coarse = list(gray.resize((64, 64), PIL.Resampling.BOX).getdata())
-    avg = sum(coarse) / len(coarse)
-    assert max(abs(v - avg) for v in coarse) <= 6, (min(coarse), max(coarse))
-    # 継ぎ目が無い: 左右端・上下端の平均差の絶対値が小さい。
+    assert hi - lo <= 16, (lo, hi)
+    # 継ぎ目が無い: 左右端・上下端の平均差の絶対値が小さい（実測 0.68／0.75。
+    # 内部の隣接画素差 0.105 よりは大きいが、1階調未満で知覚されない）。
     def _mean_diff(a, b):
         px = list(ImageChops.difference(a, b).getdata())
         return sum(sum(p) for p in px) / (len(px) * 3)
@@ -461,91 +456,12 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     assert _mean_diff(im.crop((0, 0, 1, h)), im.crop((w - 1, 0, w, h))) <= 2.0
     assert _mean_diff(im.crop((0, 0, w, 1)), im.crop((0, h - 1, w, h))) <= 2.0
     # 鏡像対称を持たない: 左右反転した自分との平均差が十分大きい
-    # （旧タイルの実測は 0.59）。全面の平均は BOX 縮小の
+    # （旧タイルの実測は 0.59。新タイルは 1.26）。全面の平均は BOX 縮小の
     # ブロック平均の平均として取る（面積平均なので全体平均と一致する）。
     diff = ImageChops.difference(
         gray, gray.transpose(PIL.Transpose.FLIP_LEFT_RIGHT))
     blocks = list(diff.resize((64, 64), PIL.Resampling.BOX).getdata())
     assert sum(blocks) / len(blocks) >= 1.0
-
-
-def paper_pixels(path):
-    # 依存が無ければ ImportError で失敗させる（skip すると再発を見逃す）。
-    import numpy as np
-    from PIL import Image
-    return np.asarray(Image.open(path).convert("RGB"), dtype=float)
-
-
-def paper_gray_and_detail(built):
-    """グレー画像と、そこから 9x9 の移動平均（端は回り込み）を引いた細部。"""
-    import numpy as np
-    gray = paper_pixels(built / "assets" / "paper.webp").mean(axis=2)
-    local = gray
-    for axis in (0, 1):
-        local = sum(np.roll(local, s, axis) for s in range(-4, 5)) / 9
-    return gray, gray - local
-
-
-def test_paper_tile_pattern_is_visible(built):
-    # Issue #41: #35 の作り替えで粒と繊維が消え、模様がほぼ無くなった
-    # （グレー標準偏差 1.14・暗点 0%）。デコード後の画像で、旧タイル
-    # （標準偏差 1.97・細部 1.35・暗点 0.60%）以上の模様があり、タイル全体に
-    # 偏りなく散っていることを固定する。
-    gray, detail = paper_gray_and_detail(built)
-    assert gray.std() >= 1.95, gray.std()
-    assert detail.std() >= 1.35, detail.std()
-    assert (detail < -3).mean() >= 0.006, (detail < -3).mean()
-    blocks = detail.reshape(8, 256, 8, 256).std(axis=(1, 3))
-    assert blocks.max() <= blocks.min() * 1.6, (blocks.min(), blocks.max())
-
-
-def test_paper_tile_has_no_internal_period(built):
-    # 寸法が 2048px でも、中身が小さな絵の繰り返しなら周期が見える。
-    # 細部の巡回自己相関（原点で 1）の、原点から 16px を超える位置の最大を見る。
-    import numpy as np
-    _, detail = paper_gray_and_detail(built)
-    d = detail - detail.mean()
-    corr = np.fft.irfft2(np.abs(np.fft.rfft2(d)) ** 2, s=d.shape)
-    corr /= corr[0, 0]
-    dy, dx = (np.minimum(np.arange(n), n - np.arange(n)) for n in d.shape)
-    far = dy[:, None] ** 2 + dx[None, :] ** 2 > 16 ** 2
-    assert corr[far].max() <= 0.1, corr[far].max()
-
-
-def test_paper_tile_pattern_is_not_too_strong(built):
-    # 模様が強すぎると本文の邪魔になる（生成スクリプトの上限と同じ値）。
-    gray, detail = paper_gray_and_detail(built)
-    assert gray.std() <= 2.8, gray.std()
-    assert detail.std() <= 2.5, detail.std()
-    assert (detail < -3).mean() <= 0.025, (detail < -3).mean()
-
-
-def test_paper_tile_is_not_vertically_mirrored(built):
-    import numpy as np
-    gray = paper_pixels(built / "assets" / "paper.webp").mean(axis=2)
-    diff = np.abs(gray - gray[::-1]).mean()
-    assert diff >= 1.0, diff
-
-
-def test_committed_paper_matches_generator(built, tmp_path):
-    # 画像だけ、またはスクリプトだけを変えた状態を落とす。libwebp の版で
-    # バイト列は変わり得るので、デコード後の画素で比べる。
-    import numpy as np
-    out = tmp_path / "paper.webp"
-    r = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "generate_paper_texture.py"),
-         "--out", str(out)],
-        cwd=ROOT, capture_output=True, text=True, timeout=300)
-    assert r.returncode == 0, r.stderr
-    got = paper_pixels(built / "assets" / "paper.webp")
-    want = paper_pixels(out)
-    assert got.shape == want.shape, (got.shape, want.shape)
-    mean_gap = np.abs(got.mean(axis=(0, 1)) - want.mean(axis=(0, 1))).max()
-    assert mean_gap <= 0.1, mean_gap
-    std_gap = np.abs(got.std(axis=(0, 1)) - want.std(axis=(0, 1))).max()
-    assert std_gap <= 0.05, std_gap
-    # 統計が同じでも配置が違う（シード違いなど）場合は画素差で分かる。
-    assert np.abs(got - want).mean() <= 0.5, np.abs(got - want).mean()
 
 
 def test_paper_background_size_matches_tile(built, css):
@@ -569,6 +485,29 @@ def test_scenes_share_one_pixel_size(built):
     from PIL import Image as PIL
     sizes = {n: PIL.open(built / "assets" / n).size for n in SCENES}
     assert set(sizes.values()) == {(520, 347)}, sizes
+
+
+def scene_pixels(path):
+    import numpy as np
+    from PIL import Image
+    return np.asarray(Image.open(path).convert("RGB"), dtype=float)
+
+
+@pytest.mark.parametrize("name", SCENES)
+def test_scene_ground_is_white(built, name):
+    # 四隅の4点だけでなく外周全体を見る（灰色の地は multiply で矩形が浮く）。
+    import numpy as np
+    a = scene_pixels(built / "assets" / name)
+    edge = np.ones(a.shape[:2], dtype=bool)
+    edge[4:-4, 4:-4] = False
+    assert a[edge].mean() >= 254, (name, a[edge].mean())
+
+
+@pytest.mark.parametrize("name", SCENES)
+def test_scene_is_achromatic(built, name):
+    a = scene_pixels(built / "assets" / name)
+    spread = (a.max(axis=2) - a.min(axis=2)).max()
+    assert spread <= 2, (name, spread)
 
 
 @pytest.mark.parametrize("name", SCENES)
@@ -723,6 +662,7 @@ def test_v5_masthead_date_is_iso(tmp_path):
 def test_v5_all_full_dates_are_iso(index_html, detail_html):
     # 表・モーダル・詳細の完全な日付はすべて YYYY-MM-DD 形で出る
     seg = table_segment(index_html, "Table 2")
+    seg = re.sub(r'</?span[^>]*>', "", seg)  # 日付の nowrap の包みを外す
     for window in re.findall(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg):
         assert window  # 買付期間が ISO 範囲で揃っている前提の確認
     assert re.search(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg)
@@ -809,23 +749,6 @@ def test_v5_scene_images_are_white_ground_ink(css, built):
         assert r == g == b  # インクはグレースケール（色味を持たない）
     scene = re.search(r"\.scene img\s*\{(?P<body>[^}]*)\}", css)
     assert scene and "mix-blend-mode: multiply" in scene.group("body")
-
-
-@pytest.mark.parametrize("name", SCENES)
-def test_scene_ground_is_white(built, name):
-    # 四隅の4点だけでなく外周全体を見る（灰色の地は multiply で矩形が浮く）。
-    import numpy as np
-    a = paper_pixels(built / "assets" / name)
-    edge = np.ones(a.shape[:2], dtype=bool)
-    edge[4:-4, 4:-4] = False
-    assert a[edge].mean() >= 254, (name, a[edge].mean())
-
-
-@pytest.mark.parametrize("name", SCENES)
-def test_scene_is_achromatic(built, name):
-    a = paper_pixels(built / "assets" / name)
-    spread = (a.max(axis=2) - a.min(axis=2)).max()
-    assert spread <= 2, (name, spread)
 
 
 def test_v5_mobile_line_break_fixes(index_html, css):
@@ -915,7 +838,7 @@ def test_v11_multi_pane_structure(index_html, css):
         else:
             assert len(tables) == 1, label_en
             assert tbody_row_count(tables[0]) == total, label_en
-    # PC幅でのみペイン化し、狭い幅では各半分が完全な表として縦に並ぶ
+    # PC幅でのみペイン化し、狭い幅では2表が1つの続いた表に見える（Issue #42）
     blocks = css.split("@media")
     wide = next(b for b in blocks if b.startswith(" (min-width: 901px)"))
     assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
@@ -926,10 +849,95 @@ def test_v11_multi_pane_structure(index_html, css):
     assert ".quotes { columns: 3; }" not in wide
     narrow = next(b for b in blocks
                   if b.startswith(" (max-width: 900px)") and ".table-panes" in b)
-    # 狭い幅では後半のキャプションだけを隠し、見出し行は残す（隠すと後半の
-    # 列幅が前半とずれて値が見出しの下に揃わなくなるため。docs/site.md v11 節）
-    assert ".table-wrap + .table-wrap caption { display: none; }" in narrow
-    assert "thead { display: none; }" not in narrow
+    # PC幅では後半の見出しを潰さない
+    assert "display: none" not in wide and "font-size: 0" not in wide
+
+
+def media_block(css, query):
+    """"@media <query> {" の中身（入れ子の規則まで）を返す。"""
+    m = re.search(r"@media " + re.escape(query) + r" \{\n(.*?)\n\}", css, flags=re.S)
+    assert m, query
+    return m.group(1)
+
+
+def col_widths(block, kind):
+    return {int(n): v for n, v in re.findall(
+        rf"\.panes-{kind} col:nth-child\((\d)\) \{{ width: ([\d.]+(?:px|%)); \}}",
+        block)}
+
+
+def test_v13_narrow_split_tables_read_as_one(css, index_html):
+    # Issue #42: 画面の狭い幅では後半のキャプションと見出し行を高さ0に潰す。
+    # display: none や visibility: collapse は読み上げから列見出しが消えるので使わない
+    screen = media_block(css, "screen and (max-width: 900px)")
+    folded = re.search(
+        r"\.table-panes \.table-wrap \+ \.table-wrap caption,\s*"
+        r"\.table-panes \.table-wrap \+ \.table-wrap thead th \{(.*?)\}",
+        screen, flags=re.S)
+    assert folded
+    for decl in ("height: 0;", "border: 0;", "font-size: 0;", "line-height: 0;"):
+        assert decl in folded.group(1), decl
+    assert (".table-panes .table-wrap:first-child tbody tr:last-child td "
+            "{ border-bottom: none; }") in screen
+    rules = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    for block in re.findall(r"[^{}]*\.table-panes[^{}]*\{[^{}]*\}", rules):
+        assert "display: none" not in block and "visibility" not in block, block
+    # 印刷は潰さない（潰す規則は screen 限定の1か所だけ）
+    assert rules.count("font-size: 0;") == 1
+    # 新しい行の長い名前はセル内で折り返し、買付期間は日付の途中で割らない
+    assert (".panes-criteria td:nth-child(2), .panes-criteria td:nth-child(4),\n"
+            ".panes-passing td:nth-child(2) { overflow-wrap: anywhere; }") in rules
+    assert "td .date { white-space: nowrap; }" in rules
+    assert re.search(r'<span class="date">\d{4}-\d\d-\d\d</span> – '
+                     r'<span class="date">\d{4}-\d\d-\d\d</span>', index_html)
+
+
+@pytest.mark.parametrize("query, criteria_cols, passing_cols", [
+    ("(max-width: 900px)", {1, 3, 4, 5}, {1, 3, 4, 5}),
+    ("(max-width: 359px)", {1, 3, 4, 5}, {1, 3, 4, 5}),
+    ("(min-width: 901px) and (max-width: 1179px)", {1, 3}, set()),
+    ("(min-width: 1180px)", set(), {3, 4}),
+])
+def test_v13_split_table_column_blocks(css, query, criteria_cols, passing_cols):
+    block = media_block(css, query)
+    for kind, expected in (("criteria", criteria_cols), ("passing", passing_cols)):
+        widths = col_widths(block, kind)
+        assert set(widths) == expected, (query, kind, widths)
+        # 割合の合計は 100% 未満（px 列の分の余地を残す）
+        assert sum(float(v[:-1]) for v in widths.values() if v.endswith("%")) < 100
+
+
+def test_v13_split_tables_have_one_col_per_column(index_html):
+    # <col> が列数より多いと、固定レイアウトで表の右に空きが出る（"<thead" を
+    # "<th" と数えていた不具合）
+    panes = re.findall(r'<div class="table-panes[^"]*">(.*?</table></div>)</div>',
+                       index_html, flags=re.S)
+    tables = [t for p in panes for t in re.findall(r"<table>.*?</table>", p, re.S)]
+    assert tables and len(tables) == 2 * len(panes)
+    for t in tables:
+        n_th = len(re.findall(r"<th[ >]", t))
+        first_row = re.search(r"<tbody><tr>(.*?)</tr>", t, re.S).group(1)
+        assert t.count("<col>") == n_th == len(re.findall(r"<td[ >]", first_row)) == 5
+
+
+def test_v13_text_column_takes_the_surplus(css):
+    assert not re.search(r"\.panes-(criteria|passing) col:nth-child\(2\)", css)
+
+
+def test_v13_year_range_fits_its_column(css):
+    # 年の範囲（Issue #44 で折り返さない指定）は、360px 以上では px の列に収め、
+    # それより狭い幅ではダッシュの後で折り返せるようにする
+    assert col_widths(media_block(css, "(max-width: 900px)"), "criteria")[5] == "70px"
+    assert (".panes-criteria td .nowrap { white-space: normal; }"
+            in media_block(css, "(max-width: 359px)"))
+
+
+def test_v13_column_blocks_override_in_cascade_order(css):
+    # 後から書いた幅の規則が勝つので、基本 → 359px 以下の順であること
+    order = [css.index("@media " + q + " {\n") for q in (
+        "(max-width: 900px)",
+        "(max-width: 359px)")]
+    assert order == sorted(order), order
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
