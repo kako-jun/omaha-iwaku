@@ -261,14 +261,20 @@ def load_records(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
+def remove_passed(out_dir):
+    try:
+        os.remove(os.path.join(out_dir, "passed.csv"))
+    except FileNotFoundError:
+        pass
+
+
 def write_outputs(rows, summary, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     outputs = [("companies.csv", rows)]
-    passed = os.path.join(out_dir, "passed.csv")
     if summary["complete"]:
         outputs.append(("passed.csv", [r for r in rows if r["passed"]]))
-    elif os.path.exists(passed):
-        os.remove(passed)   # 前の実行の結果が、今回の結果に見えないようにする
+    else:
+        remove_passed(out_dir)
     for name, subset in outputs:
         with open(os.path.join(out_dir, name), "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=COMPANY_FIELDS, lineterminator="\n")
@@ -285,13 +291,15 @@ def main(argv=None):
     ap.add_argument("--as-of", required=True, type=date.fromisoformat, help="判定の基準日 YYYY-MM-DD")
     ap.add_argument("--out", help="出力先ディレクトリ（既定 .cache/japan/<基準日>/）")
     a = ap.parse_args(argv)
+    out = a.out or os.path.join(DEFAULT_OUT_ROOT, a.as_of.isoformat())
     try:
+        # 先に消す。途中で失敗しても、前の実行の結果が今回の結果に見えない
+        remove_passed(out)
         rows, summary = screen(load_records(a.records), a.as_of)
+        write_outputs(rows, summary, out)
     except (OSError, ValueError) as e:
         print("判定できません: %s" % e, file=sys.stderr)
         return 1
-    out = a.out or os.path.join(DEFAULT_OUT_ROOT, a.as_of.isoformat())
-    write_outputs(rows, summary, out)
     if not summary["complete"]:
         print("データが足りないので結果を出しません（%s）。内訳は %s/summary.json"
               % (", ".join(summary["incomplete_reasons"]), out), file=sys.stderr)

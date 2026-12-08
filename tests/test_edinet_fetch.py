@@ -180,6 +180,15 @@ def test_withdrawn_amendment_is_not_applied():
     assert ef.select_reports(rows)["E1"]["amendments"] == []
 
 
+@pytest.mark.parametrize("status", ["1", "2"])
+def test_hidden_amendment_marks_company_until_released(status):
+    rows = [entry("A"), entry("B", "130", parentDocID="A", disclosureStatus=status)]
+    sel = ef.select_reports(rows)["E1"]
+    assert sel["amendments"] == [] and sel["unresolved"] == ["B"]
+    released = ef.select_reports(rows + [entry("B", "130", parentDocID="A", disclosureStatus="3")])["E1"]
+    assert [e["docID"] for e in released["amendments"]] == ["B"] and released["unresolved"] == []
+
+
 def test_amendment_of_amendment_applies_in_order():
     rows = [entry("A"), entry("C", "130", parentDocID="B", submitDateTime="2026-08-01 10:00"),
             entry("B", "130", parentDocID="A")]
@@ -323,14 +332,10 @@ def corrupt_method_to_bzip2(data):
     return bytes(b)
 
 
-@pytest.mark.xfail(strict=True, raises=ValueError,
-                   reason="不具合: is_valid_zip が ValueError を捕まえず、壊れた ZIP の応答で fetch 全体が落ちる")
 def test_corrupt_zip_offset_is_just_invalid():
     assert ef.is_valid_zip(io.BytesIO(corrupt_directory_offset(doc_zip(full_rows())))) is False
 
 
-@pytest.mark.xfail(strict=True, raises=OSError,
-                   reason="不具合: build_record が OSError を捕まえず、壊れた ZIP 1 件で extract 全体が落ちる")
 def test_corrupt_zip_method_marks_one_company_only(tmp_path):
     put(tmp_path, "A", corrupt_method_to_bzip2(doc_zip(full_rows())))
     assert build(tmp_path, sel_for())["extract_error"] == "csv_parse_failed"
@@ -489,8 +494,6 @@ def test_auth_error_on_list_stops_at_once(monkeypatch, tmp_path, code):
     assert len(calls) == 1 and files_under(tmp_path) == []
 
 
-@pytest.mark.xfail(strict=True,
-                   reason="不具合: CSV 取得中の 401/403 は書類ごとの失敗扱いで、5 件続くまで次を叩き続ける")
 @pytest.mark.parametrize("code", [401, 403])
 def test_auth_error_on_csv_stops_at_once(monkeypatch, tmp_path, code):
     calls = serve(monkeypatch, api(http_error(code), companies(10)))

@@ -367,3 +367,15 @@ def test_unreadable_records_exit_1_without_passed(tmp_path):
     out = tmp_path / "out"
     assert js.main(["--records", str(p), "--as-of", AS_OF.isoformat(), "--out", str(out)]) == 1
     assert not (out / "passed.csv").exists()
+
+
+@pytest.mark.parametrize("content", ["{broken\n", json.dumps(rec("E1", as_of="2000-01-01")) + "\n", None])
+def test_failed_run_removes_previous_passed(tmp_path, content):
+    p = tmp_path / "records.jsonl"
+    if content is not None:
+        p.write_text(content, encoding="utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "passed.csv").write_text("古い結果\n", encoding="utf-8")
+    assert js.main(["--records", str(p), "--as-of", AS_OF.isoformat(), "--out", str(out)]) == 1
+    assert not (out / "passed.csv").exists()

@@ -18,9 +18,11 @@ import argparse
 import csv
 import io
 import json
+import lzma
 import math
 import os
 import re
+import struct
 import sys
 import time
 import urllib.error
@@ -96,12 +98,21 @@ class EdinetError(Exception):
     """利用者に見せる文言だけを持つ（URL・キーを含めない）。"""
 
 
+class EdinetAuthError(EdinetError):
+    """401・403。続けて叩いても通らないので、取得全体を止める。"""
+
+
+# 壊れた ZIP を読むと出る例外。壊れ方によって OSError・ValueError などにもなる
+ZIP_ERRORS = (OSError, ValueError, EOFError, RuntimeError, NotImplementedError, struct.error,
+              zipfile.BadZipFile, zlib.error, lzma.LZMAError)
+
+
 # ---------- 純粋関数: 書類一覧 ----------
 
 def select_reports(entries):
     """書類一覧の行（全日分を日付順に連結）から、会社ごとの最新の有価証券報告書と訂正を選ぶ。
     戻り値: {edinetCode: {"doc": 行, "amendments": [行（提出順）], "unresolved": [書類管理番号]}}。
-    取下げ・不開示の書類は使わない。unresolved は親をたどれない訂正（適用せず、印を付ける）。"""
+    取下げ・不開示の書類は使わない。unresolved は適用できない訂正（不開示、または親をたどれない）で、印を付ける。"""
     dropped, hidden = set(), set()
     for e in entries:
         if e.get("withdrawalStatus") == "2":
@@ -118,12 +129,12 @@ def select_reports(entries):
         # 閲覧期間満了や取下げの行は項目が null になる
         if not doc_id or not e.get("edinetCode") or e.get("ordinanceCode") != ORDINANCE:
             continue
-        if doc_id in dropped or doc_id in hidden or e.get("withdrawalStatus") == "1":
+        if doc_id in dropped or e.get("withdrawalStatus") == "1":
             continue
         docs[doc_id] = e
     best = {}
     for e in docs.values():
-        if e.get("docTypeCode") != REPORT_TYPE or e.get("formCode") not in REPORT_FORMS:
+        if e.get("docTypeCode") != REPORT_TYPE or e.get("formCode") not in REPORT_FORMS or e["docID"] in hidden:
             continue
         key = (e.get("periodEnd") or "", e.get("submitDateTime") or "", e["docID"])
         cur = best.get(e["edinetCode"])
@@ -137,10 +148,13 @@ def select_reports(entries):
         if not sel:
             continue
         root = amendment_root(e, docs)
-        if root == sel["doc"]["docID"]:
-            sel["amendments"].append(e)
-        elif root is None and (e.get("periodEnd") or "") in ("", sel["doc"].get("periodEnd")):
+        unlinked = root is None and (e.get("periodEnd") or "") in ("", sel["doc"].get("periodEnd"))
+        if root != sel["doc"]["docID"] and not unlinked:
+            continue
+        if unlinked or e["docID"] in hidden:
             sel["unresolved"].append(e["docID"])
+        else:
+            sel["amendments"].append(e)
     return out
 
 
@@ -342,14 +356,14 @@ def is_valid_zip(source):
     try:
         with zipfile.ZipFile(source) as z:
             return z.testzip() is None
-    except (OSError, zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError):
+    except ZIP_ERRORS:
         return False
 
 
 def valid_codelist(raw):
     try:
         return bool(parse_codelist(raw))
-    except (zipfile.BadZipFile, zlib.error, StopIteration, ValueError, csv.Error, EOFError, RuntimeError):
+    except ZIP_ERRORS + (StopIteration, csv.Error):
         return False
 
 
@@ -399,7 +413,8 @@ class Client:
                     return ctype, body
             if status in (400, 401, 403, 404):
                 break
-        raise EdinetError("取得に失敗しました（%s、ステータス %s）" % (label, status))
+        error = EdinetAuthError if status in (401, 403) else EdinetError
+        raise error("取得に失敗しました（%s、ステータス %s）" % (label, status))
 
     def _api(self, path, params, label):
         q = urllib.parse.urlencode(dict(params, **{"Subscription-Key": self._key}))
@@ -538,6 +553,8 @@ def fetch(client, cache, as_of, limit=None, refresh_list=False):
         try:
             write_atomic(csv_path(cache, doc_id), client.document_csv(doc_id))
             streak = 0
+        except EdinetAuthError:
+            raise
         except EdinetError as e:
             print(e, file=sys.stderr)
             failed.append(doc_id)
@@ -564,7 +581,7 @@ def build_record(sel, industries, cache, as_of):
     if not os.path.exists(csv_path(cache, doc["docID"])):
         rec["extract_error"] = "csv_not_downloaded"
         return rec
-    errors = (ValueError, csv.Error, zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError)
+    errors = ZIP_ERRORS + (csv.Error,)
     try:                      # UnicodeDecodeError は ValueError に含まれる
         facts = read_zip_facts(csv_path(cache, doc["docID"]))
     except errors:
