@@ -106,6 +106,25 @@ def test_build_stops_when_the_result_no_longer_matches_the_summary(item, column,
         mod.verdict_box(rows)
 
 
+@pytest.mark.parametrize("item,state", [("window5", "通る"), ("window10", "通らない")])
+def test_build_stops_when_the_recalculated_verdict_changes(monkeypatch, item, state):
+    mod = load_build_site()
+    rows = mod.load_csv("prereg_simulation_verdict.csv")
+    original = mod.load_csv
+
+    def changed(name):
+        data = original(name)
+        if name == "prereg_simulation_verdict_listed_equity.csv":
+            for r in data:
+                if r["scope"] == "included" and r["item"] == item:
+                    r["state"] = state
+        return data
+
+    monkeypatch.setattr(mod, "load_csv", changed)
+    with pytest.raises(ValueError):
+        mod.verdict_box(rows)
+
+
 def verdict_html(pages):
     return re.search(r'<section class="verdict".*?</section>', pages["index.html"], flags=re.S).group(0)
 
@@ -124,7 +143,8 @@ def test_verdict_text_matches_cohort_csv(pages):
             for w in ("5", "10")}
     assert (f"5年保有は{years['5'][0]}〜{years['5'][-1]}年、"
             f"10年保有は{years['10'][0]}〜{years['10'][-1]}年に投資を始めた分") in section
-    assert f"中央値{rate['5'] * 100:.1f}%（10年保有の対象年では{rate['10'] * 100:.1f}%）" in section
+    assert (f"投資開始年ごとの中央値で、{years['5'][0]}〜{years['5'][-1]}年は{rate['5'] * 100:.1f}%、"
+            f"10年保有の対象となる{years['10'][0]}〜{years['10'][-1]}年は{rate['10'] * 100:.1f}%") in section
     alt = {r["item"]: r for r in mod.load_csv("prereg_simulation_verdict_listed_equity.csv")
            if r["scope"] == "included"}
     assert f"開始年は{alt['window5']['n_valid']}のうち{alt['window5']['n_wins']}（判定は同じ）" in section
