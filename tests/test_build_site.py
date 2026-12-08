@@ -103,7 +103,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
 # 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
-TOTAL_BUDGET = 520 * 1024
+# Issue #42: 狭い幅の分割表の列幅規則で style.css が +1,616 bytes となり、
+# 520KB（残り 778 bytes）を超えたため 528KB に改める（実測 533,318 bytes）。
+TOTAL_BUDGET = 528 * 1024
 
 
 def read_csv(name):
@@ -778,7 +780,7 @@ def test_v11_multi_pane_structure(index_html, css):
         else:
             assert len(tables) == 1, label_en
             assert tbody_row_count(tables[0]) == total, label_en
-    # PC幅でのみペイン化し、狭い幅では各半分が完全な表として縦に並ぶ
+    # PC幅でのみペイン化し、狭い幅では2表が1つの続いた表に見える（Issue #42）
     blocks = css.split("@media")
     wide = next(b for b in blocks if b.startswith(" (min-width: 901px)"))
     assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
@@ -789,10 +791,20 @@ def test_v11_multi_pane_structure(index_html, css):
     assert ".quotes { columns: 3; }" not in wide
     narrow = next(b for b in blocks
                   if b.startswith(" (max-width: 900px)") and ".table-panes" in b)
-    # 狭い幅では後半のキャプションだけを隠し、見出し行は残す（隠すと後半の
-    # 列幅が前半とずれて値が見出しの下に揃わなくなるため。docs/site.md v11 節）
-    assert ".table-wrap + .table-wrap caption { display: none; }" in narrow
-    assert "thead { display: none; }" not in narrow
+    # 狭い幅では後半のキャプションと見出し行を隠し、継ぎ目の太罫を消す。
+    # 見出し行を隠しても列がずれないよう、固定レイアウト＋共通列幅にする
+    assert re.search(
+        r"\.table-panes \.table-wrap \+ \.table-wrap caption,\s*"
+        r"\.table-panes \.table-wrap \+ \.table-wrap thead \{ display: none; \}",
+        narrow)
+    assert (".table-panes .table-wrap:first-child tbody tr:last-child td "
+            "{ border-bottom: none; }") in narrow
+    assert ".table-panes table { table-layout: fixed; }" in narrow
+    for kind in ("criteria", "passing"):
+        for n in range(1, 6):
+            assert f".panes-{kind} col:nth-child({n}) {{ width:" in narrow, (kind, n)
+    # PC幅では後半の見出しを隠さない
+    assert "display: none" not in wide
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------

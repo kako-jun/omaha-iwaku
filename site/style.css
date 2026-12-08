@@ -32,8 +32,9 @@
    v11: at PC widths the sheet runs side by side instead of stacking
    (Issue #37): the scene illustration beside the lead text, and long
    tables split into two half tables. Narrow widths keep the single
-   stacked column, each half a complete table with its own header
-   row (see the v11 block below). */
+   stacked column (see the v11 block below).
+   v12: on that single column the two half tables read as one
+   continuing table (Issue #42). */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -336,8 +337,8 @@ blockquote footer .source-link { white-space: nowrap; }
    two columns inside its pane), and long tables — split by the
    builder into two half tables inside .table-panes — in two panes.
    The split point is a row boundary, so no row is ever cut across
-   panes; each half keeps its own caption and header row, the second
-   marked as the continuation. The letters' quotes stay at two
+   panes; side by side, each half keeps its own caption and header
+   row, the second marked as the continuation. The letters' quotes stay at two
    columns: measured, three columns saved only ~25px (narrower
    columns make each English quote taller by nearly the amount the
    extra column removes) and stretched the justified spacing, so the
@@ -382,17 +383,48 @@ blockquote footer .source-link { white-space: nowrap; }
   .panes-passing col:nth-child(4) { width: 22%; }
   .panes-passing col:nth-child(5) { width: 18.5%; }
 }
-/* Below the breakpoint the panes stack back into the single column.
-   Each half then stands as a complete table with its own header row,
-   so its columns stay aligned with its own values; only the second
-   half's caption is hidden (the first half's caption already names
-   the table, and the repeated long caption would be noise mid-list).
-   Hiding the header row instead was tried and rejected on measured
-   evidence: a hidden header takes no part in the table's auto layout,
-   so the second half's columns drifted from the first half's and its
-   values no longer sat under the shared header. */
+/* Below the breakpoint the panes stack back into the single column and
+   the two halves read as ONE continuing table (v12, Issue #42): the
+   second half shows no caption and no header row, and the first half
+   drops its closing rule, so only the ordinary row hairline sits at the
+   join. A hidden header takes no part in auto layout, which would let
+   the halves' columns drift apart, so here too the layout is fixed and
+   both halves share one set of column widths. The short code columns
+   are px (their text does not grow with the sheet); the rest are
+   shares measured to fit from 320px up to the breakpoint. */
 @media (max-width: 900px) {
-  .table-panes .table-wrap + .table-wrap caption { display: none; }
+  .table-panes .table-wrap + .table-wrap caption,
+  .table-panes .table-wrap + .table-wrap thead { display: none; }
+  .table-panes .table-wrap:first-child tbody tr:last-child td { border-bottom: none; }
+  .table-panes table { table-layout: fixed; }
+  .panes-criteria col:nth-child(1) { width: 30px; }
+  .panes-criteria col:nth-child(2) { width: 24%; }
+  .panes-criteria col:nth-child(3) { width: 70px; }
+  .panes-criteria col:nth-child(4) { width: 27.5%; }
+  .panes-criteria col:nth-child(5) { width: 15.5%; }
+  .panes-passing col:nth-child(1) { width: 58px; }
+  .panes-passing col:nth-child(2) { width: 19%; }
+  .panes-passing col:nth-child(3) { width: 27%; }
+  .panes-passing col:nth-child(4) { width: 15%; }
+  .panes-passing col:nth-child(5) { width: 19%; }
+}
+/* From 390px up the ledger's metric names fit a narrower share, so the
+   room goes to the criterion and to two letter years per line. */
+@media (min-width: 390px) and (max-width: 900px) {
+  .panes-criteria col:nth-child(2) { width: 28%; }
+  .panes-criteria col:nth-child(4) { width: 23.8%; }
+  .panes-criteria col:nth-child(5) { width: 21.2%; }
+}
+/* Narrowest phones: give the cells' right padding to the text and shift
+   the shares, or the longest name and figure run a few px over their
+   cells at 320px. */
+@media (max-width: 359px) {
+  .table-panes th, .table-panes td { padding-right: 0; }
+  .table-panes thead th { letter-spacing: 0; }
+  .panes-passing col:nth-child(2) { width: 20.5%; }
+  .panes-passing col:nth-child(3) { width: 25%; }
+  .panes-passing col:nth-child(4) { width: 14%; }
+  .panes-passing col:nth-child(5) { width: 21%; }
 }
 /* v5: strict kinsoku, stated on the Japanese prose itself (standfirst,
    body columns, section notes, captions, modal and verdict text), so a
