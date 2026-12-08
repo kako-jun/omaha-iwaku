@@ -158,7 +158,7 @@ def site_foot(build_date, prefix=""):
 
 
 ASSET_NAMES = (
-    "paper.webp",
+    "paper.webp", "paper-grain.webp", "paper-fold.webp",
     "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
     "scene-rail.webp", "scene-candy.webp", "scene-market.webp",
 )
