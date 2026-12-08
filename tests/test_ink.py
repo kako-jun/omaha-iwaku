@@ -136,7 +136,7 @@ def test_referenced_images_and_filters_are_shipped(tmp_path):
     assert build_site.main(["--out", str(tmp_path), "--build-date", "2026-12-09"]) == 0
     used = set(re.findall(r'url\("assets/(ink-[a-z0-9-]+\.webp)"\)', CSS))
     assert used == set(IMAGES)
-    assert used <= {p.name for p in (tmp_path / "assets").iterdir()}
+    assert used <= {re.sub(r"\.[0-9a-f]{8}(?=\.webp)", "", p.name) for p in (tmp_path / "assets").iterdir()}
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
     ids = set(re.findall(r'<filter id="([^"]+)"', page))
     assert ids == set(re.findall(r"url\(#([a-z-]+)\)", CSS))

@@ -1,4 +1,4 @@
-"""静的ファイルの参照に内容の版が付くこと（Issue #63）。"""
+"""静的ファイルの名前に内容の版が入ること（Issue #63・#74）。"""
 import hashlib
 import importlib.util
 import re
@@ -22,10 +22,15 @@ def build(mod, out):
     return out
 
 
+def stylesheet(out):
+    [css] = out.glob("style.*.css")
+    return css
+
+
 def references(out):
     """HTML（インライン JS の挿絵を含む）と CSS の url() にある静的ファイルの参照。"""
     page = (out / "index.html").read_text(encoding="utf-8")
-    css = (out / "style.css").read_text(encoding="utf-8")
+    css = stylesheet(out).read_text(encoding="utf-8")
     found = re.findall(r'"([^"<>\s]+\.(?:css|js|webp|png|jpg|svg|ico|woff2)(?:\?[^"]*)?)"', page)
     # data URI（題字のマスク）と #id（SVG フィルタ）は、静的ファイルの参照ではない
     return found + [u for u in re.findall(r"url\(\s*[\"']?([^\"')]+)", css)
@@ -33,7 +38,13 @@ def references(out):
 
 
 def versions(out):
-    return dict(r.split("?v=") for r in references(out))
+    """{版を除いた名前: 版}"""
+    found = {}
+    for ref in references(out):
+        match = re.fullmatch(r"([^?]+)\.([0-9a-f]{8})(\.\w+)", ref)
+        assert match, ref
+        found[match[1] + match[3]] = match[2]
+    return found
 
 
 @pytest.fixture(scope="module")
@@ -41,22 +52,43 @@ def built(tmp_path_factory):
     return build(load(), tmp_path_factory.mktemp("bust"))
 
 
+def static_files(out):
+    files = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
+    return files - {"index.html", "404.html", "_redirects"}
+
+
 def test_every_reference_is_versioned_with_file_content(built):
+    versions(built)  # すべての参照がファイル名に版を持ち、クエリは無い
     refs = references(built)
     for ref in refs:
-        match = re.fullmatch(r"([^?]+)\?v=([0-9a-f]{8})", ref)
-        assert match, ref
-        data = (built / match[1]).read_bytes()
-        assert match[2] == hashlib.sha256(data).hexdigest()[:8], ref
-    # 出力した静的ファイルは、すべてどこかから版つきで参照されている
-    files = {p.relative_to(built).as_posix() for p in built.rglob("*") if p.is_file()}
-    assert {r.split("?")[0] for r in refs} == files - {"index.html", "_redirects"}
+        assert hashlib.sha256((built / ref).read_bytes()).hexdigest()[:8] == ref.split(".")[-2], ref
+    # 出力した静的ファイルは、すべてどこかから参照されている（版なしの名前は出力しない）
+    assert set(refs) == static_files(built)
+
+
+def test_404_page_is_self_contained(built):
+    # 404.html が無いと Cloudflare Pages は存在しないパスに index.html を 200 で返す（Issue #74）
+    page = (built / "404.html").read_text(encoding="utf-8")
+    assert re.findall(r'(?:href|src)="([^"]*)"', page) == ["/"]
+    assert "url(" not in page and "<script" not in page
+
+
+def test_rebuild_removes_old_static_files_only(tmp_path):
+    out = tmp_path / "out"
+    (out / "assets").mkdir(parents=True)
+    old = ["style.css", "style.0123abcd.css", "counter.js", "assets/paper.webp", "assets/paper.0123abcd.webp"]
+    keep = ["notes.txt", "style.backup.css", "assets/other.webp"]
+    for name in old + keep:
+        (out / name).write_bytes(b"x")
+    build(load(), out)
+    assert not [n for n in old if (out / n).exists()]
+    assert all((out / n).exists() for n in keep)
 
 
 def test_scene_script_sources_are_versioned(built):
     page = (built / "index.html").read_text(encoding="utf-8")
     script = re.search(r"<script>(.*?)</script>", page, flags=re.S)[1]
-    assert len(re.findall(r'"src": "assets/scene-\w+\.webp\?v=[0-9a-f]{8}"', script)) == 6
+    assert len(re.findall(r'"src": "assets/scene-\w+\.[0-9a-f]{8}\.webp"', script)) == 6
 
 
 def test_versions_are_deterministic(built, tmp_path):

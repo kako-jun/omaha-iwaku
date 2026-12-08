@@ -517,29 +517,60 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
 """
 
 
-# 版を付ける参照（Issue #63）。HTML 側は、引用符で囲まれた参照すべて（属性の値と、
+# 版を付ける参照（Issue #63・#74）。HTML 側は、引用符で囲まれた参照すべて（属性の値と、
 # 挿絵を差し替えるインライン JS の SCENES の src）を拾う。
 HTML_REF = re.compile(r'"(style\.css|counter\.js|clearance\.js|assets/[^"?]+)"')
 CSS_REF = re.compile(r'url\("(assets/[^"?]+)"\)')
 
+# 存在しないパスへの応答。Cloudflare Pages は出力直下に 404.html が無いと index.html を
+# 200 で返し、それが CSS や画像の URL のままキャッシュされる（Issue #74）。
+# どの階層の URL でも返るので、外部ファイルを参照せず、リンクは絶対パスにする。
+NOT_FOUND_PAGE = """<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page Not Found — The Omaha Iwaku</title>
+<style>body{font-family:serif;text-align:center;margin:20vh 1rem}</style>
+</head>
+<body>
+<h1>Page Not Found</h1>
+<p>このページはありません。<a href="/">第一面へ</a></p>
+</body>
+</html>
+"""
+
 
 def versioned(ref, data):
-    """内容のハッシュをクエリに付けた参照。同じ内容なら同じ値になる。"""
-    return f"{ref}?v={hashlib.sha256(data).hexdigest()[:8]}"
+    """内容のハッシュをファイル名に入れた名前（style.css → style.<8桁>.css）。"""
+    stem, ext = os.path.splitext(ref)
+    return f"{stem}.{hashlib.sha256(data).hexdigest()[:8]}{ext}"
+
+
+def remove_old_static(out):
+    """以前のビルドが出力した静的ファイル（版なし・版つき）を消す。他のファイルは触らない。"""
+    for name in ("style.css", "counter.js", "clearance.js", *(f"assets/{n}" for n in ASSET_NAMES)):
+        stem, ext = os.path.splitext(name)
+        pattern = re.compile(re.escape(os.path.basename(stem)) + r"(\.[0-9a-f]{8})?" + re.escape(ext))
+        folder = os.path.join(out, os.path.dirname(name))
+        for found in os.listdir(folder):
+            if pattern.fullmatch(found):
+                os.remove(os.path.join(folder, found))
 
 
 def write_static(out):
-    """静的ファイルを出力し、{参照名: 版つきの参照} を返す。
+    """静的ファイルを出力し、{参照名: 版つきの名前} を返す。
 
     CSS は中の画像の参照を版つきに書き換えてから自身のハッシュを取る。
-    画像だけが変わっても CSS の版が変わる。
+    画像だけが変わっても CSS の名前が変わる。
     """
     refs = {}
+    remove_old_static(out)
 
     def emit(name, data):
-        with open(os.path.join(out, name), "wb") as f:
-            f.write(data)
         refs[name] = versioned(name, data)
+        with open(os.path.join(out, refs[name]), "wb") as f:
+            f.write(data)
 
     def source(name):
         with open(os.path.join(SITE_SRC, name), "rb") as f:
@@ -552,6 +583,8 @@ def write_static(out):
     css = source("style.css").decode("utf-8")
     emit("style.css", CSS_REF.sub(lambda m: f'url("{refs[m[1]]}")', css).encode("utf-8"))
     shutil.copyfile(os.path.join(SITE_SRC, "_redirects"), os.path.join(out, "_redirects"))
+    with open(os.path.join(out, "404.html"), "w", encoding="utf-8") as f:
+        f.write(NOT_FOUND_PAGE)
     return refs
 
 
