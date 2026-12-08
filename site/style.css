@@ -379,6 +379,9 @@ blockquote footer .source-link { white-space: nowrap; }
   .lead-split {
     display: grid;
     grid-template-columns: 5fr 6fr;
+    /* Issue #59: the year table sits under the scene, in the room the
+       taller verdict column leaves. The second row takes the slack. */
+    grid-template-rows: auto 1fr;
     column-gap: 22px;
     align-items: start;
     /* The wrapper carries the scene figure's old margins (12px top,
@@ -386,6 +389,11 @@ blockquote footer .source-link { white-space: nowrap; }
     margin: 12px 0 4px;
   }
   .lead-split .scene { margin: 0; }
+  .lead-split .lead-text { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; display: flex; flex-direction: column; }
+  .lead-split .lead-text .verdict { flex: 1; }
+  /* Stretched so both columns end on the same line. */
+  .lead-split .years { grid-column: 1; grid-row: 2; align-self: stretch; display: flex; flex-direction: column; margin: 10px 0 0; }
+  .lead-split .years table { flex: 1; }
   .table-panes {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -404,6 +412,11 @@ blockquote footer .source-link { white-space: nowrap; }
   .panes-passing col:nth-child(3) { width: 26.5%; }
   .panes-passing col:nth-child(4) { width: 20%; }
   .panes-passing col:nth-child(5) { width: 18.5%; }
+}
+/* Issue #59: on the widest sheets the verdict column gets shorter, so the
+   scene gives up some size to keep the year table inside that height. */
+@media (min-width: 1100px) {
+  .lead-split .scene img { width: min(340px, 100%); }
 }
 /* At the sheet's full width the window has room to sit on one line. */
 @media (min-width: 1180px) {
@@ -470,6 +483,31 @@ a:focus-visible,
   outline: 2px solid var(--ink);
   outline-offset: 3px;
   text-decoration-thickness: 2px;
+}
+
+/* ---------- Year-by-year results (Issue #59) ---------- */
+.years { margin: 14px 0 4px; border-top: 3px solid var(--ink); }
+.years h2 { margin: 4px 0 0; font-size: 18px; font-weight: 900; }
+.years p { margin: 0 0 6px; font-size: 12px; line-height: 1.4; line-break: strict; }
+.years th, .years td { padding: 2px 3px; white-space: nowrap; }
+.years thead th { text-align: right; }
+.years thead tr:first-child th:first-child { text-align: left; }
+.years thead tr + tr th { border-top-width: 1px; }
+.years thead th.group, .years .won, .years .lost, .years .pending,
+.years thead tr + tr th:nth-child(3n) { text-align: center; }
+.years tbody th { font-family: var(--num); font-weight: 700; }
+.years tbody tr:last-child th { border-bottom: 2px solid var(--ink); }
+/* The group divider between the two holding periods. */
+.years tbody td:nth-child(5), .years td.pending,
+.years thead th.group, .years thead tr + tr th:nth-child(4) { border-left: 1px solid var(--ink); }
+.years .won { font-weight: 700; }
+/* A loss is reversed out, so wins and losses can be told apart at a glance. */
+.years .lost { background: var(--ink); color: var(--paper); font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.years td.pending { border-bottom: 2px solid var(--ink); }
+@media (max-width: 359px) {
+  .years table { font-size: 11px; }
+  .years thead th { font-size: 10px; letter-spacing: 0; }
+  .years th, .years td { padding: 2px 1px; }
 }
 
 /* ---------- Verdict box (reversed) ---------- */

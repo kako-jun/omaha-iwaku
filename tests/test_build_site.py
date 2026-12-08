@@ -113,7 +113,8 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #54 の文面の変更に Issue #41 の紙（3枚で +37,592 bytes）と CSS を足した
 # 実測は 407,642 bytes。予算を 402KB にする（余裕約1%）。
 # Issue #57（奥付の削除）後の実測は 406,974 bytes。
-TOTAL_BUDGET = 402 * 1024
+# Issue #59: 開始年ごとの表で実測 411,668 bytes。予算を 407KB にする（余裕約1%）。
+TOTAL_BUDGET = 407 * 1024
 
 
 def read_csv(name):
@@ -1052,9 +1053,9 @@ def test_two_markets_stack_jp_first_and_dialog_ids_do_not_collide(tmp_path):
     for name in ("holdings_jp.csv", "forward_returns_jp.csv",
                  "holdings.csv", "forward_returns.csv"):
         (tmp_path / name).write_text("", encoding="utf-8")
-    # 検証欄が併記する再計算の判定は、実データをそのまま置く
-    alt = "prereg_simulation_verdict_listed_equity.csv"
-    (tmp_path / alt).write_bytes((ROOT / "data" / alt).read_bytes())
+    # 検証欄が併記する再計算の判定と、開始年ごとの表の元は、実データをそのまま置く
+    for name in ("prereg_simulation_verdict_listed_equity.csv", "prereg_simulation_cohorts.csv"):
+        (tmp_path / name).write_bytes((ROOT / "data" / name).read_bytes())
     mod.DATA = str(tmp_path)
     assert [k for k, _m in mod.available_markets()] == ["JP", "US"]
 

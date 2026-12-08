@@ -722,6 +722,56 @@ def verdict_box(verdict_rows):
 </section>"""
 
 
+def year_table(verdict_rows):
+    """投資開始年ごとの勝ち負け（Issue #59）。事前登録の判定に使った (i) 版。
+
+    値は期間累計のリターン（%）。勝ち負けは CSV の win 列で、開始年の数と
+    勝った数が検証欄の集計と合わなければビルドを止める。
+    """
+    rows = {(int(r["cohort_year"]), r["window_years"]): r
+            for r in load_csv("prereg_simulation_cohorts.csv") if r["version"] == "i"}
+    years = sorted({y for y, _ in rows})
+    for r in verdict_rows:
+        if r["scope"] != "included" or r["item"] == "overall":
+            continue
+        window = r["item"].removeprefix("window")
+        done = [rows[y, window] for y in years if rows[y, window]["status"] == "ok"]
+        if (len(done), sum(x["win"] == "1" for x in done)) != (int(r["n_valid"]), int(r["n_wins"])):
+            raise ValueError(f"{window}年保有の開始年ごとの結果が検証欄の集計と合わない")
+    pending = [y for y in years if rows[y, "10"]["status"] == "horizon_not_reached"]
+
+    def cells(r):
+        win = r["win"] == "1"
+        return (
+            "".join(f'<td class="num">{float(r[k]) * 100:+,.1f}</td>'
+                    for k in ("port_return", "a_return"))
+            + f'<td class="{"won" if win else "lost"}">{"勝ち" if win else "負け"}</td>'
+        )
+
+    body = []
+    for y in years:
+        if y not in pending:
+            ten = cells(rows[y, "10"])
+        elif y == pending[0]:
+            ten = f'<td class="pending" colspan="3" rowspan="{len(pending)}">10年未経過</td>'
+        else:
+            ten = ""
+        body.append(f'<tr><th scope="row">{y}</th>{cells(rows[y, "5"])}{ten}</tr>')
+    sub_head = '<th class="num">4条件</th><th class="num">指数</th><th>勝敗</th>'
+    return f"""
+  <section class="years" aria-labelledby="years-title">
+    <h2 id="years-title">投資開始年ごとの勝ち負け</h2>
+    <p>4条件の株と指数（S&amp;P500 配当込み）の、保有期間を通した累計リターン（%）</p>
+    <table>
+      <thead>
+        <tr><th rowspan="2">開始年</th><th class="group" colspan="3">5年保有</th><th class="group" colspan="3">10年保有</th></tr>
+        <tr>{sub_head}{sub_head}</tr>
+      </thead>
+      <tbody>{"".join(body)}</tbody>
+    </table>
+  </section>"""
+
+
 def scene_figure():
     # D1 対策: 初期 HTML の <img> には src を付けない。JS がランダムに選んだ1点だけが
     # 読み込まれ、最初に堀の絵が読まれてから差し替わる二重読み込みが起きない。
@@ -875,6 +925,7 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
     <p>手紙に書かれていないことは基準にしない。引用はすべて、原文と一字一句一致することをプログラムで確認している。個別銘柄のデータは、例として <a href="stocks/{detail}.html">IBM</a> を掲載している。</p>
   {verdict_box(verdict_rows)}
   </div>
+{year_table(verdict_rows)}
   </div>
 {market_index_band(market_datasets)}
 {sections}
