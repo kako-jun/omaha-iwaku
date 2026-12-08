@@ -318,7 +318,7 @@ def test_cap_period_matches_drawn_endpoints(figures_by_ticker):
 def test_cap_contains_honesty_elements(figures_by_ticker):
     # CAP-02: 正直さの必須要素 (a)(b)(d)(e) と (c) の骨格が全キャプションに入る
     elements = [
-        "買付期間の平均株価を100とした累積リターンの指数",  # (a)
+        "買付期間の平均株価を100として累積リターンを表した",  # (a)
         "配当を再投資したと仮定した調整後終値",  # (b)
         "点の間を直線で結んだ参考図",  # (d)
         "途中の値動きは反映していない",  # (e)
@@ -674,9 +674,9 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # index.html +292 bytes）を含む（2026-12-09 実測）。
 # Issue #50（基準の表の廃止ほか重複の解消）で index.html は約 -12KB、詳細ページと
 # style.css も縮んだ（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 19606, "stocks/ibm.html": 1603, "style.css": 12184}
+EXPECTED_DELTAS = {"index.html": 20339, "stocks/ibm.html": 1597, "style.css": 12184}
 # Issue #41 の場面イラストの描き直し（-176,630 bytes）を含む。
-EXPECTED_TOTAL_DELTA = -119068
+EXPECTED_TOTAL_DELTA = -118341
 
 
 @pytest.fixture(scope="module")
@@ -817,6 +817,45 @@ def _quotes(segment):
     return sorted(re.findall(r"<blockquote>.*?</blockquote>", segment, flags=re.S))
 
 
+# Issue #50・#54 で意図して変えた行ラベル（旧 → 新）
+RENAMED_LABELS = {
+    "Earnings variability (ni_cv)": "Earnings variability",
+    "Entry price (recorded)": "Entry price",
+    "10-year record closes": "10-year period ends",
+}
+
+
+def _pairs(segment):
+    """数値表の (行ラベル, 値...) の組。タグは外して比べる。"""
+    out = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", segment, flags=re.S):
+        if 'class="num"' not in tr:
+            continue
+        cells = [re.sub(r"<[^>]+>", "", c) for _, c in
+                 re.findall(r"<(t[hd])\b[^>]*>(.*?)</\1>", tr, flags=re.S)]
+        out.append((RENAMED_LABELS.get(cells[0], cells[0]), *cells[1:]))
+    return out
+
+
+def _hrefs(segment):
+    return re.findall(r'href="([^"]*)"', segment)
+
+
+def _svg_texts(segment):
+    return re.findall(r"<text\b[^>]*>(.*?)</text>", segment, flags=re.S)
+
+
+# 図の目盛り（最大・最小の指数と最初・最後の年）。親状態には図が無いので値で固定する
+MODAL_CHART_TEXTS = {
+    "ma": ["1,544", "100", "2011", "2021"],
+    "v": ["1,101", "100", "2011", "2021"],
+    "vrsn": ["493", "100", "2012", "2022"],
+    "aapl": ["1,127", "100", "2016", "2026"],
+    "jnj": ["247", "96", "2006", "2016"],
+    "cmcsa": ["311", "76", "2004", "2014"],
+}
+
+
 def test_reg_modal_content_unharmed(index_html, parent_built):
     # REG-01: モーダルの数値と引用が親状態スナップショットと同一
     parent_index = (parent_built / "index.html").read_text(encoding="utf-8")
@@ -829,6 +868,10 @@ def test_reg_modal_content_unharmed(index_html, parent_built):
     for ticker, seg in current.items():
         assert _numbers(seg) and _numbers(seg) == _numbers(parent[ticker]), ticker
         assert _quotes(seg) == _quotes(parent[ticker]), ticker
+        assert _pairs(seg) == _pairs(parent[ticker]), ticker
+        # 引用の出典リンクは後から足したので、親状態のリンクが残っていることを見る
+        assert set(_hrefs(parent[ticker])) <= set(_hrefs(seg)), ticker
+        assert _svg_texts(seg) == MODAL_CHART_TEXTS[ticker], ticker
 
 
 def test_reg_detail_content_unharmed(detail_html, parent_built):
@@ -838,6 +881,16 @@ def test_reg_detail_content_unharmed(detail_html, parent_built):
     # C06 の代表は1982年の1件にした（Issue #50）ので、親状態の1986年の同文は除く
     expected = [q for q in _quotes(parent_detail) if "Letter 1986 " not in q]
     assert _quotes(detail_html) == expected
+    assert _pairs(detail_html) == _pairs(parent_detail)
+    removed = "https://www.berkshirehathaway.com/letters/1986.html"
+    assert sorted(_hrefs(detail_html)) == sorted(h for h in _hrefs(parent_detail) if h != removed)
+    # レーダーの軸名は2行に折り返すようになったので、空白を除いた連結で比べる
+    def radar(page):
+        svg = next(x for x in re.findall(r"<svg\b.*?</svg>", page, flags=re.S) if "radar-shape" in x)
+        return "".join(re.sub(r"<[^>]+>", "", t).replace(" ", "") for t in _svg_texts(svg))
+    assert radar(detail_html) == radar(parent_detail)
+    chart = next(x for x in re.findall(r"<svg\b.*?</svg>", detail_html, flags=re.S) if "radar-shape" not in x)
+    assert _svg_texts(chart) == ["124", "100", "2011", "2021"]
     shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', detail_html)
     assert shape and len(shape.group(1).split()) == 6  # レーダーは6頂点のまま
 

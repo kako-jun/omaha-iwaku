@@ -185,7 +185,7 @@ def test_build_outputs_exist(built):
 
 def test_build_index_key_sections(index_html):
     for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "From the Letters Themselves", "Holdings That Beat the Benchmark",
-                   'class="colophon"', "この4条件で、昔の米国株を買っていたら"):
+                   'class="colophon"', "過去の米国株を4つの財務条件で選んで買っていたら"):
         assert marker in index_html, marker
 
 
@@ -344,8 +344,8 @@ def test_verdict_no_significance_claim(verdict_section):
 
 def test_verdict_favourable_side_not_alone(verdict_section):
     # 「基準達成」だけを掲げる形になっていないこと
-    assert "基準未達" in verdict_section and "確かとは言えない" in verdict_section
-    assert "都合のよい側だけを切り取ることはしない" in verdict_section
+    assert "基準未達" in verdict_section and "安定した結果とは言えない" in verdict_section
+    assert "有利な結果だけを示すことはしない" in verdict_section
 
 
 # ---------- 規律 ----------
@@ -1045,6 +1045,9 @@ def test_two_markets_stack_jp_first_and_dialog_ids_do_not_collide(tmp_path):
     for name in ("holdings_jp.csv", "forward_returns_jp.csv",
                  "holdings.csv", "forward_returns.csv"):
         (tmp_path / name).write_text("", encoding="utf-8")
+    # 検証欄が併記する再計算の判定は、実データをそのまま置く
+    alt = "prereg_simulation_verdict_listed_equity.csv"
+    (tmp_path / alt).write_bytes((ROOT / "data" / alt).read_bytes())
     mod.DATA = str(tmp_path)
     assert [k for k, _m in mod.available_markets()] == ["JP", "US"]
 
