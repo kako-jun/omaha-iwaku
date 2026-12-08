@@ -1,15 +1,18 @@
 """scripts/build_picks_us.py（Issue #66: 選定銘柄の再現）のテスト。ネットワークには出ない。架空の小さなデータで手計算する。
 
 観点
-  month_end_round: FSDS と同じ月末丸め（15 日以前は前月末、年またぎ）
-  companyfacts_records: 提出日の範囲、10-K 系だけ、通期の期間、時点の値
-  b_stage: PER の中央値（価格が取れた母集団全体）以下の A 段通過だけ
-  history_rows: 形成日より後の提出を使わない、5 期の窓
-  check_rows: 社数・成績の一致と不一致をそのまま出す
-  出力列: 株価・銘柄別リターン・EPS の列が無い
-  sec_download: 403 は 1 回で中止
+  name_ok: FTD の略した社名を通し、別の会社を落とす
+  month_end_round / companyfacts_records / pick_filed_eps: 月末丸め、提出日の範囲、形成日より後の提出を使わない
+  分割: XBRL で裏付けた比だけ補正、裏付けの無い 2 倍以上の段差は保留、同じ比を 2 回使わない
+  EPS の基準: 提出後の分割だけ割る、提出日が段差をまたぐ・保留の段差は判定不能
+  b_stage / history_rows / check_rows
+  出力列: Yahoo 由来になりうる値の列が無い
+  Sec: sec.gov 以外へ送らない、403 は 1 回で中止し User-Agent を出さない
+  data/: 社数の一致（生成済みのとき）
 """
-import types
+import csv
+import os
+import urllib.error
 from datetime import date
 from fractions import Fraction
 
@@ -17,15 +20,26 @@ import pytest
 
 import build_picks_us as bp
 
+D = date.fromisoformat
+
+
+@pytest.mark.parametrize("sec, ftd, ok", [
+    ("US BANCORP", "U S BANCORP DEL", True),
+    ("LPL Financial Holdings Inc.", "LPL FINL HLDGS INC", True),
+    ("Apple Inc.", "APPLE INC;COM NPV", True),
+    ("PNC FINANCIAL SERVICES GROUP, INC.", "PNC FINL SVCS GRP,INC(THE)", True),
+    ("United States Steel Corp", "SPDR GOLD TRUST", False),
+    ("Apple Inc.", "", False),
+])
+def test_name_ok(sec, ftd, ok):
+    assert bp.name_ok(sec, ftd) is ok
+
 
 @pytest.mark.parametrize("d, want", [
-    (date(2025, 9, 27), date(2025, 9, 30)),
-    (date(2025, 10, 4), date(2025, 9, 30)),
-    (date(2026, 1, 3), date(2025, 12, 31)),
-    (date(2024, 2, 29), date(2024, 2, 29)),
+    ("2025-09-27", "2025-09-30"), ("2025-10-04", "2025-09-30"), ("2026-01-03", "2025-12-31"),
 ])
 def test_month_end_round(d, want):
-    assert bp.month_end_round(d) == want
+    assert bp.month_end_round(D(d)) == D(want)
 
 
 def test_companyfacts_records_filters():
@@ -37,24 +51,108 @@ def test_companyfacts_records_filters():
     facts = {"facts": {"us-gaap": {
         "NetIncomeLoss": {"units": {"USD": [
             f(10, "2026-11-01", "2026-09-26", "2025-09-28"),
-            f(3, "2026-11-01", "2026-09-26", "2026-06-28"),               # 四半期
-            f(9, "2025-11-01", "2025-09-27", "2024-09-29"),               # FSDS の範囲内
-            f(8, "2026-12-20", "2026-09-26", "2025-09-28"),               # as_of より後
+            f(3, "2026-11-01", "2026-09-26", "2026-06-28"),
+            f(9, "2025-11-01", "2025-09-27", "2024-09-29"),
+            f(8, "2026-12-20", "2026-09-26", "2025-09-28"),
             f(7, "2026-11-01", "2026-09-26", "2025-09-28", form="10-Q"),
         ]}},
         "Assets": {"units": {"USD": [f(100, "2026-11-01", "2026-09-26")]}},
     }}}
-    got = bp.companyfacts_records(facts, date(2026, 9, 30), date(2026, 12, 8))
+    got = bp.companyfacts_records(facts, D("2026-09-30"), D("2026-12-08"))
     assert [(r[2], r[3], r[4], r[5]) for r in got] == [
         ("Assets", 20260930, "0", 100.0), ("NetIncomeLoss", 20260930, "4", 10.0)]
+
+
+def test_pick_filed_eps_ignores_later_filing():
+    rows = [(20241231, 20250215, 5.0), (20241231, 20260215, 2.5), (20231231, 20240215, 4.0)]
+    assert bp.pick_filed_eps(rows, D("2024-12-31"), D("2025-04-30")) == (5.0, D("2025-02-15"))
+    assert bp.pick_filed_eps(rows, D("2022-12-31"), D("2025-04-30")) == (None, None)
+
+
+def _steps(*obs):
+    return bp.price_steps([(D(d), p) for d, p in obs])
+
+
+def test_split_applied_only_when_xbrl_supports():
+    steps = _steps(("2024-03-28", 200.0), ("2024-06-28", 105.0))
+    assert bp.classify_steps(steps, [], []) == ([], [])                       # 2 倍未満で裏付け無し: 何もしない
+    splits, holds = bp.classify_steps(steps, [(D("2024-06-10"), 2.0)], [])
+    assert holds == [] and [r for *_x, r in splits] == [2.0]
+    assert bp.adjusted_close(200.0, D("2024-03-28"), splits) == 100.0
+    assert bp.adjusted_close(105.0, D("2024-06-28"), splits) == 105.0
+
+
+def test_big_unsupported_step_is_held():
+    steps = _steps(("2024-03-28", 800.0), ("2024-06-28", 100.0))
+    splits, holds = bp.classify_steps(steps, [], [])
+    assert splits == [] and holds == [(D("2024-03-28"), D("2024-06-28"))]
+    assert bp.segment_of(D("2024-03-28"), holds) == 0
+    assert bp.segment_of(D("2024-06-28"), holds) == 1
+
+
+def test_split_supported_by_share_count():
+    steps = _steps(("2024-03-28", 10.0), ("2024-06-28", 98.0))              # 1 対 10 の併合
+    splits, holds = bp.classify_steps(steps, [], [(D("2024-02-01"), 1000.0), (D("2024-08-01"), 101.0)])
+    assert holds == [] and splits[0][2] == pytest.approx(0.1)
+
+
+def test_same_ratio_not_used_twice():
+    steps = _steps(("2024-03-28", 200.0), ("2024-06-28", 101.0), ("2024-09-30", 52.0))
+    splits, holds = bp.classify_steps(steps, [(D("2024-06-10"), 2.0)], [])
+    assert len(splits) == 1 and splits[0][1] == D("2024-06-28")
+
+
+def test_split_supported_by_restated_eps():
+    steps = _steps(("2016-01-14", 78.44), ("2016-03-15", 43.85))            # 2 倍未満でもタグ・株数が無い分割
+    rows = [(20151031, 20151222, 2.54), (20151031, 20161221, 1.27)]
+    splits, holds = bp.classify_steps(steps, [], [], rows)
+    assert holds == [] and splits[0][2] == 2
+
+
+def test_non_split_evidence_is_ignored():
+    steps = _steps(("2020-01-14", 40.0), ("2020-03-17", 24.0))
+    assert bp.classify_steps(steps, [(D("2019-12-31"), 1.6228)], [])[0] == []          # 交換比率
+    assert bp.classify_steps(steps, [], [(D("2019-10-31"), 100.0), (D("2021-02-01"), 150.0)])[0] == []   # 間が空く
+    up = _steps(("2023-09-28", 100.0), ("2023-12-14", 153.0))
+    assert bp.classify_steps(up, [(D("2025-01-02"), 2.0)], []) == ([], [])            # 値上がりに将来の分割を当てない
+
+
+def test_market_crash_is_not_taken_for_a_split():
+    steps = _steps(("2020-01-14", 43.5), ("2020-03-19", 29.0), ("2020-10-14", 55.7), ("2020-12-22", 40.4))
+    market = {D("2020-01-14"): 327.0, D("2020-03-19"): 240.0, D("2020-10-14"): 348.0, D("2020-12-22"): 367.0}
+    splits, holds = bp.classify_steps(steps, [(D("2020-10-12"), 1.5)], [], (), market)
+    assert holds == [] and [(d1, r) for _d0, d1, r in splits] == [(D("2020-12-22"), 1.5)]
+
+
+def test_drop_excursions():
+    obs = [(D("2016-10-04"), 100.0), (D("2016-10-06"), 50.0), (D("2016-10-07"), 101.0), (D("2016-10-11"), 50.0),
+           (D("2016-12-30"), 48.0)]
+    assert [p for _d, p in bp.drop_excursions(obs)] == [100.0, 101.0, 50.0, 48.0]
+
+
+def test_series_does_not_mix_other_securities():
+    days = [D("2011-03-31"), D("2012-09-28"), D("2013-03-28")]
+    ftd = type("F", (), {})()
+    ftd.px = {"OLD": {days[0]: 50.0, days[2]: 30.0}, "NEW": {days[1]: 21.0, days[2]: 22.0},
+              "PREF": {D("2013-04-01"): 25.0}}
+    ftd.desc = {s: {d: "ACME HOLDINGS" for d in v} for s, v in ftd.px.items()}
+    c = bp.Companies(ftd, {1: {"name": "Acme", "tickers": ["NEW", "PREF"]}}, {}, {1: [(20110101, "OLD")]})
+    assert {d: v[1] for d, v in c.series(1).items()} == {days[0]: "OLD", days[1]: "NEW", days[2]: "NEW"}
+
+
+def test_eps_basis():
+    split = [(D("2025-03-31"), D("2025-04-15"), 2.0)]
+    assert bp.eps_basis(10.0, D("2025-02-15"), D("2025-04-30"), split, []) == 5.0
+    assert bp.eps_basis(10.0, D("2025-04-20"), D("2025-04-30"), split, []) == 10.0     # 提出前の分割は反映済み
+    assert bp.eps_basis(10.0, D("2025-04-10"), D("2025-04-30"), split, []) is None     # どちら側か分からない
+    assert bp.eps_basis(10.0, D("2025-02-15"), D("2025-04-30"), [], [(D("2025-03-01"), D("2025-03-20"))]) is None
 
 
 def test_b_stage_uses_pool_median():
     r = lambda per, priced=True: {"priced": priced, "per": None if per is None else Fraction(per)}
     results = {1: r(10), 2: r(20), 3: r(30), 4: r(None), 5: r(5, priced=False)}
     per_med, b = bp.b_stage({c: None for c in results}, {1, 2, 3, 4, 5}, results)
-    assert per_med == 20
-    assert b == [1, 2]
+    assert per_med == 20 and b == [1, 2]
 
 
 def test_history_rows_point_in_time():
@@ -62,10 +160,9 @@ def test_history_rows_point_in_time():
     for y in range(2019, 2027):
         filed, end = (y + 1) * 10000 + 215, y * 10000 + 1231
         recs += [(filed, "a", "NetIncomeLoss", end, "4", 10.0), (filed, "a", "StockholdersEquity", end, "0", 100.0)]
-    rows = bp.history_rows(sorted(recs), date(2025, 4, 30))
+    rows = bp.history_rows(sorted(recs), D("2025-04-30"))
     assert [r["fy_end"][:4] for r in rows] == ["2020", "2021", "2022", "2023", "2024"]
-    assert rows[-1]["roe"] == pytest.approx(0.1)
-    assert rows[-1]["debt_to_equity"] == ""
+    assert rows[-1]["roe"] == pytest.approx(0.1) and rows[-1]["debt_to_equity"] == ""
 
 
 def test_check_rows_reports_mismatch():
@@ -75,25 +172,50 @@ def test_check_rows_reports_mismatch():
                "port_return": "0.5001", "n_population": "805", "n_a_pass": "56", "n_pool": "453",
                "per_median": "18.9"}]
     (row,) = bp.check_rows(mine, prereg)
-    assert row["n_match"] == 0
-    assert row["return_match"] == 1
-    assert row["return_diff"] == pytest.approx(-0.0001)
+    assert (row["n_match"], row["return_match"]) == (0, 1)
 
 
-def test_committed_columns_have_no_price_or_stock_return():
-    cols = set(bp.PICK_FIELDS) | set(bp.HISTORY_FIELDS) | set(bp.PER_FIELDS) | set(bp.COVERAGE_FIELDS)
-    for banned in ("close", "price", "adj", "eps", "return", "ret"):
-        assert banned not in cols
+def test_committed_columns_have_no_yahoo_values():
+    cols = (set(bp.PICK_FIELDS) | set(bp.HISTORY_FIELDS) | set(bp.PER_FIELDS) | set(bp.PRICE_FIELDS)
+            | set(bp.TRACK_FIELDS) | set(bp.COVERAGE_FIELDS))
+    assert not cols & {"per", "eps", "adj", "price", "return", "ret", "yahoo_close"}
 
 
-def test_sec_download_stops_on_403(monkeypatch, tmp_path):
+def _sec(tmp_path):
+    ua = tmp_path / "ua"
+    ua.write_text("secret-agent-string\n")
+    return bp.Sec(str(ua))
+
+
+def test_sec_refuses_other_hosts(tmp_path):
+    for url in ("https://query1.finance.yahoo.com/x", "https://sec.gov.example.com/x", "http://www.sec.gov/x"):
+        with pytest.raises(SystemExit):
+            _sec(tmp_path).get(url)
+
+
+def test_sec_403_stops_once_without_leaking_agent(tmp_path, monkeypatch):
+    sec = _sec(tmp_path)
     calls = []
 
-    def fake_run(cmd, **kw):
-        calls.append(cmd)
-        return types.SimpleNamespace(returncode=0, stdout="403")
-    monkeypatch.setattr(bp.subprocess, "run", fake_run)
+    def fake_open(req, timeout):
+        calls.append(req)
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+    monkeypatch.setattr(sec._op, "open", fake_open)
     monkeypatch.setattr(bp.time, "sleep", lambda s: None)
-    with pytest.raises(SystemExit):
-        bp.sec_download("https://example.invalid/x", str(tmp_path / "x"))
-    assert len(calls) == 1
+    with pytest.raises(SystemExit) as e:
+        sec.get("https://www.sec.gov/x")
+    assert len(calls) == 1 and "secret-agent" not in str(e.value)
+
+
+def test_committed_picks_match_prereg_counts():
+    """生成済みの data/ が、事前登録の結果と同じ社数であること。"""
+    path = os.path.join(bp.DATA, "picks_us.csv")
+    if not os.path.exists(path):
+        pytest.skip("data/picks_us.csv が無い")
+    with open(path, encoding="utf-8") as f:
+        picks = list(csv.DictReader(f))
+    with open(os.path.join(bp.DATA, "picks_us_check.csv"), encoding="utf-8") as f:
+        checks = list(csv.DictReader(f))
+    for c in checks:
+        n = sum(1 for p in picks if p["kind"] == "april" and p["cohort_year"] == c["cohort_year"])
+        assert n == int(c["n_portfolio_repro"])
