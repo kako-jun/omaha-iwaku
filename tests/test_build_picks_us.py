@@ -291,3 +291,20 @@ def test_committed_data_matches_prereg_including_2012():
     with open(os.path.join(bp.DATA, "picks_us.csv"), encoding="utf-8") as f:
         y2012 = [r["cik"] for r in csv.DictReader(f) if r["cohort_year"] == "2012"]
     assert len(y2012) == 34 and "48465" in y2012
+
+
+def test_checked_debt_replaces_only_matching_period():
+    snaps = {1: {"end": D("2025-12-31"), "debt": 1.0, "debt_tag": "NotesPayable (partial)"},
+             2: {"end": D("2026-12-31"), "debt": 2.0, "debt_tag": "NotesPayable (partial)"}}
+    out = bp.apply_checked_debt(snaps, {(1, "2025-12-31"): 9.0, (2, "2025-12-31"): 9.0})
+    assert (out[1]["debt"], out[1]["debt_tag"]) == (9.0, bp.CHECKED_TAG)
+    assert out[2]["debt"] == 2.0
+    rows = bp.checked_history([{"fy_end": "2025-12-31", "equity_usd": 18, "debt_usd": 1, "debt_to_equity": 0.1}],
+                              1, {(1, "2025-12-31"): 9.0})
+    assert (rows[0]["debt_usd"], rows[0]["debt_to_equity"]) == (9, 0.5)
+
+
+def test_latest_picks_have_no_partial_debt():
+    with open(os.path.join(bp.DATA, "picks_us.csv"), encoding="utf-8") as f:
+        latest = [r for r in csv.DictReader(f) if r["kind"] == "latest"]
+    assert latest and not [r["company_name"] for r in latest if "partial" in r["debt_tag"]]

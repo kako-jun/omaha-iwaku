@@ -44,6 +44,9 @@ ROOT = pas.ROOT
 DATA = os.path.join(ROOT, "data")
 DEFAULT_CACHE_ROOT = os.path.join(ROOT, ".cache", "sec")
 PREREG_COHORTS = os.path.join(DATA, "prereg_simulation_cohorts.csv")
+# 借入のタグが一部しか取れない会社の、貸借対照表で確かめた総額。直近（latest）の判定と表示だけに使う
+DEBT_CHECKED = os.path.join(DATA, "us_debt_checked.csv")
+CHECKED_TAG = "balance_sheet_checked"
 UA_FILE = os.path.expanduser("~/.config/omaha-iwaku/sec-user-agent")
 SEC_INTERVAL = 1.1                  # 秒。毎秒 1 回以下
 VERIFY_YEARS = list(pas.COHORT_YEARS)
@@ -469,6 +472,31 @@ def prereg_median(year):
     with open(PREREG_COHORTS, encoding="utf-8") as f:
         return next(Fraction(r["per_median"]) for r in csv.DictReader(f)
                     if int(r["cohort_year"]) == year and r["version"] == "i" and r["status"] == "ok")
+
+
+def load_checked_debt(path=DEBT_CHECKED):
+    """{(cik, 期末 ISO): 有利子負債の総額（ドル）}。"""
+    with open(path, encoding="utf-8") as f:
+        return {(int(r["cik"]), r["fy_end"]): float(r["debt_usd"]) for r in csv.DictReader(f)}
+
+
+def apply_checked_debt(snaps, checked):
+    """参照決算期の総額が確かめてある会社の借入を置き換える（A 段はこのあと判定し直す）。"""
+    for c, s in snaps.items():
+        total = checked.get((c, s["end"].isoformat()))
+        if total is not None:
+            snaps[c] = dict(s, debt=total, debt_tag=CHECKED_TAG)
+    return snaps
+
+
+def checked_history(rows, cik, checked):
+    """推移の借入も、確かめてある期は総額にする。"""
+    for h in rows:
+        total = checked.get((cik, h["fy_end"]))
+        if total is not None:
+            eq = h["equity_usd"]
+            h.update(debt_usd=int(total), debt_to_equity=total / eq if eq != "" and eq > 0 else "")
+    return rows
 
 
 def check_rows(sim_rows, prereg_rows):
@@ -912,6 +940,9 @@ def compute(root, as_of, out_dir):
     load = psim.load_stock_factory(ticker_map, d["pricecov"], d["prices"])
     verify_ctx = {y: psim.trading_calendar_context(index_series, y, data_end) for y in VERIFY_YEARS}
     fin = [snapshots(latest_records if k == "latest" else records, subs_by_cik, F) for k, _y, F in tg]
+    checked = load_checked_debt()
+    snaps = apply_checked_debt(fin[-1][0], checked)      # 末尾が latest。事前登録の年と毎年 4 月は変えない
+    fin[-1] = (snaps, *pas.a_stage(snaps))
 
     verify_results = {y: {} for y in VERIFY_YEARS}
     pops = {y: {c: fin[i][0][c]["end"] for c in fin[i][2]} for i, (k, y, _F) in enumerate(tg)
@@ -983,8 +1014,10 @@ def compute(root, as_of, out_dir):
                 ticker=(pc.choose_ticker(ticker_map[c]["tickers"]) if verify else ref["symbol"]),
                 per_ftd=None if ref["per"] is None else float(ref["per"]), per_median=float(per_med),
                 ftd_symbol=ref["symbol"], ftd_price_date=ref["price_date"], ftd_price=ref["price"]))
-            hist.extend(dict(h, kind=kind, cohort_year=year, as_of=F.isoformat(), cik=c)
-                        for h in history_rows(src[c], F))
+            rows_c = history_rows(src[c], F)
+            if kind == "latest":
+                rows_c = checked_history(rows_c, c, checked)
+            hist.extend(dict(h, kind=kind, cohort_year=year, as_of=F.isoformat(), cik=c) for h in rows_c)
 
     chosen = sorted(set().union(*(j["selected"] for j in judged)))
     per_rows, price_rows, track_rows = [], [], []

@@ -114,11 +114,12 @@ BORROWING_SCHEDULE = (_SCHEDULE % "ConsolidatedDetailedScheduleOfBorrowings",
                       _SCHEDULE % "DetailedScheduleOfBorrowingsFinancialStatements")
 BOND_SCHEDULE = (_SCHEDULE % "ConsolidatedDetailedScheduleOfCorporateBonds",
                  _SCHEDULE % "DetailedScheduleOfCorporateBondsFinancialStatements")
-_DASH = "[－―—–‐−ー-]"
+_DASH = "[－―—–‐−-]"    # カタカナの長音は含めない。表の欄に使われた「ー」は長音と区別して読み替える
 # 表の 1 行の「当期首残高・当期末残高」で、当期末が無し（―）のもの。ここに合わない行は残高ありとみなす
-ZERO_END = re.compile(r"\s*(?:\d{1,3}(?:,\d{3})*|%s)\s*%s" % (_DASH, _DASH))
+ZERO_END = re.compile(r"\s*(?:[0-9]{1,3}(?:,[0-9]{3})*|%s)\s*%s" % (_DASH, _DASH))
 NOTHING = re.compile(r"該当(?:する)?(?:事項)?は?(?:ありません|なし|ございません)")
-ROW_LABEL = re.compile(r"(短期借入金|返済予定の長期借入金|返済の長期借入金|借入金|コマーシャル・?ペーパー|社債)"
+# コマーシャル・ペーパーは other_interest_bearing が見る
+ROW_LABEL = re.compile(r"(短期借入金|返済予定の長期借入金|返済の長期借入金|借入金|社債)"
                        r"(\s*[（(][^（()）]*[)）])?")
 # 明細表の行 → その残高を持つはずの貸借対照表の科目
 ROW_TAGS = {
@@ -126,10 +127,20 @@ ROW_TAGS = {
               "ShortTermLoansPayableToShareholdersDirectorsOrEmployees"),
     "返済予定の長期借入金": ("CurrentPortionOfLongTermLoansPayable",
                     "CurrentPortionOfLongTermLoansPayableToSubsidiariesAndAffiliates"),
-    "コマーシャル": ("CommercialPapersLiabilities",),
     "社債": ("CurrentPortionOfBonds", "ShortTermBondsPayable", "CurrentPortionOfConvertibleBonds",
            "CurrentPortionOfBondsWithSubscriptionRightsToShares"),
 }
+# 表の合計行（注はこれより後だけを切る）と、小計・合計行（「その他有利子負債」の行はここまで）
+TOTAL_ROW = re.compile(r"(?:合\s*計|(?<![会小設集累推])計)\s*(?=[0-9０-９△▲]|%s)" % _DASH)
+SUM_ROW = re.compile(r"(?:小\s*計|合\s*計|(?<![会設集累推])計)\s*(?=[0-9０-９△▲]|%s)" % _DASH)
+NOTE_MARK = re.compile(r"[（(]\s*注\s*[0-9０-９、，．.]*\s*[)）](?:\s*[0-9０-９](?![0-9０-９,]))?")
+OTHER_HEAD = re.compile(r"その他の?有利子負債")
+# 見出しが無くても「その他の有利子の残高」として読む行
+OTHER_ITEM = re.compile(r"手形|未払|買掛|ユーザンス|流動化|ペーパー")
+# 数えない行: リースと、預り金・保証金などの預かった資金（利率があっても借入に含めない。全社共通）
+NOT_DEBT_ROW = re.compile(r"リース|預り|預かり|預金|保証金|担保金|協力金")
+SCHEDULE_UNITS = {"千円": 1e3, "百万円": 1e6, "億円": 1e8}
+SCHEDULE_TAG = "schedule:other_interest_bearing"
 # 会社独自の要素のうち、借入・社債らしい負債（これがあると合計を確かめられない）
 EXTENSION_DEBT = re.compile(r"Borrowing|LoansPayable|Bonds|Debt|InterestBearing|CommercialPaper")
 EXTENSION_NOT_DEBT = re.compile(r"Receivable|Asset|DebtInstrument|DebtSecurit|Doubtful|Allowance")
@@ -403,21 +414,121 @@ def schedule_text(facts, elements):
     return None
 
 
+def clean_schedule(text):
+    """見出しの【】を除き、カタカナに続かない「ー」を欄の「－」にする。"""
+    return re.sub(r"(?<![ァ-ヴー])ー", "－", re.sub(r"【[^】]*】", "", text))
+
+
+def schedule_table(text):
+    """附属明細表の表の部分。注は合計行より後だけを切る（見出しや行の「（注）」で後ろを捨てない）。"""
+    body = clean_schedule(text)
+    total = TOTAL_ROW.search(body)
+    if total:
+        note = re.compile(r"[（(]\s*注").search(body, total.end())
+        if note:
+            body = body[:note.start()]
+    return NOTE_MARK.sub("", body)
+
+
+def row_ends(run):
+    """「当期首残高・当期末残高・利率・返済期限」の数字の並びの読み方 {(当期末の文字列, 利率があるか)}。
+    桁区切りが無く区切り位置が決まらないと、複数になる。
+    利率は 20% 未満の前提を置かず 2 桁まで許すが、1 桁の読み方があればそちらを採る。"""
+    cell = r"(?:%s|0|[1-9][0-9]{0,2}(?:,[0-9]{3})*)" % _DASH
+    if re.match(r"[1-9][0-9]{0,2}(?:,[0-9]{3})*%s" % _DASH, run):
+        return {("－", False)}      # 数が 1 つだけで欄の「－」が続く = 当期末は残高なし
+    out = set()
+    n = len(run)
+    for i in range(1, n + 1):
+        if not re.fullmatch(cell, run[:i]):
+            continue
+        for j in range(i + 1, n + 1):
+            if not re.fullmatch(cell, run[i:j]):
+                continue
+            for k in range(j, n + 1):
+                rate = run[j:k]
+                if rate and not re.fullmatch(r"%s|(?:[1-9][0-9]|[0-9])\.[0-9]+" % _DASH, rate):
+                    continue
+                if re.fullmatch(r"%s*" % _DASH, run[k:]):
+                    out.add((run[i:j], rate if "." in rate else ""))
+    if any(r.index(".") == 1 for _e, r in out if r):
+        out = {(e, r) for e, r in out if not r or r.index(".") == 1}
+    return {(e, bool(r)) for e, r in out}
+
+
+def schedule_rows(table):
+    """表を [(行の名前, 数字の並び, 名前の始まりの位置)] にする。日付と「1年」などの数字は残高と区別する。"""
+    s = re.sub(r"(?:自|至)?\s*(?:20[0-9]{2}\s*年|(?:令和|平成)[0-9０-９]+年|(?<![0-9,.])20[0-9]{2}\.(?=[0-9０-９]{1,2}[.～〜~]))"
+               r"\s*(?:[0-9０-９]{1,2}\s*(?:月|\.)\s*)?(?:[0-9０-９]{1,2}\s*日?)?\s*[～〜~]?", "", table)
+    s = re.sub(r"年\s*(?=[0-9]+\.[0-9])|[%％]", "", s)
+    s = re.sub(r"[0-9]+(?=\s*(?:年|ヶ月|か月|カ月|月|日))", lambda m: "０" * len(m.group(0)), s)
+    runs = list(re.finditer(r"(?:[0-9]|%s)(?:[0-9,.\s]|%s)*" % (_DASH, _DASH), s))
+    out, prev = [], 0
+    for i, m in enumerate(runs):
+        name = s[prev:m.start()].strip()
+        if not name and i + 1 < len(runs):      # 値の後ろに名前が来る表
+            name = s[m.end():runs[i + 1].start()].strip()
+        out.append((name, re.sub(r"\s", "", m.group(0)), prev))
+        prev = m.end()
+    return out
+
+
+def other_interest_bearing(text, tags):
+    """明細表の「その他有利子負債」などの当期末残高（円）のうち、借入に数える分。読み取れなければ None。
+    数える: 利率のある残高（輸入手形・未払金など）と、貸借対照表の科目に無い CP。数えない: NOT_DEBT_ROW。"""
+    if text is None or "当期末残高" not in text:
+        return 0.0
+    unit = re.search(r"[（(]\s*(?:単位\s*[：:]?\s*)?(千円|百万円|億円)\s*[)）]", text)
+    table = schedule_table(text)
+    end = SUM_ROW.search(table)
+    if end:
+        table = table[:end.start()]
+    table = table.split("返済期限", 1)[-1]        # 列の見出しは行に数えない
+    head = OTHER_HEAD.search(table)
+    cp_in_balance_sheet = any(t.endswith(":CommercialPapersLiabilities") for t in tags)
+    total = 0.0
+    for name, run, start in schedule_rows(table):
+        label = OTHER_HEAD.sub("", name)
+        cp = "ペーパー" in label
+        if not (cp or OTHER_ITEM.search(label) or (head and start >= head.start())):
+            continue
+        mixed = cp and re.search(r"手形|買掛|未払|預り|保証金", label)      # 複数の行の名前がまとまっている
+        if mixed and cp_in_balance_sheet and not re.search(r"手形|買掛|未払", label):
+            continue                                   # CP は科目で数え済み、残りは預かった資金
+        if not mixed:
+            if NOT_DEBT_ROW.search(label) or (cp and cp_in_balance_sheet):
+                continue
+            if re.search(r"借入金|社債", label) and "流動化" not in label:
+                continue
+        ends = row_ends(run)
+        if ends and all(re.fullmatch(r"%s|0" % _DASH, e) for e, _r in ends):
+            continue
+        if mixed or len({e for e, _r in ends}) != 1:
+            return None
+        value, rated = next(iter(ends))[0], any(r for _e, r in ends)
+        if re.fullmatch(r"%s|0" % _DASH, value) or not (rated or cp):
+            continue
+        if unit is None:
+            return None
+        total += float(value.replace(",", "")) * SCHEDULE_UNITS[unit.group(1)]
+    return total
+
+
 def borrowings_confirmed(text, tags):
-    """借入金等明細表の当期末の借入・CP・社債が、貸借対照表で取れた科目（tags）だけで尽きるか。
+    """借入金等明細表の当期末の借入・社債が、貸借対照表で取れた科目（tags）だけで尽きるか。
     表が無い（記載の省略など）・読めない行がある場合は False。"""
     if text is None:
         return False
-    body = re.sub(r"【[^】]*】", "", text)
+    body = clean_schedule(text)
     if "当期末残高" not in body:
         return bool(NOTHING.search(body))
-    body = re.split(r"[（(]\s*注", body)[0]
+    body = schedule_table(text)
     names = {t.split(":")[-1] for t in tags}
     for m in ROW_LABEL.finditer(body):
         label, paren = m.group(1), m.group(2) or ""
         if ZERO_END.match(body, m.end()):
             continue
-        key = "返済予定の長期借入金" if label.startswith("返済") else "コマーシャル" if label.startswith("コマーシャル") else label
+        key = "返済予定の長期借入金" if label.startswith("返済") else label
         if label == "借入金" or "除く" in paren or not names & set(ROW_TAGS.get(key, ())):
             return False
     return True
@@ -441,9 +552,13 @@ def has_extension_debt(facts, ctx):
     return False
 
 
+def schedule_index(ctx):
+    return 1 if ctx.endswith("_NonConsolidatedMember") else 0
+
+
 def pick_debt_without_noncurrent(facts, ctx, found):
     """日本基準で固定負債の科目が無い会社。附属明細表と矛盾しなければ、流動分の合計（無借金なら 0）。"""
-    i = 1 if ctx.endswith("_NonConsolidatedMember") else 0
+    i = schedule_index(ctx)
     value, tags = added(found)
     if (has_extension_debt(facts, ctx)
             or not borrowings_confirmed(schedule_text(facts, BORROWING_SCHEDULE[i]), tags)
@@ -453,11 +568,13 @@ def pick_debt_without_noncurrent(facts, ctx, found):
 
 
 def debt_basis(value, tags):
-    """有利子負債の根拠: balance_sheet / current_only / no_debt / ""（判定できない）。"""
+    """有利子負債の根拠: balance_sheet / current_only / with_schedule / no_debt / ""（判定できない）。"""
     if value is None:
         return ""
     if value == 0:
         return "no_debt"
+    if SCHEDULE_TAG in tags:
+        return "with_schedule"
     if all(t.startswith("jppfs_cor:") for t in tags) and not set(tags) & DEBT_JGAAP_NONCURRENT:
         return "current_only"
     return "balance_sheet"
@@ -471,6 +588,7 @@ def load_checked_debt(path=DEBT_CHECKED):
 
 def pick_debt(facts, ctx, standard):
     """(有利子負債, 使った要素ID)。合計と言えるものが作れなければ (None, [])。
+    日本基準は、附属明細表の「その他有利子負債」の利率のある残高も足す（読み取れなければ欠損）。
     0 とするのは、日本基準で附属明細表から借入・社債が無いと確かめられたときだけ。米国基準は常に欠損。"""
     if standard == "US GAAP":
         return None, []
@@ -483,9 +601,16 @@ def pick_debt(facts, ctx, standard):
         if standard or any_found:
             return value, tags
     found = found_values(facts, DEBT_JGAAP, ctx)
-    if not any(el in DEBT_JGAAP_NONCURRENT for _, el in found):
-        return pick_debt_without_noncurrent(facts, ctx, found) if standard == "Japan GAAP" else (None, [])
-    return added(found)
+    noncurrent = any(el in DEBT_JGAAP_NONCURRENT for _, el in found)
+    if standard != "Japan GAAP":
+        return added(found) if noncurrent else (None, [])
+    value, tags = added(found) if noncurrent else pick_debt_without_noncurrent(facts, ctx, found)
+    if value is None:
+        return None, []
+    other = other_interest_bearing(schedule_text(facts, BORROWING_SCHEDULE[schedule_index(ctx)]), tags)
+    if other is None:
+        return None, []
+    return (value + other, tags + [SCHEDULE_TAG]) if other else (value, tags)
 
 
 def pick_other_financial_liabilities(facts, ctx, standard):
@@ -776,7 +901,7 @@ def fetch(client, cache, as_of, limit=None, refresh_list=False):
     return failed
 
 
-def build_record(sel, codes, periods, cache, as_of):
+def build_record(sel, codes, periods, cache, as_of, checked_debt=None):
     """1 社のレコード。CSV が使えないときも extract_error を持つレコードにして、件数を落とさない。"""
     doc = sel["doc"]
     code = codes.get(doc["edinetCode"], {})
@@ -815,7 +940,7 @@ def build_record(sel, codes, periods, cache, as_of):
         except errors:
             rec["unapplied_amendment_ids"].append(a["docID"])
     rec.update(extract(facts))
-    checked = load_checked_debt().get((doc["docID"], tuple(rec["amended_doc_ids"])))
+    checked = (checked_debt or {}).get((doc["docID"], tuple(rec["amended_doc_ids"])))
     if checked is not None and rec["debt"] is None and not rec["unapplied_amendment_ids"]:
         rec.update(debt=checked, debt_basis="checked")
     return rec
@@ -833,7 +958,8 @@ def build_records(cache, as_of):
     if not valid_codelist(raw):
         raise EdinetError("EDINET コードリストが無いか壊れています。先に fetch してください。")
     codes, listed_on = parse_codelist(raw), codelist_date(raw)
-    return [dict(build_record(selected[c], codes, periods, cache, as_of), codelist_date=listed_on)
+    checked = load_checked_debt()
+    return [dict(build_record(selected[c], codes, periods, cache, as_of, checked), codelist_date=listed_on)
             for c in sorted(selected)]
 
 
