@@ -154,7 +154,7 @@ def test_solo_company_does_not_take_consolidated_values():
 def entry(doc, kind="120", **kw):
     e = {"docID": doc, "edinetCode": "E1", "ordinanceCode": "010", "docTypeCode": kind,
          "formCode": "030000" if kind == "120" else "030001", "periodEnd": "2026-03-31",
-         "submitDateTime": "2026-06-20 10:00", "secCode": "12340", "filerName": "架空株式会社",
+         "submitDateTime": "2026-06-20 10:00", "periodStart": "2025-04-01", "secCode": "12340", "filerName": "架空株式会社",
          "csvFlag": "1", "withdrawalStatus": "0", "disclosureStatus": "0", "parentDocID": None}
     if kind == "130":
         e["submitDateTime"] = "2026-07-01 10:00"
@@ -169,10 +169,13 @@ def test_withdrawn_report_is_not_used():
 
 
 @pytest.mark.parametrize("status", ["1", "2"])
-def test_hidden_report_is_not_used_until_released(status):
-    rows = [entry("A"), entry("A", disclosureStatus=status)]
-    assert ef.select_reports(rows) == {}
-    assert ef.select_reports(rows + [entry("A", disclosureStatus="3")])["E1"]["doc"]["docID"] == "A"
+def test_hidden_report_is_marked_until_released(status):
+    old = entry("OLD", periodStart="2024-04-01", periodEnd="2025-03-31", submitDateTime="2025-06-20 10:00")
+    rows = [old, entry("A"), entry("A", disclosureStatus=status)]
+    sel = ef.select_reports(rows)["E1"]
+    assert sel["doc"]["docID"] == "A" and sel["hidden"] and ef.wanted_docs({"E1": sel}) == []
+    released = ef.select_reports(rows + [entry("A", disclosureStatus="3")])["E1"]
+    assert released["doc"]["docID"] == "A" and not released["hidden"]
 
 
 def test_withdrawn_amendment_is_not_applied():
@@ -235,7 +238,8 @@ def full_rows(ni="30", per="5", debt="10"):
 
 
 def codelist_zip():
-    text = "ダウンロード実行日\r\nＥＤＩＮＥＴコード,提出者業種\r\nE1,化学\r\n"
+    rows = "".join("E%d,化学,上場,%04d0\r\n" % (i, 1000 + i) for i in range(1, 11))
+    text = "ダウンロード実行日\r\nＥＤＩＮＥＴコード,提出者業種,上場区分,証券コード\r\n" + rows
     return zip_bytes({"EdinetcodeDlInfo.csv": text.encode("cp932")})
 
 
@@ -244,17 +248,19 @@ def put(cache, doc, data):
 
 
 def build(cache, sel):
-    return ef.build_record(sel, {"E1": "化学"}, str(cache), AS_OF)
+    codes = {"E1": {"industry": "化学", "listed": True, "sec_code": "12340"}}
+    starts = {date(y + 1, 3, 31): date(y, 4, 1) for y in range(2021, 2025)}
+    return ef.build_record(sel, codes, {"E1": starts}, str(cache), AS_OF)
 
 
 def sel_for(*amendments, unresolved=()):
-    return {"doc": entry("A"), "amendments": list(amendments), "unresolved": list(unresolved)}
+    return {"doc": entry("A"), "hidden": False, "amendments": list(amendments), "unresolved": list(unresolved)}
 
 
 def screen_with_peers(r):
     peer = {"schema": 1, "as_of": AS_OF.isoformat(), "industry": "化学", "period_end": "2026-03-31",
             "submitted": "2026-06-20 10:00", "total_assets": 4e11, "equity": 100.0, "net_income": [1.0] * 5,
-            "debt": 200.0, "per": 40.0, "sec_code": "99990"}
+            "debt": 200.0, "per": 40.0, "sec_code": "99990", "listed": True, "period_days": [365] * 5}
     rows, s = js.screen([r] + [dict(peer, edinet_code="P%d" % i) for i in range(30)], AS_OF)
     return {x["edinet_code"]: x for x in rows}["E1"], s
 
@@ -520,3 +526,43 @@ def test_broken_codelist_does_not_overwrite_good_one(tmp_path):
             return b"<html></html>"
     ef.update_codelist(C(), str(tmp_path))
     assert (tmp_path / "Edinetcode.zip").read_bytes() == before
+
+
+def test_period_days_follows_the_chain_and_stops_at_a_gap():
+    def report(start, end):
+        return entry("D" + end, periodStart=start, periodEnd=end)
+    rows = [report("2024-04-01", "2025-03-31"), report("2023-01-01", "2024-03-31")]   # 15 か月の変則期
+    days = ef.period_days(entry("A"), ef.report_periods(rows)["E1"])
+    assert days == [365, 365, 456, None, None]
+
+
+def test_codelist_listing_needs_both_status_and_code():
+    text = ("x\r\nＥＤＩＮＥＴコード,提出者業種,上場区分,証券コード\r\n"
+            "E1,化学,上場,10000\r\nE2,化学,非上場,10010\r\nE3,化学,上場,\r\n")
+    codes = ef.parse_codelist(zip_bytes({"EdinetcodeDlInfo.csv": text.encode("cp932")}))
+    assert [codes[c]["listed"] for c in ("E1", "E2", "E3")] == [True, False, False]
+
+
+def debt_of(standard, **values):
+    prefix = "jppfs_cor:" if standard == "Japan GAAP" else "jpigp_cor:"
+    return ef.pick_debt({(prefix + k, NOW): ("JPY", str(v)) for k, v in values.items()}, NOW, standard)[0]
+
+
+@pytest.mark.parametrize("element", [e.split(":")[1] for e in ef.DEBT_JGAAP_UNCLEAR])
+def test_unclear_jgaap_item_makes_debt_missing(element):
+    assert debt_of("Japan GAAP", LongTermLoansPayable=5, **{element: 1}) is None
+
+
+def test_affiliate_loans_are_added():
+    assert debt_of("Japan GAAP", ShortTermLoansPayableToSubsidiariesAndAffiliates=1,
+                   LongTermLoansPayableToSubsidiariesAndAffiliates=2,
+                   CurrentPortionOfLongTermLoansPayableToSubsidiariesAndAffiliates=3) == 6
+
+
+@pytest.mark.parametrize("values", [
+    {"BorrowingsCLIFRS": 5, "BorrowingsNCLIFRS": 5, "LongTermDebtNCLIFRS": 9},
+    {"InterestBearingLiabilitiesLiabilitiesIFRS": 4, "BorrowingsCLIFRS": 5},
+    {"InterestBearingLiabilitiesLiabilitiesIFRS": 8, "BorrowingsCLIFRS": 9, "BorrowingsNCLIFRS": 1},
+])
+def test_unclear_or_inconsistent_ifrs_debt_is_missing(values):
+    assert debt_of("IFRS", **values) is None

@@ -19,7 +19,8 @@ def rec(code, **kw):
     r = {"schema": 1, "as_of": AS_OF.isoformat(), "edinet_code": code, "sec_code": code[-4:] + "0",
          "name": "架空" + code, "industry": "化学", "doc_id": "S" + code, "period_end": "2026-03-31",
          "submitted": "2026-06-20 10:00", "total_assets": SIZE, "equity": 100.0, "net_income": [10.0] * 5,
-         "debt": 50.0, "per": 10.0, "extract_error": "", "unapplied_amendment_ids": []}
+         "debt": 50.0, "per": 10.0, "extract_error": "", "unapplied_amendment_ids": [],
+         "listed": True, "period_days": [365] * 5}
     r.update(kw)
     if "as_of" not in kw:
         r["as_of"] = AS_OF.isoformat()
@@ -379,3 +380,27 @@ def test_failed_run_removes_previous_passed(tmp_path, content):
     (out / "passed.csv").write_text("古い結果\n", encoding="utf-8")
     assert js.main(["--records", str(p), "--as-of", AS_OF.isoformat(), "--out", str(out)]) == 1
     assert not (out / "passed.csv").exists()
+
+
+@pytest.mark.parametrize("days, excluded", [(329, "irregular_period"), (330, ""), (400, ""),
+                                            (401, "irregular_period"), (None, "period_length_missing")])
+def test_current_period_length(days, excluded):
+    rows, _ = run([star(period_days=[days] + [365] * 4)] + peers())
+    assert rows["STAR"]["excluded"] == excluded
+
+
+@pytest.mark.parametrize("prior, problem", [(456, "irregular"), (None, "unverified")])
+def test_irregular_or_unverified_prior_period_fails_c06(prior, problem):
+    rows, _ = run([star(period_days=[365, 365, prior, 365, 365])] + peers())
+    row = rows["STAR"]
+    assert row["ni_period_problem"] == problem and row["c06_consistent_ok"] is False and row["passed"] is False
+
+
+def test_delisted_company_is_out_of_per_median_and_never_passes():
+    rows, s = run([star(listed=False)] + peers())
+    assert rows["STAR"]["passed"] is False and s["missing"]["not_listed"] == 1
+
+
+def test_incomplete_run_has_no_verdict_at_all():
+    rows, s = run([star(), rec("X", extract_error="csv_not_downloaded")] + peers())
+    assert not s["complete"] and all(r[k] == "" for r in rows.values() for k in js.VERDICT_FIELDS)

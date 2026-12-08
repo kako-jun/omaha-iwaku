@@ -23,6 +23,7 @@ import prereg_a_stage as pas
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_OUT_ROOT = os.path.join(ROOT, ".cache", "japan")
 SCHEMA = 1
+ANNUAL_DAYS = (330, 400)   # 通期とみなす期の日数（事前登録 §2.1 の約 330〜400 日）
 SIZE_THRESHOLD_JPY = 300_000_000_000   # 総資産 3,000 億円（事前登録の 20 億ドルに対応させた線）
 # 事前登録 §4.4 の SIC 6000〜6499（銀行・信用・証券・保険）に対応させた EDINET の提出者業種
 FINANCIAL_INDUSTRIES = {"銀行業", "証券、商品先物取引業", "保険業", "その他金融業"}
@@ -34,17 +35,20 @@ DISCLAIMER = "情報提供・教育目的の分析であり、投資助言では
 
 # 母集団から除く理由（上から順に最初に当たったもの 1 つに数える）
 EXCLUSIONS = ["extract_error", "period_end_missing", "submitted_missing", "filed_after_as_of", "period_after_as_of", "stale_period",
+              "period_length_missing", "irregular_period",
               "total_assets_missing", "below_size", "equity_missing", "non_positive_equity", "net_income_missing"]
 
 COMPANY_FIELDS = ["sec_code", "name", "edinet_code", "doc_id", "period_end", "submitted", "industry", "financial",
                   "accounting_standard", "consolidated", "excluded", "total_assets", "equity", "equity_basis",
                   "roe", "debt", "debt_to_equity", "ni_periods", "loss_years", "ni_cv", "per",
-                  "c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "ni_gap", "unapplied_amendments",
+                  "c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "ni_gap", "ni_period_problem",
+                  "unapplied_amendments",
                   "passed"]
 
 # 結果として使わない線（4 条件の閾値ではなく、データの欠けの検査。実データを見る前に置いた暫定値）
 QUALITY_LIMITS = {"extract_error": 0.05, "key_value_missing": 0.05,
-                  "debt_missing_nonfinancial": 0.5, "per_missing_listed": 0.5}
+                  "debt_missing_nonfinancial": 0.5, "per_missing_listed": 0.5, "history_unverified": 0.5}
+VERDICT_FIELDS = ["c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "passed"]
 
 
 def number(v):
@@ -75,6 +79,35 @@ def has_gap(rec):
     return not all(present)
 
 
+def days_of(rec, i):
+    days = rec.get("period_days") or []
+    return number(days[i]) if i < len(days) else None
+
+
+def is_annual(days):
+    return days is not None and ANNUAL_DAYS[0] <= days <= ANNUAL_DAYS[1]
+
+
+def period_problem(rec):
+    """純利益がある過去の期のうち、変則（irregular）や長さを確かめられない（unverified）期があるか。無ければ空。"""
+    used = [i for i, v in enumerate((rec.get("net_income") or [])[:5]) if number(v) is not None]
+    if any(days_of(rec, i) is not None and not is_annual(days_of(rec, i)) for i in used):
+        return "irregular"
+    if any(days_of(rec, i) is None for i in used):
+        return "unverified"
+    return ""
+
+
+def annual_history(rec):
+    """変則と分かっている期の純利益を除いた履歴（事前登録は通期の値だけを数える）。"""
+    return history({"net_income": [v if days_of(rec, i) is None or is_annual(days_of(rec, i)) else None
+                                   for i, v in enumerate((rec.get("net_income") or [])[:5])]})
+
+
+def is_listed(rec):
+    return rec.get("listed") is True and bool(rec.get("sec_code"))
+
+
 def exclusion_reason(rec, as_of):
     if rec.get("extract_error"):
         return "extract_error"
@@ -90,6 +123,10 @@ def exclusion_reason(rec, as_of):
         return "period_after_as_of"
     if end < pas.add_months(as_of, -pas.MAX_AGE_MONTHS):
         return "stale_period"
+    if days_of(rec, 0) is None:
+        return "period_length_missing"
+    if not is_annual(days_of(rec, 0)):
+        return "irregular_period"
     assets = number(rec.get("total_assets"))
     if assets is None:
         return "total_assets_missing"
@@ -117,7 +154,7 @@ def to_snapshot(rec):
     return {"assets": pas.SIZE_THRESHOLD, "stprinc": "DE", "countryinc": "US", "age_months": 0.0,
             "sic": "6000" if is_financial(rec) else "",
             "equity": number(rec["equity"]), "ni": number(rec["net_income"][0]),
-            "debt": number(rec.get("debt")), "hist": history(rec)}
+            "debt": number(rec.get("debt")), "hist": annual_history(rec)}
 
 
 def screen(records, as_of):
@@ -142,14 +179,15 @@ def screen(records, as_of):
 
     # C06: 欠けた年が赤字でも通りうるので不合格にする（中央値の集合は a_stage のまま）
     gaps = {c for c, r in pop.items() if has_gap(r)}
-    for c in gaps:
+    problems = {c: period_problem(r) for c, r in pop.items()}
+    for c in gaps | {c for c, p in problems.items() if p}:
         a_res[c]["c05_ok"] = a_res[c]["a_ok"] = False
 
-    # C18: PER の中央値は、母集団のうち上場（証券コードあり）で PER が正の会社すべてで取る（A 段通過に限らない）
+    # C18: PER の中央値は、母集団のうち上場（コードリストで上場・証券コードあり）で PER が正の会社すべてで取る（A 段通過に限らない）
     per = {}
     for c, r in pop.items():
         v = number(r.get("per"))
-        if r.get("sec_code") and v is not None and v > 0:
+        if is_listed(r) and v is not None and v > 0:
             per[c] = v
     per_med = statistics.median(per.values()) if per else None
 
@@ -165,7 +203,7 @@ def screen(records, as_of):
         row["passed"] = False
         if c in pop:
             res = a_res[c]
-            hist = history(r)
+            hist = annual_history(r)
             equity, debt = number(r["equity"]), number(r.get("debt"))
             cv = pas.ni_cv(hist)
             per_ok = c in per and per[c] <= per_med
@@ -176,7 +214,8 @@ def screen(records, as_of):
                         "ni_cv": "" if cv is None else cv,
                         "c07_roe_ok": res["roe_ok"], "c17_debt_ok": "not_applied" if res["fin"] else res["debt_ok"],
                         "c06_consistent_ok": res["c05_ok"],   # a_stage の c05 は凍結時の番号（現 C06）
-                        "c18_per_ok": per_ok, "ni_gap": c in gaps, "unapplied_amendments": " ".join(unapplied),
+                        "c18_per_ok": per_ok, "ni_gap": c in gaps, "ni_period_problem": problems[c],
+                        "unapplied_amendments": " ".join(unapplied),
                         "passed": res["a_ok"] and per_ok and not unapplied})
         rows.append(row)
     rows.sort(key=lambda x: (x["sec_code"] == "", str(x["sec_code"]), x["edinet_code"]))
@@ -184,7 +223,7 @@ def screen(records, as_of):
     quality, incomplete = check_quality(records, pop, a_res)
     if incomplete:
         for row in rows:
-            row["passed"] = ""
+            row.update({k: "" for k in VERDICT_FIELDS})
 
     summary = {
         "as_of": as_of.isoformat(),
@@ -203,7 +242,10 @@ def screen(records, as_of):
             "debt_nonfinancial": a_row["n_debt_missing_fail"],
             "net_income_gap": len(gaps),
             "unapplied_amendment": sum(1 for r in pop.values() if r.get("unapplied_amendment_ids")),
-            "net_income_under_3_periods": sum(1 for r in pop.values() if len(history(r)) < pas.MIN_HIST),
+            "net_income_under_3_periods": sum(1 for r in pop.values() if len(annual_history(r)) < pas.MIN_HIST),
+            "history_irregular": sum(1 for p in problems.values() if p == "irregular"),
+            "history_unverified": sum(1 for p in problems.values() if p == "unverified"),
+            "not_listed": sum(1 for r in pop.values() if not is_listed(r)),
             "per_not_positive_or_missing": sum(1 for r in pop.values()
                                                if number(r.get("per")) is None or number(r.get("per")) <= 0),
             "no_sec_code": sum(1 for r in pop.values() if not r.get("sec_code")),
@@ -228,7 +270,7 @@ def screen(records, as_of):
 def check_quality(records, pop, a_res):
     """欠損率の内訳と、結果として使えない理由のリスト。"""
     readable = [r for r in records if not r.get("extract_error")]
-    listed = [r for r in pop.values() if r.get("sec_code")]
+    listed = [r for r in pop.values() if is_listed(r)]
     nonfin = [x for x in a_res.values() if not x["fin"]]
     counts = {
         "extract_error": (len(records) - len(readable), len(records)),
@@ -238,6 +280,7 @@ def check_quality(records, pop, a_res):
         "debt_missing_nonfinancial": (sum(1 for x in nonfin if x["debt_missing"]), len(nonfin)),
         "per_missing_listed": (sum(1 for r in listed
                                    if number(r.get("per")) is None or number(r.get("per")) <= 0), len(listed)),
+        "history_unverified": (sum(1 for r in pop.values() if period_problem(r) == "unverified"), len(pop)),
     }
     quality = {k: {"n": n, "of": d, "rate": n / d if d else None, "limit": QUALITY_LIMITS[k]}
                for k, (n, d) in counts.items()}
