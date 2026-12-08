@@ -1,0 +1,523 @@
+"""EDINET API v2 から有価証券報告書の CSV を取り、日本株の正規化レコードを作る（Issue #47）。
+
+書類一覧 API → 書類取得 API（type=5 の CSV）→ レコード（形式の正本は docs/japan-screen.md）。
+リクエスト・応答の扱いは「EDINET API 仕様書（Version 2）」（ESE140206.pdf）による。
+
+未確認（APIキーが無いため、API から実データを一度も取っていない）:
+  - CSV の文字コード・区切り・列名（仕様書は別の操作ガイドを参照しており、そちらは未読）
+  - 下の要素名の一覧。タクソノミ要素リストと金融庁のサンプルインスタンス（XBRL）で名前を拾ったもので、
+    実在の会社の CSV でどれが使われ、どれだけ欠けるかは分からない
+
+APIキーは ~/.config/omaha-iwaku/edinet.key から読む。ログ・例外・キャッシュに出さない。取得物は .cache/ のみ。
+
+使い方:
+  uv run python3 scripts/edinet_fetch.py fetch   [--as-of YYYY-MM-DD] [--limit N]   # 要ネットワーク・APIキー
+  uv run python3 scripts/edinet_fetch.py extract [--as-of YYYY-MM-DD]              # ネットワーク無し
+"""
+import argparse
+import csv
+import io
+import json
+import math
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from datetime import date, timedelta
+
+import prereg_a_stage as pas
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_CACHE = os.path.join(ROOT, ".cache", "edinet")
+KEY_PATH = "~/.config/omaha-iwaku/edinet.key"
+API_BASE = "https://api.edinet-fsa.go.jp/api/v2"
+# EDINET コードリストは API に無いコンテンツなので、閲覧サイトの配布ファイルを取る（利用規約 2.2 の例外）
+CODELIST_URL = "https://disclosure2dl.edinet-fsa.go.jp/searchdocument/codelist/Edinetcode.zip"
+UA = "omaha-iwaku research"
+DEFAULT_INTERVAL = 2.0     # 秒。仕様書に上限の数値は無い（短時間の大量アクセスは禁止・429 あり）
+MIN_INTERVAL = 1.0
+SCHEMA = 1
+CSV_FIELD_LIMIT = 100_000_000   # 注記の本文（TextBlock）は csv の既定の上限 128KB を超える
+
+# 内国会社の有価証券報告書（府令 010、第三号様式・第三号の二様式）。外国会社・投資信託などは入れない
+ORDINANCE = "010"
+REPORT_TYPE, REPORT_FORMS = "120", {"030000", "032000"}
+AMEND_TYPE, AMEND_FORMS = "130", {"030001", "032001"}
+
+# ---------- 要素名（未確認: 実データの CSV で確かめていない） ----------
+_CRP = "jpcrp_cor:%sSummaryOfBusinessResults"
+_PFS = "jppfs_cor:%s"
+_IGP = "jpigp_cor:%s"
+
+TOTAL_ASSETS = [_CRP % "TotalAssetsIFRS", _CRP % "TotalAssetsJMIS", _CRP % "TotalAssetsUSGAAP",
+                _CRP % "TotalAssets", _PFS % "Assets", _IGP % "AssetsIFRS"]
+# 期ごとに上から探す。IFRS 移行会社は新しい期が IFRS、古い期が日本基準になるので、期ごとに選ぶ
+NET_INCOME = [_CRP % "ProfitLossAttributableToOwnersOfParentIFRS", _CRP % "ProfitLossIFRS",
+              _CRP % "ProfitLossAttributableToOwnersOfParentJMIS",
+              _CRP % "NetIncomeLossAttributableToOwnersOfParentUSGAAP",
+              _CRP % "ProfitLossAttributableToOwnersOfParent", _CRP % "NetIncomeLoss"]
+PER = [_CRP % "PriceEarningsRatioIFRS", _CRP % "PriceEarningsRatioJMIS", _CRP % "PriceEarningsRatioUSGAAP",
+       _CRP % "PriceEarningsRatio"]
+# 親会社の持分（非支配持分を含まない）
+EQUITY_PARENT = [_IGP % "EquityAttributableToOwnersOfParentIFRS", _CRP % "EquityAttributableToOwnersOfParentIFRS",
+                 _CRP % "EquityAttributableToOwnersOfParentJMIS", _CRP % "EquityAttributableToOwnersOfParentUSGAAP"]
+EQUITY_JGAAP = _PFS % "ShareholdersEquity"                    # 株主資本
+EQUITY_JGAAP_OCI = _PFS % "ValuationAndTranslationAdjustments"  # その他の包括利益累計額／評価・換算差額等
+# 親会社の持分が取れないときの代用（非支配持分などを含む）
+EQUITY_NET_ASSETS = [_CRP % "EquityIncludingPortionAttributableToNonControllingInterestUSGAAP", _CRP % "NetAssets",
+                     _PFS % "NetAssets"]
+# 有利子負債（借入金・社債・CP。リース債務・営業債務は含めない）
+DEBT_JGAAP = [_PFS % t for t in (
+    "ShortTermLoansPayable", "CurrentPortionOfLongTermLoansPayable", "LongTermLoansPayable",
+    "CommercialPapersLiabilities", "ShortTermBondsPayable", "CurrentPortionOfBonds", "BondsPayable",
+    "ConvertibleBonds", "CurrentPortionOfConvertibleBonds", "ConvertibleBondTypeBondsWithSubscriptionRightsToShares",
+    "BondsWithSubscriptionRightsToSharesNCL", "CurrentPortionOfBondsWithSubscriptionRightsToShares")]
+# IFRS は区分（流動 CL・非流動 NCL・流動性配列 Liabilities）ごとに、合算の科目があればそれ、無ければ内訳を足す
+IFRS_DEBT_SIDES = ["CL", "NCL"]
+IFRS_DEBT_TOTALS = ["InterestBearingLiabilities%sIFRS", "BondsAndBorrowings%sIFRS"]
+IFRS_DEBT_PARTS = ["BondsPayable%sIFRS", "Borrowings%sIFRS"]
+IFRS_DEBT_CL_EXTRA = "CurrentPortionOfLongTermBorrowingsCLIFRS"
+
+DEI_CONSOLIDATED = "jpdei_cor:WhetherConsolidatedFinancialStatementsArePreparedDEI"
+DEI_STANDARD = "jpdei_cor:AccountingStandardsDEI"
+
+
+class EdinetError(Exception):
+    """利用者に見せる文言だけを持つ（URL・キーを含めない）。"""
+
+
+# ---------- 純粋関数: 書類一覧 ----------
+
+def select_reports(entries):
+    """書類一覧の行（全日分を日付順に連結）から、会社ごとの最新の有価証券報告書と訂正を選ぶ。
+    戻り値: {edinetCode: {"doc": 行, "amendments": [行（提出順）]}}。取下げ・不開示の書類は使わない。"""
+    dropped, hidden = set(), set()
+    for e in entries:
+        if e.get("withdrawalStatus") == "2":
+            dropped.add(e.get("docID"))
+        if e.get("withdrawalStatus") == "1" and e.get("parentDocID"):
+            dropped.add(e["parentDocID"])
+        if e.get("disclosureStatus") in ("1", "2"):
+            hidden.add(e.get("docID"))
+        elif e.get("disclosureStatus") == "3":      # 不開示の解除
+            hidden.discard(e.get("docID"))
+    docs = {}
+    for e in entries:
+        doc_id = e.get("docID")
+        # 閲覧期間満了や取下げの行は項目が null になる
+        if not doc_id or not e.get("edinetCode") or e.get("ordinanceCode") != ORDINANCE:
+            continue
+        if doc_id in dropped or doc_id in hidden or e.get("withdrawalStatus") == "1":
+            continue
+        docs[doc_id] = e
+    best = {}
+    for e in docs.values():
+        if e.get("docTypeCode") != REPORT_TYPE or e.get("formCode") not in REPORT_FORMS:
+            continue
+        key = (e.get("periodEnd") or "", e.get("submitDateTime") or "", e["docID"])
+        cur = best.get(e["edinetCode"])
+        if cur is None or key > cur[0]:
+            best[e["edinetCode"]] = (key, e)
+    out = {code: {"doc": e, "amendments": []} for code, (_, e) in best.items()}
+    for e in sorted(docs.values(), key=lambda x: (x.get("submitDateTime") or "", x["docID"])):
+        if e.get("docTypeCode") != AMEND_TYPE or e.get("formCode") not in AMEND_FORMS:
+            continue
+        sel = out.get(e["edinetCode"])
+        if sel and e.get("parentDocID") == sel["doc"]["docID"]:
+            sel["amendments"].append(e)
+    return out
+
+
+# ---------- 純粋関数: CSV と抽出 ----------
+
+def decode_csv(raw):
+    """未確認: 文字コードは UTF-16（BOM 付き）の想定。BOM が無ければ UTF-8 として読む。"""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16")
+    return raw.decode("utf-8-sig")
+
+
+def parse_csv(text):
+    """未確認: タブ区切りで「要素ID・コンテキストID・ユニットID・値」の列がある想定。
+    {(要素ID, コンテキストID): (ユニットID, 値の文字列)}。必須の列が無ければ ValueError。"""
+    csv.field_size_limit(CSV_FIELD_LIMIT)
+    rows = csv.reader(io.StringIO(text, newline=""), delimiter="\t")
+    header = next(rows, [])
+    ix = {h.strip(): i for i, h in enumerate(header)}
+    missing = [c for c in ("要素ID", "コンテキストID", "値") if c not in ix]
+    if missing:
+        raise ValueError("CSV に想定の列が無い: %s" % ", ".join(missing))
+    unit = ix.get("ユニットID")
+    need = max(ix["要素ID"], ix["コンテキストID"], ix["値"])
+    facts = {}
+    for r in rows:
+        if len(r) <= need:
+            continue
+        u = r[unit].strip() if unit is not None and unit < len(r) else ""
+        facts[(r[ix["要素ID"]].strip(), r[ix["コンテキストID"]].strip())] = (u, r[ix["値"]].strip())
+    return facts
+
+
+def read_zip_facts(path):
+    """type=5 の ZIP の XBRL_TO_CSV/ にある提出本文書（jpcrp*.csv。監査報告書 jpaud は読まない）。展開せずに読む。"""
+    facts = {}
+    with zipfile.ZipFile(path) as z:
+        names = [n for n in z.namelist() if n.startswith("XBRL_TO_CSV/")
+                 and os.path.basename(n).startswith("jpcrp") and n.endswith(".csv")]
+        if not names:
+            raise ValueError("ZIP に提出本文書の CSV が無い")
+        for n in sorted(names):
+            facts.update(parse_csv(decode_csv(z.read(n))))
+    return facts
+
+
+def to_number(unit, text, want_unit):
+    """数値にできないもの（空・「－」など）と、単位が違うもの（外貨建てなど）は None。"""
+    if unit and unit != want_unit:
+        return None
+    try:
+        v = float(text)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
+
+
+def context(period, kind, consolidated):
+    """period: 0 が当期、1〜4 が前期以前。kind: "Duration" | "Instant"。"""
+    base = ("CurrentYear" if period == 0 else "Prior%dYear" % period) + kind
+    return base if consolidated else base + "_NonConsolidatedMember"
+
+
+def first_value(facts, elements, ctx, unit="JPY"):
+    """優先順に探して (値, 要素ID)。無ければ (None, "")。"""
+    for el in elements:
+        if (el, ctx) in facts:
+            v = to_number(*facts[(el, ctx)], unit)
+            if v is not None:
+                return v, el
+    return None, ""
+
+
+def pick_equity(facts, ctx):
+    """(親会社の持分, 取り方)。取り方: parent / shareholders_plus_oci / net_assets / ""。"""
+    v, _ = first_value(facts, EQUITY_PARENT, ctx)
+    if v is not None:
+        return v, "parent"
+    se, _ = first_value(facts, [EQUITY_JGAAP], ctx)
+    if se is not None:
+        oci, _ = first_value(facts, [EQUITY_JGAAP_OCI], ctx)
+        return se + (oci or 0.0), "shareholders_plus_oci"
+    v, _ = first_value(facts, EQUITY_NET_ASSETS, ctx)
+    if v is not None:
+        return v, "net_assets"
+    return None, ""
+
+
+def pick_debt(facts, ctx, standard):
+    """(有利子負債, 足した要素ID)。1 つも取れなければ (None, [])。0 とはみなさない（事前登録と同じく欠損）。
+    米国基準は要素の候補が無いので常に欠損。"""
+    if standard == "US GAAP":
+        return None, []
+    found = []
+    if standard in ("IFRS", "JMIS", ""):
+        for side in IFRS_DEBT_SIDES:
+            total, el = first_value(facts, [_IGP % (t % side) for t in IFRS_DEBT_TOTALS], ctx)
+            if total is not None:
+                found.append((total, el))
+                continue
+            parts = [_IGP % (t % side) for t in IFRS_DEBT_PARTS]
+            if side == "CL":
+                parts.append(_IGP % IFRS_DEBT_CL_EXTRA)
+            found += [x for x in (first_value(facts, [p], ctx) for p in parts) if x[0] is not None]
+        if not found:   # 流動・非流動に分けない表示
+            total, el = first_value(facts, [_IGP % (t % "Liabilities") for t in IFRS_DEBT_TOTALS], ctx)
+            if total is not None:
+                found.append((total, el))
+            else:
+                found += [x for x in (first_value(facts, [_IGP % (t % "Liabilities")], ctx)
+                                      for t in IFRS_DEBT_PARTS) if x[0] is not None]
+    if standard == "Japan GAAP" or (standard == "" and not found):
+        found = [x for x in (first_value(facts, [el], ctx) for el in DEBT_JGAAP) if x[0] is not None]
+    if not found:
+        return None, []
+    return sum(v for v, _ in found), [el for _, el in found]
+
+
+def is_consolidated(facts):
+    flag = facts.get((DEI_CONSOLIDATED, "FilingDateInstant"))
+    if flag and flag[1].lower() in ("true", "false"):
+        return flag[1].lower() == "true"
+    return first_value(facts, TOTAL_ASSETS, context(0, "Instant", True))[0] is not None
+
+
+def extract(facts):
+    """CSV の事実から、財務の部分のレコードを作る。連結がある会社は連結だけを使い、個別と混ぜない。"""
+    cons = is_consolidated(facts)
+    standard = facts.get((DEI_STANDARD, "FilingDateInstant"), ("", ""))[1]
+    if standard not in ("Japan GAAP", "IFRS", "US GAAP", "JMIS"):
+        standard = ""
+    now_i, now_d = context(0, "Instant", cons), context(0, "Duration", cons)
+    income = [first_value(facts, NET_INCOME, context(p, "Duration", cons)) for p in range(5)]
+    equity, basis = pick_equity(facts, now_i)
+    debt, debt_tags = pick_debt(facts, now_i, standard)
+    return {"accounting_standard": standard, "consolidated": cons,
+            "total_assets": first_value(facts, TOTAL_ASSETS, now_i)[0],
+            "equity": equity, "equity_basis": basis,
+            "net_income": [v for v, _ in income], "net_income_tags": [el for _, el in income],
+            "debt": debt, "debt_tags": debt_tags,
+            "per": first_value(facts, PER, now_d, unit="pure")[0]}
+
+
+def parse_codelist(raw_zip):
+    """EDINET コードリスト（CP932。1 行目はダウンロード日、2 行目が列名）→ {EDINET コード: 提出者業種}。"""
+    with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
+        name = next(n for n in z.namelist() if n.endswith(".csv"))
+        rows = csv.reader(io.StringIO(z.read(name).decode("cp932"), newline=""))
+        next(rows)
+        header = next(rows)
+        code, industry = header.index("ＥＤＩＮＥＴコード"), header.index("提出者業種")
+        return {r[code]: r[industry] for r in rows if len(r) > max(code, industry)}
+
+
+# ---------- 副作用: 取得 ----------
+
+def load_key(path=KEY_PATH):
+    p = os.path.expanduser(path)
+    try:
+        with open(p, encoding="utf-8") as f:
+            key = f.read().strip()
+    except FileNotFoundError:
+        raise EdinetError("EDINET の APIキーがありません。%s にキーだけを書いたファイルを置いてください"
+                          "（発行は EDINET API 仕様書の「API キーの発行」）。" % path) from None
+    # 空白や記号が混じると、URL を含む例外が出うるので先に弾く（キーの中身は表示しない）
+    if not re.fullmatch(r"[0-9A-Za-z_-]+", key):
+        raise EdinetError("%s の中身が APIキーの形ではありません（空、または空白・記号を含む）。" % path)
+    return key
+
+
+class Client:
+    """間隔を空けて GET する。例外の文言に URL を入れない（URL にキーが入る）。"""
+
+    def __init__(self, key, interval=DEFAULT_INTERVAL, retries=3):
+        self._key = key
+        self.interval = max(MIN_INTERVAL, interval)
+        self.retries = retries
+        self._last = 0.0
+
+    def _get(self, url, label):
+        """(Content-Type, 本文)。429・5xx・通信失敗は間隔を延ばして再試行する。"""
+        for attempt in range(self.retries + 1):
+            wait = self._last + self.interval * (4 ** attempt) - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            self._last = time.monotonic()
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    ctype, body = r.headers.get("Content-Type", ""), r.read()
+            except urllib.error.HTTPError as e:
+                status = e.code
+            except Exception as e:   # 例外の文言は出さない（種類だけ）
+                status = type(e).__name__
+            else:
+                status = error_status(ctype, body)
+                if status is None:
+                    return ctype, body
+            if status in (400, 401, 403, 404):
+                break
+        raise EdinetError("取得に失敗しました（%s、ステータス %s）" % (label, status))
+
+    def _api(self, path, params, label):
+        q = urllib.parse.urlencode(dict(params, **{"Subscription-Key": self._key}))
+        return self._get("%s/%s?%s" % (API_BASE, path, q), label)
+
+    def document_list(self, day):
+        _, body = self._api("documents.json", {"date": day.isoformat(), "type": 2}, "書類一覧 %s" % day)
+        data = json.loads(body.decode("utf-8"))
+        if str(data.get("metadata", {}).get("status")) != "200" or not isinstance(data.get("results"), list):
+            raise EdinetError("書類一覧の形が想定と違います（%s）" % day)
+        return data["results"]
+
+    def document_csv(self, doc_id):
+        if not re.fullmatch(r"[0-9A-Za-z]+", doc_id):
+            raise EdinetError("書類管理番号の形が想定と違います")
+        ctype, body = self._api("documents/%s" % doc_id, {"type": 5}, "CSV %s" % doc_id)
+        if not body.startswith(b"PK"):
+            raise EdinetError("CSV の応答が ZIP ではありません（%s、Content-Type %s）" % (doc_id, ctype))
+        return body
+
+    def codelist(self):
+        return self._get(CODELIST_URL, "EDINET コードリスト")[1]
+
+
+def error_status(ctype, body):
+    """API のエラーは HTTP 200 の JSON で返る（仕様書 3-3）。エラーならステータス、成功なら None。
+    形は {"metadata": {"status": ..}} と {"StatusCode": ..} の両方を見る。"""
+    if "json" not in ctype.lower():
+        return None
+    try:
+        data = json.loads(body.decode("utf-8"))
+        status = data.get("StatusCode") or data.get("statusCode") or data.get("metadata", {}).get("status")
+        status = int(status)
+    except (ValueError, TypeError, AttributeError):
+        return "unreadable"
+    return None if status == 200 else status
+
+
+# ---------- 副作用: キャッシュ ----------
+
+def list_dates(as_of):
+    """参照決算期は基準日の 15 か月前まで。提出は期末より後なので、同じ期間の提出日を調べれば足りる。"""
+    d, out = pas.add_months(as_of, -pas.MAX_AGE_MONTHS), []
+    while d <= as_of:
+        out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def write_atomic(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+
+
+def list_path(cache, day):
+    return os.path.join(cache, "list", day.isoformat() + ".json")
+
+
+def csv_path(cache, doc_id):
+    return os.path.join(cache, "csv", doc_id + ".zip")
+
+
+def load_entries(cache, as_of):
+    """キャッシュ済みの書類一覧を日付順に連結する。1 日でも欠けたら母集団が欠けるので止める。"""
+    entries, missing = [], []
+    for day in list_dates(as_of):
+        try:
+            with open(list_path(cache, day), encoding="utf-8") as f:
+                entries += json.load(f)
+        except FileNotFoundError:
+            missing.append(day)
+    if missing:
+        raise EdinetError("書類一覧が未取得の日が %d 日あります（最初は %s）。先に fetch してください。"
+                          % (len(missing), missing[0]))
+    return entries
+
+
+def wanted_docs(selected):
+    """CSV を取る書類管理番号（有価証券報告書と、その訂正のうち CSV があるもの）。"""
+    out = []
+    for code in sorted(selected):
+        sel = selected[code]
+        out += [e["docID"] for e in [sel["doc"]] + sel["amendments"] if e.get("csvFlag") == "1"]
+    return out
+
+
+def fetch(client, cache, as_of, limit=None, refresh_list=False):
+    """戻り値: CSV を取れなかった書類管理番号のリスト。"""
+    for day in list_dates(as_of):
+        if refresh_list or not os.path.exists(list_path(cache, day)):
+            rows = client.document_list(day)
+            write_atomic(list_path(cache, day), json.dumps(rows, ensure_ascii=False).encode("utf-8"))
+            print("list", day, len(rows), flush=True)
+    write_atomic(os.path.join(cache, "Edinetcode.zip"), client.codelist())
+    todo = [d for d in wanted_docs(select_reports(load_entries(cache, as_of)))
+            if not os.path.exists(csv_path(cache, d))]
+    print("CSV 未取得 %d 件" % len(todo), flush=True)
+    failed, streak = [], 0
+    for i, doc_id in enumerate(todo[:limit], 1):
+        try:
+            write_atomic(csv_path(cache, doc_id), client.document_csv(doc_id))
+            streak = 0
+        except EdinetError as e:
+            print(e, file=sys.stderr)
+            failed.append(doc_id)
+            streak += 1
+            if streak >= 5:
+                raise EdinetError("取得の失敗が 5 件続いたので止めます。") from None
+        if i % 100 == 0:
+            print("CSV", i, flush=True)
+    return failed
+
+
+def build_record(sel, industries, cache):
+    """1 社のレコード。CSV が使えないときも extract_error を持つレコードにして、件数を落とさない。"""
+    doc = sel["doc"]
+    sec = (doc.get("secCode") or "").strip()
+    rec = {"schema": SCHEMA, "edinet_code": doc["edinetCode"], "sec_code": sec,
+           "name": doc.get("filerName") or "", "industry": industries.get(doc["edinetCode"], ""),
+           "doc_id": doc["docID"], "period_end": doc.get("periodEnd") or "",
+           "submitted": doc.get("submitDateTime") or "", "amended_doc_ids": [], "extract_error": ""}
+    if doc.get("csvFlag") != "1":
+        rec["extract_error"] = "no_csv"
+        return rec
+    if not os.path.exists(csv_path(cache, doc["docID"])):
+        rec["extract_error"] = "csv_not_downloaded"
+        return rec
+    try:
+        facts = read_zip_facts(csv_path(cache, doc["docID"]))
+        for a in sel["amendments"]:      # 訂正に載った値で上書きする（未確認: 訂正の CSV の中身）
+            if a.get("csvFlag") != "1":
+                continue
+            if not os.path.exists(csv_path(cache, a["docID"])):
+                rec["extract_error"] = "csv_not_downloaded"
+                return rec
+            facts.update(read_zip_facts(csv_path(cache, a["docID"])))
+            rec["amended_doc_ids"].append(a["docID"])
+    except (ValueError, csv.Error, zipfile.BadZipFile):   # UnicodeDecodeError は ValueError に含まれる
+        rec["extract_error"] = "csv_parse_failed"
+        return rec
+    rec.update(extract(facts))
+    return rec
+
+
+def build_records(cache, as_of):
+    selected = select_reports(load_entries(cache, as_of))
+    try:
+        with open(os.path.join(cache, "Edinetcode.zip"), "rb") as f:
+            industries = parse_codelist(f.read())
+    except FileNotFoundError:
+        raise EdinetError("EDINET コードリストがありません。先に fetch してください。") from None
+    return [build_record(selected[c], industries, cache) for c in sorted(selected)]
+
+
+def main(argv=None):
+    yesterday = date.today() - timedelta(days=1)
+    ap = argparse.ArgumentParser(description="EDINET の有価証券報告書から正規化レコードを作る（Issue #47）")
+    ap.add_argument("cmd", choices=["fetch", "extract"])
+    ap.add_argument("--as-of", type=date.fromisoformat, default=yesterday, help="基準日（既定は昨日）")
+    ap.add_argument("--cache", default=DEFAULT_CACHE)
+    ap.add_argument("--out", help="extract の出力（既定 <cache>/records-<基準日>.jsonl）")
+    ap.add_argument("--interval", type=float, default=DEFAULT_INTERVAL, help="リクエスト間隔の秒数（下限 1）")
+    ap.add_argument("--limit", type=int, help="fetch で取る CSV の件数の上限（試し取り用）")
+    ap.add_argument("--refresh-list", action="store_true", help="書類一覧を取り直す（取下げ・不開示の反映）")
+    a = ap.parse_args(argv)
+    if a.as_of > yesterday:
+        ap.error("--as-of は昨日以前にしてください（当日の書類一覧は更新中）")
+    if a.limit is not None and a.limit < 0:
+        ap.error("--limit は 0 以上")
+    try:
+        if a.cmd == "fetch":
+            failed = fetch(Client(load_key(), a.interval), a.cache, a.as_of, a.limit, a.refresh_list)
+            if failed:
+                print("CSV を取れなかった書類: %d 件" % len(failed), file=sys.stderr)
+                return 1
+            return 0
+        records = build_records(a.cache, a.as_of)
+    except EdinetError as e:
+        print(e, file=sys.stderr)
+        return 1
+    out = a.out or os.path.join(a.cache, "records-%s.jsonl" % a.as_of.isoformat())
+    text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
+    write_atomic(os.path.abspath(out), text.encode("utf-8"))
+    print("%d 社（抽出できず %d 社） -> %s" % (len(records), sum(1 for r in records if r["extract_error"]), out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
