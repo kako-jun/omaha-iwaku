@@ -3,10 +3,8 @@
 書類一覧 API → 書類取得 API（type=5 の CSV）→ レコード（形式の正本は docs/japan-screen.md）。
 リクエスト・応答の扱いは「EDINET API 仕様書（Version 2）」（ESE140206.pdf）による。
 
-未確認（APIキーが無いため、API から実データを一度も取っていない）:
-  - CSV の文字コード・区切り・列名（仕様書は別の操作ガイドを参照しており、そちらは未読）
-  - 下の要素名の一覧。タクソノミ要素リストと金融庁のサンプルインスタンス（XBRL）で名前を拾ったもので、
-    実在の会社の CSV でどれが使われ、どれだけ欠けるかは分からない
+実データでの確認（2026-12-09、19 社分）と、まだ確かめていないことは docs/japan-screen.md §7 が正本。
+米国基準・JMIS の会社、個別だけの会社、金融業の CSV はまだ見ていない。
 
 APIキーは ~/.config/omaha-iwaku/edinet.key から読む。ログ・例外・キャッシュに出さない。取得物は .cache/ のみ。
 
@@ -53,7 +51,7 @@ ORDINANCE = "010"
 REPORT_TYPE, REPORT_FORMS = "120", {"030000", "032000"}
 AMEND_TYPE, AMEND_FORMS = "130", {"030001", "032001"}
 
-# ---------- 要素名（未確認: 実データの CSV で確かめていない） ----------
+# ---------- 要素名（実データで確かめたのは一部。docs/japan-screen.md §7） ----------
 _CRP = "jpcrp_cor:%sSummaryOfBusinessResults"
 _PFS = "jppfs_cor:%s"
 _IGP = "jpigp_cor:%s"
@@ -129,10 +127,11 @@ ZIP_ERRORS = (OSError, ValueError, EOFError, RuntimeError, NotImplementedError, 
 
 # ---------- 純粋関数: 書類一覧 ----------
 
-def select_reports(entries):
+def select_reports(entries, history=()):
     """書類一覧の行（全日分を日付順に連結）から、会社ごとの最新の有価証券報告書と訂正を選ぶ。
     戻り値: {edinetCode: {"doc": 行, "hidden": 真偽, "amendments": [行（提出順）], "unresolved": [書類管理番号]}}。
-    取下げの書類は使わない。最新の有価証券報告書が不開示なら、前の期に切り替えず hidden にする。不開示の書類の値は使わない。unresolved は適用できない訂正（不開示、または親をたどれない）で、印を付ける。"""
+    取下げの書類は使わない。最新の有価証券報告書が不開示なら、前の期に切り替えず hidden にする。不開示の書類の値は使わない。unresolved は適用できない訂正（不開示、または親をたどれない）で、印を付ける。
+    history は過去分の書類一覧で、訂正の親をたどるためだけに使う（古い期の訂正を、対象の有報の訂正と取り違えない）。"""
     dropped, hidden = set(), set()
     for e in entries:
         if e.get("withdrawalStatus") == "2":
@@ -162,14 +161,19 @@ def select_reports(entries):
             best[e["edinetCode"]] = (key, e)
     out = {code: {"doc": e, "hidden": e["docID"] in hidden, "amendments": [], "unresolved": []}
            for code, (_, e) in best.items()}
+    chain = {e["docID"]: e for e in history if e.get("docID") and e.get("docTypeCode") in (REPORT_TYPE, AMEND_TYPE)}
+    chain.update(docs)
     for e in sorted(docs.values(), key=lambda x: (x.get("submitDateTime") or "", x["docID"])):
         if e.get("docTypeCode") != AMEND_TYPE or e.get("formCode") not in AMEND_FORMS:
             continue
         sel = out.get(e["edinetCode"])
         if not sel:
             continue
-        root = amendment_root(e, docs)
-        unlinked = root is None and (e.get("periodEnd") or "") in ("", sel["doc"].get("periodEnd"))
+        root = amendment_root(e, chain)
+        end = sel["doc"].get("periodEnd")
+        # 実データの訂正は periodEnd が空。親が一覧に無ければ、書類概要の「(期首－期末)」で期を見分ける
+        other_end = chain[root].get("periodEnd") if root else amended_period_end(e)
+        unlinked = root != sel["doc"]["docID"] and (not other_end or other_end == end)
         if root != sel["doc"]["docID"] and not unlinked:
             continue
         if unlinked or e["docID"] in hidden:
@@ -177,6 +181,14 @@ def select_reports(entries):
         else:
             sel["amendments"].append(e)
     return out
+
+
+def amended_period_end(entry):
+    """訂正の対象の期末。periodEnd が無ければ書類概要の末尾の「－YYYY/MM/DD)」から。分からなければ空。"""
+    if entry.get("periodEnd"):
+        return entry["periodEnd"]
+    m = re.search(r"[－\-～~]\s*(\d{4})/(\d{2})/(\d{2})\s*[)）]\s*$", entry.get("docDescription") or "")
+    return "-".join(m.groups()) if m else ""
 
 
 def amendment_root(entry, docs):
@@ -230,14 +242,14 @@ def period_days(doc, periods):
 # ---------- 純粋関数: CSV と抽出 ----------
 
 def decode_csv(raw):
-    """未確認: 文字コードは UTF-16（BOM 付き）の想定。BOM が無ければ UTF-8 として読む。"""
+    """実データは UTF-16（BOM 付き）。BOM が無ければ UTF-8 として読む。"""
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return raw.decode("utf-16")
     return raw.decode("utf-8-sig")
 
 
 def parse_csv(text):
-    """未確認: タブ区切りで「要素ID・コンテキストID・ユニットID・値」の列がある想定。
+    """実データはタブ区切りで「要素ID・コンテキストID・ユニットID・値」などの列がある。
     {(要素ID, コンテキストID): (ユニットID, 値の文字列)}。必須の列（単位を含む）が無ければ ValueError。"""
     csv.field_size_limit(CSV_FIELD_LIMIT)
     rows = csv.reader(io.StringIO(text, newline=""), delimiter="\t")
@@ -639,7 +651,8 @@ def fetch(client, cache, as_of, limit=None, refresh_list=False):
             write_atomic(list_path(cache, day), json.dumps(rows, ensure_ascii=False).encode("utf-8"))
             print("list", day, len(rows), flush=True)
     update_codelist(client, cache)
-    todo = [d for d in wanted_docs(select_reports(load_entries(cache, list_dates(as_of))))
+    todo = [d for d in wanted_docs(select_reports(load_entries(cache, list_dates(as_of)),
+                                                 load_entries(cache, history_dates(as_of))))
             if not is_valid_zip(csv_path(cache, d))]
     print("CSV 未取得 %d 件" % len(todo), flush=True)
     failed, streak = [], 0
@@ -687,7 +700,7 @@ def build_record(sel, codes, periods, cache, as_of):
     except errors:
         rec["extract_error"] = "csv_parse_failed"
         return rec
-    for a in sel["amendments"]:      # 訂正に載った値で上書きする（未確認: 訂正の CSV の中身）
+    for a in sel["amendments"]:      # 訂正に載った値で上書きする（実例 1 件では訂正の CSV は本文全体だった）
         if a.get("csvFlag") == "1" and not os.path.exists(csv_path(cache, a["docID"])):
             rec["extract_error"] = "csv_not_downloaded"
             return rec
@@ -703,8 +716,9 @@ def build_record(sel, codes, periods, cache, as_of):
 
 
 def build_records(cache, as_of):
-    selected = select_reports(load_entries(cache, list_dates(as_of)))
-    periods = report_periods(load_entries(cache, history_dates(as_of)))
+    history = load_entries(cache, history_dates(as_of))
+    selected = select_reports(load_entries(cache, list_dates(as_of)), history)
+    periods = report_periods(history)
     try:
         with open(os.path.join(cache, "Edinetcode.zip"), "rb") as f:
             raw = f.read()

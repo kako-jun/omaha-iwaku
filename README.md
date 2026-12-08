@@ -57,6 +57,7 @@ kako-jun の言葉（2026-12-09。「居間」は「今の」）:
 | [docs/japan-screen.md](docs/japan-screen.md) | 日本株への当てはめの定義（4 条件・正規化レコードの形式・事前登録との違い・EDINET の利用条件と未確認点。Issue #47。実データでは未実行） |
 | [scripts/edinet_fetch.py](scripts/edinet_fetch.py) | EDINET API から有価証券報告書の CSV を取り、正規化レコードを作る（要 APIキー。取得物は `.cache/edinet/`） |
 | [scripts/japan_screen.py](scripts/japan_screen.py) | 正規化レコードに 4 条件を当て、通過した会社の全件と除外・欠損の件数を出す（`.cache/japan/`） |
+| [scripts/rog_edinet_nightly.ps1](scripts/rog_edinet_nightly.ps1) / [scripts/rog_register_task.ps1](scripts/rog_register_task.ps1) | EDINET の取得から判定までを Windows（kako-rog）で夜間に回すスクリプトと登録（手順は [docs/japan-screen.md](docs/japan-screen.md)） |
 | [data/mistakes.csv](data/mistakes.csv) | 失敗の台帳（事例/原因・初出の年・対応する基準） |
 | [data/mistake_quotes.csv](data/mistake_quotes.csv) | 各失敗の根拠となる手紙の原文引用（英語・年・出典 URL） |
 | [scripts/verify_mistakes.py](scripts/verify_mistakes.py) | 失敗の引用の検証と台帳の整合の検査 |
