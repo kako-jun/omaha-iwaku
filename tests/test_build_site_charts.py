@@ -318,7 +318,7 @@ def test_cap_period_matches_drawn_endpoints(figures_by_ticker):
 def test_cap_contains_honesty_elements(figures_by_ticker):
     # CAP-02: 正直さの必須要素 (a)(b)(d)(e) と (c) の骨格が全キャプションに入る
     elements = [
-        "買付窓の平均価格を100とした累積リターンの指数",  # (a)
+        "買付期間の平均価格を100とした累積リターンの指数",  # (a)
         "配当再投資を前提とする調整後終値ベース",  # (b)
         "その間は直線で結んだ参考図",  # (d)
         "区間の途中の値動きはデータに無い",  # (e)
@@ -328,7 +328,7 @@ def test_cap_contains_honesty_elements(figures_by_ticker):
         for e in elements:
             assert e in cap, (ticker, e)
         # (c) 観測時点の限定（ホライズン列挙そのものは CAP-03 で検証）
-        assert "観測は買付窓の末尾と、到達した" in cap, ticker
+        assert "観測は買付期間の末日と、到達した" in cap, ticker
         assert "の時点のみであり" in cap, ticker
 
 
@@ -672,9 +672,11 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # Issue #44（基準と代表引用の追加・原文欄の折りたたみ）と、Issue #42 の分割表
 # （列幅規則とコメントで style.css +2,942 bytes、買付期間の日付の包みなどで
 # index.html +292 bytes）を含む（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 30292, "stocks/ibm.html": 2039, "style.css": 11833}
-# Issue #41 の場面イラストの描き直しで総量が 176,630 bytes 減った。
-EXPECTED_TOTAL_DELTA = -108297
+# Issue #50（基準の表の廃止ほか重複の解消）で index.html は約 -12KB、詳細ページと
+# style.css も縮んだ（2026-12-09 実測）。
+EXPECTED_DELTAS = {"index.html": 18039, "stocks/ibm.html": 1526, "style.css": 11665}
+# Issue #41 の場面イラストの描き直し（-176,630 bytes）を含む。
+EXPECTED_TOTAL_DELTA = -121231
 
 
 @pytest.fixture(scope="module")
@@ -855,6 +857,53 @@ def _sort_quote_groups(page):
     return re.sub(r'(<div class="quotes">)(.*?)</div>', repl, page, flags=re.S)
 
 
+# Issue #50 で意図的に直した文言。親状態のスナップショット側へ同じ置換を掛けて
+# から比べる（それ以外は一字単位で同じであることの担保を保つ）
+_ISSUE50_REWRITES = (
+    (r"<p>記録上の判定:.*?</p>",
+     "<p>掲載の根拠: この保有銘柄は、買付から10年でベンチマークを上回った。10年で区切るのは、"
+     "シミュレーションの10年側の判定が「通る」だったためで、この銘柄への判定ではない。"
+     "以下は買付時点の数値と10年の結果であり、過去の事実にすぎない。</p>"),
+    # 内部の列名・記録の言い回しを読者向けに直した
+    (r"Earnings variability \(ni_cv\)", "Earnings variability"),
+    (r"Entry price \(recorded\)", "Entry price"),
+    (r"10-year record closes", "10-year period ends"),
+    (r"軸の中の数値は記録された生の値である。", "軸に添えた数値は換算前の値である。"),
+    (r"PBRは基準 C\d\d の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。",
+     "PBRは、価格の妥当さ（基準 C04）を PER の収益側だけでなく簿価側からも読むために置いた。"),
+    (r" （出典：保有の記録と10年の結果の記録）", ""),
+    (r"出典は保有の記録における IBM の行である。", ""),
+    (r"、価格は保有の記録に記された価格の出典による。注記: .*?</p>",
+     "。株価は Yahoo の日足終値を買付期間で平均した値で、一次資料ではない。"
+     "負債は長期債務だけで、短期の借入金は含まない。</p>"),
+    (r"保有の記録の純利益履歴に記録されたままの値。", ""),
+    (r"基準（C[0-9・C]+）について", "基準について"),
+    (r'<footer class="colophon">\s*<p>本紙は.*?</p>', '<footer class="colophon"> <p>発行: オマハ曰く研究デスク。</p>'),
+)
+
+
+def _split_provisional(m):
+    """レーダーの「軸名 (provisional)」を2行に分けた現行の形にする。"""
+    cls, x, y, anchor, name, value = m.groups()
+    attrs = f'x="{x}" y="{{}}" text-anchor="{anchor}"'
+    return (f'<text class="{cls}" {attrs.format(y)}>{name}</text>'
+            f'<text class="radar-value" {attrs.format(f"{float(y) + 15:.1f}")}>(provisional)</text>'
+            f'<text class="radar-value" {attrs.format(f"{float(y) + 30:.1f}")}>{value}</text>')
+
+
+def _apply_issue50(page):
+    for pattern, new in _ISSUE50_REWRITES:
+        page = re.sub(pattern, new, page, flags=re.S)
+    page = re.sub(
+        r'<text class="(radar-label)" x="([^"]+)" y="([^"]+)" text-anchor="([^"]+)">'
+        r'([^<]+) \(provisional\)</text><text class="radar-value"[^>]*>([^<]*)</text>',
+        _split_provisional, page)
+    # C06 の代表引用は1982年の1件にした（1986年は同じ定型文）
+    return re.sub(
+        r'<blockquote><p>(?:(?!</p>).)*</p><footer>Berkshire Hathaway Letter 1986 — '
+        r'<a href="[^"]*/1986\.html"(?:(?!</blockquote>).)*</blockquote>', "", page)
+
+
 def _normalized_without_chart(page):
     """図セグメントを取り除き、空白を正規化したページ文字列（内容比較用）。
 
@@ -900,8 +949,8 @@ def test_reg_modal_content_unharmed(index_html, parent_built):
         r'<dialog[^>]*id="stock-[a-z]+-([a-z]+)"[^>]*>(.*?)</dialog>', parent_index, flags=re.S))
     assert set(current) == set(parent)  # dialog 総数・対応ティッカー不変
     for ticker, seg in current.items():
-        assert _normalized_without_chart(seg) == _normalized_without_chart(parent[ticker]), \
-            ticker
+        assert _normalized_without_chart(seg) == \
+            _normalized_without_chart(_apply_issue50(parent[ticker])), ticker
 
 
 def test_reg_detail_content_unharmed(detail_html, parent_built):
@@ -910,7 +959,7 @@ def test_reg_detail_content_unharmed(detail_html, parent_built):
     # 戻してから比べる（番号・並び以外が変わっていないことの担保は維持する）
     parent_detail = (parent_built / "stocks" / "ibm.html").read_text(encoding="utf-8")
     assert _normalized_without_chart(_undo_renumber38(detail_html)) == \
-        _normalized_without_chart(parent_detail)
+        _normalized_without_chart(_apply_issue50(parent_detail))
     shape = re.search(r'<polygon class="radar-shape" points="([^"]+)"', detail_html)
     assert shape and len(shape.group(1).split()) == 6  # レーダーは6頂点のまま
 

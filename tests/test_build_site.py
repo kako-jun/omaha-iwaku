@@ -160,6 +160,14 @@ def table_segment(page, caption_head):
     return "".join(segs)
 
 
+def load_build_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_site_mod", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def tbody_row_count(segment):
     bodies = re.findall(r"<tbody>(.*?)</tbody>", segment, flags=re.S)
     assert bodies
@@ -176,8 +184,7 @@ def test_build_outputs_exist(built):
 
 
 def test_build_index_key_sections(index_html):
-    for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "The Criteria Ledger",
-                   "From the Letters Themselves", "Stocks That Passed",
+    for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "From the Letters Themselves", "Holdings That Beat the Benchmark",
                    'class="colophon"', "The Simulation Verdict"):
         assert marker in index_html, marker
 
@@ -204,14 +211,18 @@ def test_build_script_uses_no_network():
 
 
 # ---------- 内容の忠実さ ----------
-def test_criteria_table_matches_csv(index_html):
+def test_criteria_list_matches_csv(index_html):
+    # Issue #50: 基準の一覧は原文欄の1つだけで、番号順に全件並ぶ
     criteria = read_csv("criteria.csv")
-    seg = table_segment(index_html, "Table 1")
-    assert tbody_row_count(seg) == len(criteria)
-    plain = html_mod.unescape(seg)  # 英名の ' などは HTML エスケープされて出るため戻して比べる
-    for c in criteria:
-        assert f"<td>{c['id']}</td>" in seg, c["id"]
-        assert c["name_ja"] in plain and c["name_en"] in plain, c["id"]
+    assert "The Criteria Ledger" not in index_html
+    summaries = re.findall(r"<summary>(.*?)</summary>", index_html, flags=re.S)
+    assert len(summaries) == len(criteria)
+    for c, summary in zip(criteria, summaries):
+        plain = html_mod.unescape(summary)
+        assert plain.startswith(f"{c['id']} — {c['name_en']}"), c["id"]
+        assert c["name_ja"] in plain, c["id"]
+        assert ('class="metric-tag"' in summary) == bool(c["metric_link"]), c["id"]
+        assert 'class="letter-years"' in summary, c["id"]
 
 
 def picked_quotes():
@@ -222,8 +233,8 @@ def picked_quotes():
         by.setdefault(q["criterion_id"], []).append(q)
     picked = []
     for cid in sorted(by, key=lambda c: [r["id"] for r in read_csv("criteria.csv")].index(c)):
-        two = sorted(sorted(by[cid], key=lambda q: int(q["year"])),
-                     key=lambda q: q["featured"] != "1")[:2]
+        rows = sorted(by[cid], key=lambda q: int(q["year"]))
+        two = ([q for q in rows if q["featured"] == "1"] or rows)[:2]
         picked.extend(sorted(two, key=lambda q: int(q["year"])))
     return picked
 
@@ -258,7 +269,7 @@ def test_passing_table_lists_only_passing_stocks(index_html):
     holdings = read_csv("holdings.csv")
     passing = passing_tickers()
     assert passing  # 前提: 通過銘柄が存在する
-    seg = table_segment(index_html, "Table 2")
+    seg = table_segment(index_html, "Holdings Beat")
     assert tbody_row_count(seg) == len(passing)
     for h in holdings:
         if h["ticker"] in passing:
@@ -276,7 +287,7 @@ def test_stock_modals_carry_the_record(index_html):
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d  # 見出しにティッカーと銘柄名
-        assert "記録上の判定" in d and "「通る」" in d  # 判定根拠が読者向けの言葉で明示されている
+        assert "掲載の根拠" in d and "「通る」" in d and "この銘柄への判定ではない" in d  # 判定根拠が読者向けの言葉で明示されている
         assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
         assert "data-close" in index_html  # 閉じる導線がある
         # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
@@ -296,7 +307,7 @@ def test_quote_groups_are_folded_by_category(index_html):
     for c in criteria:
         pos = index_html.index(f'<summary>{c["id"]} — ')
         assert (sel < pos < stance) if c["category"] == "selection" else pos > stance, c["id"]
-    assert f"台帳には現在{len(criteria)}の基準が載る" in index_html
+    assert f"手紙から引いた{len(criteria)}の基準" in index_html
     assert "a formidable barrier" in index_html
 
 
@@ -537,8 +548,9 @@ def test_radar_svg_hexagon_with_six_axes(detail_html):
     assert shape and len(shape.group(1).split()) == 6  # 六角形の頂点6つ
     assert svg.count('class="radar-grid"') == 4  # グリッド4環
     for label in ("ROE", "Debt / Equity", "Earnings Stability", "PER",
-                  "PBR (provisional)", "Years Observed (provisional)"):
+                  "PBR", "Years Observed"):
         assert f">{label}</text>" in svg, label
+    assert svg.count(">(provisional)</text>") == 2  # 仮の2軸は2行目に注記
     # 仮の2軸であることの説明がページ側にもある
     assert "仮の2軸" in detail_html
 
@@ -582,11 +594,11 @@ def test_css_uses_serif_only(css):
 def test_body_copy_is_japanese_titles_stay_english(index_html, detail_html):
     # 本文（リード・モーダル本文・詳細の説明）は日本語、題・見出しは英語のまま
     assert "手紙が実際に述べたこと" in index_html
-    assert "記録上の判定" in index_html  # モーダル本文
+    assert "掲載の根拠" in index_html  # モーダル本文
     assert "バークシャーが買った時点で記録された数値の銘柄ファイル" in detail_html
     assert "Nothing is admitted as a criterion" not in index_html
     assert "The judgement on record" not in index_html
-    for marker in ("The Omaha Iwaku", "Stocks That Passed", "The Criteria Ledger"):
+    for marker in ("The Omaha Iwaku", "Holdings That Beat the Benchmark", "From the Letters Themselves"):
         assert marker in index_html, marker
 
 
@@ -634,10 +646,9 @@ def test_v4_market_follows_data_not_hardcoded_country(index_html):
     assert not (ROOT / "data" / "holdings_jp.csv").exists()  # 前提: 日本株データは未投入
     assert "基本として日本市場" in index_html
     assert "米国市場の記録" in index_html
-    assert "Stocks That Passed — United States" in index_html
-    seg = table_segment(index_html, "Table 2")
+    assert "Holdings That Beat the Benchmark — United States" in index_html
+    seg = table_segment(index_html, "Holdings Beat")
     assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
-    assert "market: United States" in seg
 
 
 # ---------- v5（日付・数値の整列／イラストの紙への合成／モバイル改行の細部） ----------
@@ -661,13 +672,13 @@ def test_v5_masthead_date_is_iso(tmp_path):
 
 def test_v5_all_full_dates_are_iso(index_html, detail_html):
     # 表・モーダル・詳細の完全な日付はすべて YYYY-MM-DD 形で出る
-    seg = table_segment(index_html, "Table 2")
+    seg = table_segment(index_html, "Holdings Beat")
     seg = re.sub(r'</?span[^>]*>', "", seg)  # 日付の nowrap の包みを外す
     for window in re.findall(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg):
         assert window  # 買付期間が ISO 範囲で揃っている前提の確認
     assert re.search(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg)
     modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S)
-    assert modal and re.search(r"10-year record closes</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
+    assert modal and re.search(r"10-year period ends</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
                                 modal.group(0))
     assert re.search(r"Reference fiscal year-end</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
                      detail_html)
@@ -709,7 +720,7 @@ def test_v5_numeric_alignment_rules(index_html, detail_html, css):
     # 等幅数字は body と表の両方に掛かり、数値列は class="num"（右寄せ）で揃う
     assert css.count("font-variant-numeric: tabular-nums") >= 2
     assert re.search(r"td\.num, th\.num \{ text-align: right", css)
-    seg = table_segment(index_html, "Table 2")
+    seg = table_segment(index_html, "Holdings Beat")
     assert '<th class="num">Acquisition Window</th>' in seg
     assert '<td class="num">' in seg
     # 判定ボックスの件数も右寄せの数値列になっている
@@ -718,7 +729,7 @@ def test_v5_numeric_alignment_rules(index_html, detail_html, css):
     # 小数桁の統一: モーダルの PER は価格・比率と同じ小数2桁で出る（v4 は1桁だった）
     modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S).group(0)
     assert re.search(r"PER at acquisition</td><td class=\"num\">\d+\.\d{2}</td>", modal)
-    assert re.search(r"Entry price \(recorded\)</td><td class=\"num\">[\d,]+\.\d{2} USD</td>", modal)
+    assert re.search(r"Entry price</td><td class=\"num\">[\d,]+\.\d{2} USD</td>", modal)
     # %表示は小数1桁で統一（超過成績・中央値）
     assert re.search(r"\+\d[\d,]*\.\d%", seg)
     assert re.search(r"ROE</td><td class=\"num\">\d+\.\d%</td>", detail_html)
@@ -762,93 +773,41 @@ def test_v5_mobile_line_break_fixes(index_html, css):
     assert link and "white-space: nowrap" in link.group("body")
     # 和文の禁則処理は厳格モードで、本文系の要素に明示されている
     assert "line-break: strict" in css
-    assert ".standfirst" in css and ".cols p" in css
+    assert ".standfirst" in css and ".lead-text > p" in css
 
 
 # ---------- v11（PC幅の複数ペイン、Issue #37） ----------
 def test_v11_multi_pane_structure(index_html, css):
-    # リードは風刺画と本文（byline＋.cols）が .lead-split の中で横並びの対象になる
-    split = re.search(r'<div class="lead-split">(.*?)<p class="market-index">',
+    # リードは風刺画と本文（.lead-text）が .lead-split の中で横並びの対象になる
+    split = re.search(r'<div class="lead-split">(.*?)<section class="market-section"',
                       index_html, flags=re.S)
     assert split, "lead-split が無い"
     seg = split.group(1)
     assert 'class="scene"' in seg and 'class="lead-text"' in seg
     assert seg.index('class="scene"') < seg.index('class="lead-text"')
-    # 行の多い表（基準台帳・通過銘柄）は前半／後半の2表に割れる。割れる表の
-    # 数はデータ依存（基準の行数と、データファイルの揃った市場ごとの通過
-    # 銘柄数）なので、固定値でなく台帳と市場データから期待値を組み立てる
-    # （生成側の available_markets と pane_tables の「4行以上で割る」に対応。
-    # 日本株データが入れば市場が増え、期待値も増える）
-    n_criteria_panes = 1 if len(read_csv("criteria.csv")) > 3 else 0
-    n_passing_panes = 0
-    for holdings_name, forward_name in (
-            ("holdings_jp.csv", "forward_returns_jp.csv"),
-            ("holdings.csv", "forward_returns.csv")):
-        if not all((ROOT / "data" / n).is_file()
-                   for n in (holdings_name, forward_name)):
-            continue
-        fwd = {r["ticker"]: r for r in read_csv(forward_name)}
-        n_passing = sum(1 for h in read_csv(holdings_name)
-                        if fwd.get(h["ticker"], {}).get("win_10y") == "win")
-        if n_passing > 3:
-            n_passing_panes += 1
-    expected_panes = n_criteria_panes + n_passing_panes
-    assert expected_panes > 0  # 前提: 割れる表が少なくとも1つある
-    assert len(re.findall(r'class="table-panes[ "]', index_html)) == expected_panes
-    # 割れた表は種別クラスと colgroup を持ち（各半分に1つずつ）、PC幅では
-    # 固定レイアウト＋共通列幅で両半分の列幅を一致させる（style.css の v11 注記）
-    assert index_html.count('class="table-panes panes-criteria"') == n_criteria_panes
-    assert index_html.count('class="table-panes panes-passing"') == n_passing_panes
-    assert index_html.count("<colgroup>") == 2 * expected_panes
-    # 基準台帳（Table 1）: 2表に割れ、両半分の行数の合計が台帳と一致し、
-    # 後半のキャプションには「続き」の明示がある
+    # 行の少ない表は割らず、PANE_SPLIT_MIN_ROWS 以上だけが2表になる（Issue #50）
+    assert "table-panes" not in index_html  # 現状の通過銘柄は少数
     tables = re.findall(
-        r"<table><caption>[^<]*Table 1.*?</table>", index_html, flags=re.S)
-    assert len(tables) == 2, "Table 1"
-    counts = [tbody_row_count(t) for t in tables]
-    assert sum(counts) == len(read_csv("criteria.csv")) \
-        and all(c > 0 for c in counts), counts
-    assert "続き" in tables[1].split("</caption>")[0], "Table 1"
-    # 通過銘柄表（Table 2）は市場ごとに1組ずつ出て、キャプションに市場名
-    # （market: Japan / United States）が入る。米国ファイル前提の
-    # passing_tickers() で一括りにせず、市場ごとにその市場の台帳から
-    # 通過数を組み立てて照合する（上のペイン数の期待値と同じ方針）。
-    # 4行以上の市場だけが2表に割れ、3行以下の市場は1表のままになる
-    # （生成側 pane_tables の条件に対応）
-    for holdings_name, forward_name, label_en in (
-            ("holdings_jp.csv", "forward_returns_jp.csv", "Japan"),
-            ("holdings.csv", "forward_returns.csv", "United States")):
-        if not all((ROOT / "data" / n).is_file()
-                   for n in (holdings_name, forward_name)):
-            continue
-        fwd = {r["ticker"]: r for r in read_csv(forward_name)}
-        total = sum(1 for h in read_csv(holdings_name)
-                    if fwd.get(h["ticker"], {}).get("win_10y") == "win")
-        tables = re.findall(
-            r"<table><caption>[^<]*Table 2[^<]*market: "
-            + re.escape(label_en) + r"[^<]*</caption>.*?</table>",
-            index_html, flags=re.S)
-        if total > 3:
-            assert len(tables) == 2, label_en
-            counts = [tbody_row_count(t) for t in tables]
-            assert sum(counts) == total and all(c > 0 for c in counts), \
-                (label_en, counts)
-            # 後半のキャプションには「続き」の明示がある
-            assert "続き" in tables[1].split("</caption>")[0], label_en
-        else:
-            assert len(tables) == 1, label_en
-            assert tbody_row_count(tables[0]) == total, label_en
+        r"<table><caption>[^<]*Holdings Beat.*?</table>", index_html, flags=re.S)
+    assert len(tables) == 1 and tbody_row_count(tables[0]) == len(passing_tickers())
+    mod = load_build_module()
+    thead = "<thead><tr><th>A</th></tr></thead>"
+    n = mod.PANE_SPLIT_MIN_ROWS
+    short = mod.pane_tables("cap", thead, ["<tr><td>x</td></tr>"] * (n - 1), "passing")
+    assert "table-panes" not in short and short.count("<table>") == 1
+    long = mod.pane_tables("cap", thead, ["<tr><td>x</td></tr>"] * n, "passing")
+    assert 'class="table-panes panes-passing"' in long and long.count("<table>") == 2
+    assert long.count("<colgroup>") == 2 and "cap （続き）" in long
     # PC幅でのみペイン化し、狭い幅では2表が1つの続いた表に見える（Issue #42）
     blocks = css.split("@media")
     wide = next(b for b in blocks if b.startswith(" (min-width: 901px)"))
     assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
-    assert ".lead-split .cols { columns: 2; }" in wide
     assert ".table-panes" in wide and "grid-template-columns: 1fr 1fr" in wide
     assert ".table-panes table { table-layout: fixed; }" in wide
     # 引用欄は実測で節約にならなかったため2段のまま（docs/site.md の v11 節）
     assert ".quotes { columns: 3; }" not in wide
     narrow = next(b for b in blocks
-                  if b.startswith(" (max-width: 900px)") and ".table-panes" in b)
+                  if b.startswith(" (max-width: 900px)") and ".panes-passing" in b)
     # PC幅では後半の見出しを潰さない
     assert "display: none" not in wide and "font-size: 0" not in wide
 
@@ -885,35 +844,31 @@ def test_v13_narrow_split_tables_read_as_one(css, index_html):
     # 印刷は潰さない（潰す規則は screen 限定の1か所だけ）
     assert rules.count("font-size: 0;") == 1
     # 新しい行の長い名前はセル内で折り返し、買付期間は日付の途中で割らない
-    assert (".panes-criteria td:nth-child(2), .panes-criteria td:nth-child(4),\n"
-            ".panes-passing td:nth-child(2) { overflow-wrap: anywhere; }") in rules
+    assert ".panes-passing td:nth-child(2) { overflow-wrap: anywhere; }" in rules
     assert "td .date { white-space: nowrap; }" in rules
     assert re.search(r'<span class="date">\d{4}-\d\d-\d\d</span> – '
                      r'<span class="date">\d{4}-\d\d-\d\d</span>', index_html)
 
 
-@pytest.mark.parametrize("query, criteria_cols, passing_cols", [
-    ("(max-width: 900px)", {1, 3, 4, 5}, {1, 3, 4, 5}),
-    ("(max-width: 359px)", {1, 3, 4, 5}, {1, 3, 4, 5}),
-    ("(min-width: 901px) and (max-width: 1179px)", {1, 3}, set()),
-    ("(min-width: 1180px)", set(), {3, 4}),
+@pytest.mark.parametrize("query, passing_cols", [
+    ("(max-width: 900px)", {1, 3, 4, 5}),
+    ("(max-width: 359px)", {1, 3, 4, 5}),
+    ("(min-width: 1180px)", {3, 4}),
 ])
-def test_v13_split_table_column_blocks(css, query, criteria_cols, passing_cols):
-    block = media_block(css, query)
-    for kind, expected in (("criteria", criteria_cols), ("passing", passing_cols)):
-        widths = col_widths(block, kind)
-        assert set(widths) == expected, (query, kind, widths)
-        # 割合の合計は 100% 未満（px 列の分の余地を残す）
-        assert sum(float(v[:-1]) for v in widths.values() if v.endswith("%")) < 100
+def test_v13_split_table_column_blocks(css, query, passing_cols):
+    widths = col_widths(media_block(css, query), "passing")
+    assert set(widths) == passing_cols, (query, widths)
+    # 割合の合計は 100% 未満（px 列の分の余地を残す）
+    assert sum(float(v[:-1]) for v in widths.values() if v.endswith("%")) < 100
 
 
 def test_v13_split_tables_have_one_col_per_column(index_html):
     # <col> が列数より多いと、固定レイアウトで表の右に空きが出る（"<thead" を
     # "<th" と数えていた不具合）
-    panes = re.findall(r'<div class="table-panes[^"]*">(.*?</table></div>)</div>',
+    panes = re.findall(r'<div class="[^"]*panes-passing">(.*?</table></div>)</div>',
                        index_html, flags=re.S)
     tables = [t for p in panes for t in re.findall(r"<table>.*?</table>", p, re.S)]
-    assert tables and len(tables) == 2 * len(panes)
+    assert tables
     for t in tables:
         n_th = len(re.findall(r"<th[ >]", t))
         first_row = re.search(r"<tbody><tr>(.*?)</tr>", t, re.S).group(1)
@@ -921,15 +876,7 @@ def test_v13_split_tables_have_one_col_per_column(index_html):
 
 
 def test_v13_text_column_takes_the_surplus(css):
-    assert not re.search(r"\.panes-(criteria|passing) col:nth-child\(2\)", css)
-
-
-def test_v13_year_range_fits_its_column(css):
-    # 年の範囲（Issue #44 で折り返さない指定）は、360px 以上では px の列に収め、
-    # それより狭い幅ではダッシュの後で折り返せるようにする
-    assert col_widths(media_block(css, "(max-width: 900px)"), "criteria")[5] == "70px"
-    assert (".panes-criteria td .nowrap { white-space: normal; }"
-            in media_block(css, "(max-width: 359px)"))
+    assert not re.search(r"\.panes-passing col:nth-child\(2\)", css)
 
 
 def test_v13_column_blocks_override_in_cascade_order(css):
@@ -960,7 +907,7 @@ def test_no_js_modal_content_is_reachable(index_html):
     assert "JavaScript が無効なため" in style
     # 切り替え先のダイアログ本体（根拠・数値・引用）は常在している
     assert 'class="stock-dialog"' in index_html
-    assert "記録上の判定" in index_html
+    assert "掲載の根拠" in index_html
     # 通過銘柄すべてのダイアログが常在し、各々に根拠が入っていること。
     # 期待する集合は一覧テストと同じく passing_tickers()（CSV 由来）から作る
     fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
@@ -970,7 +917,7 @@ def test_no_js_modal_content_is_reachable(index_html):
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d, ticker  # 見出し（ティッカーと銘柄名）
-        assert "記録上の判定" in d, ticker  # 判定根拠（読者向けの言葉で）
+        assert "掲載の根拠" in d, ticker  # 判定根拠（読者向けの言葉で）
         assert "<blockquote>" in d, ticker  # 手紙の引用
         excess = float(fwd[ticker]["excess_10y"]) * 100
         assert f"{excess:+,.1f}%" in d, ticker  # 10年超過成績
@@ -980,7 +927,7 @@ def test_verdict_overall_label_not_duplicated(index_html):
     # v6: overall には既に「混在」が入るため、本文で「混在（混在）」と重ねない
     assert "混在（混在）" not in index_html
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert "全体ラベルは「混在」である" in verdict
+    assert verdict.count("混在") == 1  # 見出しだけ（Issue #50）
 
 
 def test_detail_metric_labels_are_japanese(detail_html):
@@ -1071,10 +1018,9 @@ def test_market_sections_stacked_with_anchor_band(index_html):
     # データが存在する市場（現状は米国だけ）が、市場の見出し付きセクションとして
     # 描かれ、上部の索引帯からアンカーで辿れること
     assert 'id="market-us"' in index_html
-    assert 'href="#market-us"' in index_html
-    assert "Stocks That Passed — United States" in index_html
-    # 索引帯はリードの下・判定ボックスの前にある
-    assert index_html.index('href="#market-us"') < index_html.index('class="verdict"')
+    # 市場が1つなら索引帯は出さない（Issue #50）
+    assert 'class="market-index"' not in index_html
+    assert "Holdings That Beat the Benchmark — United States" in index_html
     assert index_html.index('class="verdict"') < index_html.index('id="market-us"')
     # セクション内に対象市場の表が入っている
     section = re.search(r'<section class="market-section" id="market-us">.*?</section>',
@@ -1096,10 +1042,7 @@ def test_two_markets_stack_jp_first_and_dialog_ids_do_not_collide(tmp_path):
     # 同一ティッカーが両市場にあってもダイアログ id が衝突しないこと。
     # available_markets() の順序は、両市場のファイルが揃った一時ディレクトリで担保する。
     import datetime
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("build_site_mod", SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = load_build_module()
 
     for name in ("holdings_jp.csv", "forward_returns_jp.csv",
                  "holdings.csv", "forward_returns.csv"):
@@ -1131,6 +1074,7 @@ def test_two_markets_stack_jp_first_and_dialog_ids_do_not_collide(tmp_path):
     ]
     page = mod.build_index(read_csv("criteria.csv"), read_csv("quotes.csv"),
                            datasets, verdict, datetime.date(2026, 12, 5))
+    assert page.index('href="#market-us"') < page.index('id="market-jp"')  # 2市場なら索引帯
     assert page.index('id="market-jp"') < page.index('id="market-us"')
     assert 'id="stock-jp-xxx"' in page and 'id="stock-us-xxx"' in page
     assert 'data-dialog="stock-jp-xxx"' in page and 'data-dialog="stock-us-xxx"' in page
