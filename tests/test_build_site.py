@@ -44,9 +44,10 @@
         （通常幅 -22px / モバイル（620px以下） -12px）。モバイル側の規則は基本規則より
         後ろにあり、カスケードで勝つ位置にある
 重量予算
-  境界: 紙テクスチャ paper.webp は 32KB（32*1024）以下。2048px の目印なし
-        ノイズタイルで、鏡像対称も濃い斑点も無く、繰り返しが知覚できない
-        （寸法・平均色・端の連続性・鏡像非対称・グレーのレンジを別テストで担保）
+  境界: 紙テクスチャ3枚（paper / paper-grain / paper-fold）は合計 72KB 以下。
+        地の paper.webp は画面幅より大きく表示する周期画像で、継ぎ目と鏡像対称が
+        無い（寸法・平均色・端の連続性・鏡像非対称・グレーのレンジと、CSS の表示寸法を
+        別テストで担保）
   境界: 場面イラストは6点とも 520x347 で、各 64KB（64*1024）以下。読み込みごとに表示されるのは1点だけ
   境界: 場面イラストは外周 4px の平均が 254 以上（地が白）、全画素の RGB の差が 2 以下
   異常: 画像のテストは Pillow / numpy が無ければ skip せず失敗する
@@ -90,7 +91,8 @@ GUIDANCE = (
     "個別銘柄の売買を勧めるものではありません。掲載している指標は過去の買付時点のデータです。"
 )
 
-PAPER_BUDGET = 32 * 1024  # Issue #35 で改訂: 2048px の目印なしタイルは 30,304 bytes（旧 768px 鏡像タイル 7,550 bytes）
+PAPER_BUDGET = 72 * 1024  # Issue #41 の新聞用紙は3枚の合計で 67,896 bytes
+PAPERS = ("paper.webp", "paper-grain.webp", "paper-fold.webp")
 SCENE_BUDGET = 64 * 1024  # 場面イラスト1点の予算（Issue #41 の描き直しは最大 48,718 bytes）
 SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
           "scene-rail.webp", "scene-candy.webp", "scene-market.webp")
@@ -108,7 +110,10 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #42 の分割表を足した実測は 555,090 bytes で、予算内。
 # Issue #41: 場面イラストの描き直し（520x347）で 176,630 bytes 減り、実測は
 # 378,460 bytes。予算を 374KB にする（余裕約1%）。
-TOTAL_BUDGET = 374 * 1024
+# Issue #54 の文面の変更に Issue #41 の紙（3枚で +37,592 bytes）と CSS を足した
+# 実測は 407,642 bytes。予算を 402KB にする（余裕約1%）。
+# Issue #57（奥付の削除）後の実測は 406,974 bytes。
+TOTAL_BUDGET = 402 * 1024
 
 
 def read_csv(name):
@@ -175,8 +180,8 @@ def tbody_row_count(segment):
 
 # ---------- ビルド ----------
 def test_build_outputs_exist(built):
-    for rel in ("index.html", "stocks/ibm.html", "style.css", "assets/paper.webp",
-                *[f"assets/{n}" for n in SCENES]):
+    for rel in ("index.html", "stocks/ibm.html", "style.css",
+                *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
         p = built / rel
         assert p.is_file() and p.stat().st_size > 0, rel
     assert not (built / "assets" / "cartoon.webp").exists()  # 人物の風刺画は v2 で廃止
@@ -198,8 +203,8 @@ def test_build_is_deterministic(built, tmp_path):
     out2 = tmp_path / "dist2"
     r = build(out2)
     assert r.returncode == 0, r.stderr
-    for rel in ("index.html", "stocks/ibm.html", "style.css", "assets/paper.webp",
-                *[f"assets/{n}" for n in SCENES]):
+    for rel in ("index.html", "stocks/ibm.html", "style.css",
+                *[f"assets/{n}" for n in (*PAPERS, *SCENES)]):
         assert (built / rel).read_bytes() == (out2 / rel).read_bytes(), rel
 
 
@@ -435,18 +440,18 @@ def test_script_is_minimal_and_local(index_html, detail_html):
 
 # ---------- 重量予算 ----------
 def test_paper_tile_budget(built):
-    size = (built / "assets" / "paper.webp").stat().st_size
+    size = sum((built / "assets" / n).stat().st_size for n in PAPERS)
     assert size <= PAPER_BUDGET, size
 
 
 def test_paper_tile_has_no_perceivable_repeat(built):
     # Issue #35: 旧タイル（768px・鏡像タイリング）は鏡像の対称模様そのものが
-    # 周期として知覚できた。新タイルは 2048px のトーラス上ノイズで、
-    # 継ぎ目・鏡像対称・目印になる特徴のいずれも持たないことを固定する。
+    # 周期として知覚できた。地の画像は新聞用紙8枚を継いだ周期画像（Issue #41、
+    # 保存 1074x2148）で、継ぎ目・鏡像対称・濃い斑点が無いことを固定する。
     from PIL import Image as PIL
     from PIL import ImageChops
     im = PIL.open(built / "assets" / "paper.webp").convert("RGB")
-    assert im.size == (2048, 2048), im.size
+    assert im.size == (1074, 2148), im.size
     # 平均色は旧テクスチャの実測平均（≒ #FEBE9E、--paper と1階調差以内）。
     thumb = im.resize((32, 32))
     px = list(thumb.getdata())
@@ -454,11 +459,10 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     for got, want in zip(mean, (254.493, 190.465, 157.644)):
         assert abs(got - want) <= 1.0, mean
     gray = im.convert("L")
-    # 目印になる特徴が無い: グレーの全レンジが狭い（旧タイルは 77..213）。
+    # 目印になる濃い斑点が無い: グレーの全レンジはシワの陰影の分だけ（旧タイルは 77..213）。
     lo, hi = gray.getextrema()
-    assert hi - lo <= 16, (lo, hi)
-    # 継ぎ目が無い: 左右端・上下端の平均差の絶対値が小さい（実測 0.68／0.75。
-    # 内部の隣接画素差 0.105 よりは大きいが、1階調未満で知覚されない）。
+    assert hi - lo <= 36, (lo, hi)
+    # 継ぎ目が無い: 左右端・上下端の平均差の絶対値が小さい。
     def _mean_diff(a, b):
         px = list(ImageChops.difference(a, b).getdata())
         return sum(sum(p) for p in px) / (len(px) * 3)
@@ -466,7 +470,7 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     assert _mean_diff(im.crop((0, 0, 1, h)), im.crop((w - 1, 0, w, h))) <= 2.0
     assert _mean_diff(im.crop((0, 0, w, 1)), im.crop((0, h - 1, w, h))) <= 2.0
     # 鏡像対称を持たない: 左右反転した自分との平均差が十分大きい
-    # （旧タイルの実測は 0.59。新タイルは 1.26）。全面の平均は BOX 縮小の
+    # （旧タイルの実測は 0.59）。全面の平均は BOX 縮小の
     # ブロック平均の平均として取る（面積平均なので全体平均と一致する）。
     diff = ImageChops.difference(
         gray, gray.transpose(PIL.Transpose.FLIP_LEFT_RIGHT))
@@ -475,18 +479,20 @@ def test_paper_tile_has_no_perceivable_repeat(built):
 
 
 def test_paper_background_size_matches_tile(built, css):
-    # Issue #35 フォローアップ: CSS の background-size はタイルの実寸と一致
-    # させる。CSS 側だけ旧値（768px 等）へ巻き戻ると 2048px タイルが縮小
-    # 表示されて質感の尺度が変わってしまうため、対応を固定する。
+    # CSS の表示寸法は画像の実寸と対応させる: 地は保存寸法の 2.5 倍（縦横比を
+    # 保ち、画面幅より大きい）、粒は等倍。ずれると質感の尺度が変わる。
     from PIL import Image as PIL
-    im = PIL.open(built / "assets" / "paper.webp")
+    relief = PIL.open(built / "assets" / "paper.webp").size
+    grain = PIL.open(built / "assets" / "paper-grain.webp").size
     m = re.search(
-        r'background-image:\s*url\("assets/paper\.webp"\);'
-        r"\s*background-repeat:\s*repeat;"
-        r"\s*background-size:\s*(\d+)px\s+(\d+)px;",
+        r'background-image:\s*url\("assets/paper-grain\.webp"\),\s*url\("assets/paper\.webp"\);'
+        r"\s*background-size:\s*(\d+)px\s+(\d+)px,\s*(\d+)px\s+(\d+)px;"
+        r"\s*background-blend-mode:\s*soft-light,\s*normal;",
         css)
-    assert m, "paper.webp の background-size 指定が無い"
-    assert (int(m.group(1)), int(m.group(2))) == im.size, (m.groups(), im.size)
+    assert m, "紙の2層の指定が無い"
+    gw, gh, rw, rh = map(int, m.groups())
+    assert (gw, gh) == grain, (gw, gh, grain)
+    assert (rw, rh) == (relief[0] * 5 // 2, relief[1] * 5 // 2), (rw, rh, relief)
 
 
 def test_scenes_share_one_pixel_size(built):
@@ -532,7 +538,7 @@ def test_total_dist_size_budget(built):
 
 
 def test_assets_copied_verbatim(built):
-    for name in ("paper.webp", *SCENES):
+    for name in (*PAPERS, *SCENES):
         assert (built / "assets" / name).read_bytes() == \
             (ROOT / "site" / "assets" / name).read_bytes(), name
     assert (built / "style.css").read_bytes() == (ROOT / "site" / "style.css").read_bytes()

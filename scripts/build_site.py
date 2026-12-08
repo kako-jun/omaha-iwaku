@@ -157,7 +157,7 @@ def site_foot(build_date, prefix=""):
 
 
 ASSET_NAMES = (
-    "paper.webp",
+    "paper.webp", "paper-grain.webp", "paper-fold.webp",
     "scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
     "scene-rail.webp", "scene-candy.webp", "scene-market.webp",
 )
@@ -644,7 +644,7 @@ def dialogs_noscript():
 <noscript>
   <p class="note">JavaScript が無効なため、各銘柄の詳細はこのページ内に表示している。</p>
   <style>
-    .stock-dialog { display: block; position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 16px 0; }
+    .stock-dialog { display: block; position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 16px 0; background: none; }
     .stock-dialog .dialog-close { display: none; }
   </style>
 </noscript>"""
@@ -791,6 +791,7 @@ def market_section(market_key, market, holdings, forward_rows, by):
     <p class="section-sub">保有銘柄のうち、買付から10年のリターンが指数（S&amp;P500 配当込み）を上回ったものを掲載する。10年で区切るのは、上の検証で10年保有が基準達成（5年保有は基準未達）だったためで、個々の銘柄の評価ではない。株価は買付当時のもので、現在値ではない。銘柄コードを選ぶと詳細が表示される。</p>{note_html}
   </div>
   {passing_table(passing, len(holdings), market, market_key)}
+  <div class="fold" aria-hidden="true"></div>
 {dialogs}
   </section>"""
 

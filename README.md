@@ -55,6 +55,8 @@
 | [docs/design-references.md](docs/design-references.md) | 英国タブロイド紙面と FT のピンク紙のデザイン調査（実物の観察記録。Issue #12） |
 | [docs/site.md](docs/site.md) | 新聞紙面モックアップのビルド・プレビュー・デプロイ方法とデザイン根拠の要約（Issue #12） |
 | [scripts/build_site.py](scripts/build_site.py) | `data/*.csv` から静的サイトを `dist/` へ生成（標準ライブラリのみ。JS は第一面のランダム表示・モーダル開閉と、訪問カウンタの最小限のみ） |
+| [art/paper/](art/paper/) | 紙テクスチャの素材（生成した無地の新聞用紙8枚の明度と粒の切り出し。`dist/` には含めない） |
+| [scripts/generate_paper_texture.py](scripts/generate_paper_texture.py) | `art/paper/` から `site/assets/paper*.webp` を生成（要 numpy・Pillow） |
 | [site/](site/) | サイトの素材（`style.css`・`counter.js` と `assets/` の紙テクスチャ・場面イラスト6点。生成物は `dist/` で gitignore 済み） |
 
 ## 使い方

@@ -37,7 +37,11 @@
    continuing table (Issue #42).
    v15: the criteria table is gone and the quote index is the only list
    of criteria; short tables are not split; the guidance bar prints
-   as ordinary text (Issue #50). */
+   as ordinary text (Issue #50).
+   v17: the paper is salmon newsprint (Issue #41) in two layers on the
+   root element -- broad creases, and a fine tooth blended soft-light --
+   and the index carries one tabloid half-fold after the last list of
+   holdings (see the fold block at the end). */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -67,7 +71,23 @@
 
 * { box-sizing: border-box; }
 
-html { margin: 0; padding: 0; }
+html {
+  margin: 0;
+  padding: 0;
+  background-color: var(--paper);
+  background-image: url("assets/paper.webp");
+  background-repeat: repeat;
+  background-size: 2685px 5370px;
+}
+/* The tooth is a mid-grey tile: without blending it would hide the paper,
+   so it is only added where blending exists. */
+@supports (background-blend-mode: soft-light) {
+  html {
+    background-image: url("assets/paper-grain.webp"), url("assets/paper.webp");
+    background-size: 512px 512px, 2685px 5370px;
+    background-blend-mode: soft-light, normal;
+  }
+}
 
 body {
   margin: 0;
@@ -77,10 +97,6 @@ body {
      runs the full document height and reaches the bottom edge of the
      viewport — nothing is left below it. */
   padding: 0;
-  background-color: var(--paper);
-  background-image: url("assets/paper.webp");
-  background-repeat: repeat;
-  background-size: 2048px 2048px;
   color: var(--ink);
   font-family: var(--serif);
   font-size: 15px;
@@ -671,4 +687,28 @@ a:focus-visible,
   .guidance-bar { position: static; background: none; color: var(--ink); border-top: 1px solid var(--ink); }
   .guidance-clear { display: none; }
   .verdict { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* v17 (Issue #41): the half-fold. It belongs to the last list of holdings, not
+   to a screen position, so it follows that list at every width. Its marker
+   sits between the table and the records, so it stays under the table even
+   when the records are laid out in the page (no JavaScript). No
+   ancestor is positioned: left/right therefore span the whole page (no vw,
+   no horizontal scroll), while the vertical position stays where the element
+   falls in the flow, centred on the end of the list. It is painted behind
+   all text and ignores the pointer. */
+.fold { display: none; }
+.market-section:not(:has(~ .market-section)) > .fold {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 240px;
+  margin-top: -120px;
+  z-index: -1;
+  pointer-events: none;
+  background: url("assets/paper-fold.webp") repeat-x center top / 2800px 240px;
+}
+@media print {
+  .fold { display: none !important; }
 }

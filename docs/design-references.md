@@ -247,3 +247,9 @@ v2 の実地確認で出た指摘を受けての改訂。観察の正本と v2 �
 ## Issue #41 での改訂（2026-12-08、kako の指摘）
 
 - 風刺画: 6点の画素寸法（520×347）、線の太さ、描き込みの密度を揃え、粗め・小さめの側に合わせる。紙面の主役ではないため、細密な描き込みはしない。黒単色の手描き線画、人物なし、白地（multiply 合成）は従来どおり。現行値は [site.md](site.md) の v14 の節が正本。
+
+## Issue #41 での改訂（紙、2026-12-09）
+
+- 実物の観察（[FT の指標面の接写](https://commons.wikimedia.org/wiki/File:Indices_Financial_Times.jpg)、[1983年の FT 切り抜き](https://commons.wikimedia.org/wiki/File:Financial_Times_-_Chelsea_Flower_Show_1983.jpg)、[卓上の La Gazzetta dello Sport](https://commons.wikimedia.org/wiki/File:La_Gazzetta_dello_Sport.jpg)）: 地は細かく均一で艶のないざらつき、繊維の線は読む距離では見えず、点はごくまばら。凹凸は大きく緩い波打ちと長い浅いシワで、タブロイドには中折れの直線が1本つく。陰影は1方向の光。
+- 上の「紙テクスチャの方針」「軽さの絶対条件」と Issue #35 の節にある手続き生成・2048px タイルの記述は当時のもの。現行の方式と数値は [site.md](site.md) の v17 の節が正本。裏写りは可読性を落とすので入れない。
+
