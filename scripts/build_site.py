@@ -130,11 +130,11 @@ DETAIL_TICKER = "IBM"  # サンプルの銘柄詳細ページにする買付銘�
 
 # 免責は法的なニュアンスを保つため日本語のまま維持する（英語優先の例外）。
 PANE_SPLIT_MIN_ROWS = 11  # これ未満の表は割らない（Issue #50）
-PUBLISHER = "発行: オマハ曰く研究デスク。"
+PUBLISHER = "発行: オマハ曰く編集部。"
 
 GUIDANCE = (
-    "本紙は情報提供・教育目的の研究紙であり、投資助言ではありません。"
-    "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
+    "本紙は情報提供・教育を目的とした調査レポートであり、投資助言ではありません。"
+    "個別銘柄の売買を勧めるものではありません。掲載している指標は過去の買付時点のデータです。"
 )
 
 COUNTER_ID = "omaha-iwaku-c61dd68b"  # Nostalgic Counter の ID（site/counter.js と一致させる）
@@ -211,63 +211,63 @@ def market_note(market_key):
     """既定でない市場の節にだけ、その旨を添える。市場名と通貨は見出しと表が示す。"""
     if market_key == DEFAULT_MARKET:
         return ""
-    return "本紙は基本として日本市場を対象としている。この節は米国市場の記録である。"
+    return "本紙は日本市場を主な対象とするが、ここに掲載しているのは米国市場のデータである。"
 
 # 手紙に読める出来事・比喩の場面イラスト（人物は描かない）。根拠は data/quotes.csv と
 # data/mistakes.csv / docs/mistakes.md。表示は読み込みごとのランダム（最小限の JS）。
 SCENES = [
     {
         "src": "assets/scene-moat.webp",
-        "alt": "A castle on a hill ringed by a wide moat, rough hand-drawn black ink hatching",
+        "alt": "広い堀に囲まれた丘の上の城を描いた、黒インクのペン画",
         "title": "The Castle and the Moat",
         "note": (
-            "手紙が描く、持続する競争優位の姿そのもの。破れない堀に守られた経済的な城である"
+            "手紙は持続的な競争優位を、堀に守られた「経済的な城」にたとえる"
             "（手紙 1993年・1995年、基準 C04）。"
         ),
     },
     {
         "src": "assets/scene-mill.webp",
-        "alt": "Rows of silent looms inside a textile mill, rough hand-drawn black ink hatching",
+        "alt": "止まった織機が並ぶ繊維工場の内部を描いた、黒インクのペン画",
         "title": "The Mill That Closed in 1985",
         "note": (
             "バークシャーはもともと繊維業だった。18年の苦闘の末、その事業は1985年に閉鎖された"
-            "――手紙に書き残された最初の失敗である（手紙 1989年・2014年）。"
+            "――バフェットは手紙で、初期の失敗として振り返っている（手紙 1989年・2014年）。"
         ),
     },
     {
         "src": "assets/scene-shoes.webp",
-        "alt": "Shelves of finished shoes in a shoe stockroom, rough hand-drawn black ink hatching",
+        "alt": "完成した靴が棚に並ぶ倉庫を描いた、黒インクのペン画",
         "title": "The Shoe Stockroom",
         "note": (
-            "1993年にバークシャー株で買ったデクスター・シューは、数年で競争優位を失った"
-            "――手紙の中で最悪の取引と呼ばれる（手紙 2000年・2007年）。"
+            "1993年にバークシャー株を対価に買収したデクスター・シューは、数年で競争優位を失った"
+            "――バフェットは手紙で「最悪の取引」と振り返っている（手紙 2000年・2007年）。"
         ),
     },
     {
         "src": "assets/scene-rail.webp",
-        "alt": "A long freight train crossing open plains, rough hand-drawn black ink hatching",
+        "alt": "平原を走る長い貨物列車を描いた、黒インクのペン画",
         "title": "The Railroad Across the Plains",
         "note": (
             "2009年に買収を決めた鉄道 BNSF は、バークシャーが買った最大の事業である。"
-            "その買収を発表した手紙と、取得後の鉄道の記録が手紙に残る（手紙 2009年・2010年）。"
+            "手紙では買収の発表と、その後の業績が報告されている（手紙 2009年・2010年）。"
         ),
     },
     {
         "src": "assets/scene-candy.webp",
-        "alt": "Glass candy jars on a shelf above a curved display case of sweets, rough hand-drawn black ink hatching",
+        "alt": "菓子の陳列ケースと、その上の棚のキャンディ瓶を描いた、黒インクのペン画",
         "title": "The Candy Shelves",
         "note": (
-            "1972年に買ったシーズ・キャンディは、資本をほとんど足さずに、値上げの余地を"
-            "活かして稼ぎ続けた――手紙が繰り返し引く店である（手紙 1991年・2014年、基準 C05・C08）。"
+            "1972年に買ったシーズ・キャンディは、資本をほとんど足さずに、価格決定力を"
+            "生かして稼ぎ続けた――手紙で繰り返し取り上げられる会社である（手紙 1991年・2014年、基準 C05・C08）。"
         ),
     },
     {
         "src": "assets/scene-market.webp",
-        "alt": "A shopfront door swinging in the wind at a market stall, rough hand-drawn black ink hatching",
+        "alt": "市場の店先で風に揺れる扉を描いた、黒インクのペン画",
         "title": "Mr. Market's Door",
         "note": (
-            "市場の店主は気分で値札を変え、扉は気まぐれに揺れる。手紙は彼を「仕える相手であって、"
-            "導く相手ではない」と書く（手紙 1987年、基準 C24）。"
+            "株価は「ミスター・マーケット」の気分しだいで揺れ動く。手紙は「彼はあなたの役に立つためにいるのであって、"
+            "指図するためではない」と書く（手紙 1987年、基準 C24）。"
         ),
     },
 ]
@@ -471,7 +471,7 @@ def pane_tables(caption, thead, rows, kind):
 
 def passing_stocks(holdings, forward_rows):
     """掲載の条件: 買付から10年でベンチマークを上回った（win_10y = "win"）保有銘柄。
-    10年で区切るのはシミュレーションの10年側の判定が「通る」だったためで、
+    10年で区切るのは米国株の検証で10年側が「通る」だったためで、
     個々の銘柄の判定ではない。"""
     fwd = {r["ticker"]: r for r in forward_rows}
     return [(h, fwd[h["ticker"]]) for h in holdings if fwd.get(h["ticker"], {}).get("win_10y") == "win"]
@@ -574,15 +574,15 @@ def return_chart_figure(f):
     horizons = "・".join(f"+{n}年" for _d, _v, n in points if n is not None)
     caption = (
         f"{entry[0].year}年から{points[-1][0].year}年。"
-        "買付期間の平均価格を100とした累積リターンの指数である。"
-        "配当再投資を前提とする調整後終値ベースで、観測は買付期間の末日と、"
-        f"到達した{horizons}の時点のみであり、その間は直線で結んだ参考図である。"
-        "区間の途中の値動きはデータに無い。"
+        "買付期間の平均株価を100として累積リターンを表した。"
+        "配当を再投資したと仮定した調整後終値で計算した。"
+        f"データがあるのは買付期間の末日と、{horizons}の時点だけで、"
+        "点の間を直線で結んだ参考図であり、途中の値動きは反映していない。"
     )
     return f"""
   <figure class="chart-figure">
     <div class="chart-title">Cumulative Return — Indexed</div>
-    <svg viewBox="0 0 {width:.0f} {height:.0f}" role="img" aria-label="Cumulative return index chart" style="max-width:100%;height:auto">
+    <svg viewBox="0 0 {width:.0f} {height:.0f}" role="img" aria-label="累積リターンの推移の折れ線グラフ" style="max-width:100%;height:auto">
       <line class="chart-axis" x1="{left:.1f}" y1="{top:.1f}" x2="{left:.1f}" y2="{base_y}"/>
       <line class="chart-axis" x1="{left:.1f}" y1="{base_y}" x2="{width - right:.1f}" y2="{base_y}"/>
       {"".join(value_labels)}
@@ -626,7 +626,7 @@ def stock_dialog(h, f, by, market, market_key):
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
   <h3 id="dlg-{esc(dialog_id)}">{esc(h['ticker'])} — {esc(h['name'])}</h3>
-  <p>掲載の根拠: この保有銘柄は、買付から10年でベンチマークを上回った。10年で区切るのは、シミュレーションの10年側の判定が「通る」だったためで、この銘柄への判定ではない。以下は買付時点の数値と10年の結果であり、過去の事実にすぎない。</p>
+  <p>掲載理由: この保有銘柄は、買付から10年のリターンが指数（S&amp;P500 配当込み）を上回った。10年で区切るのは、米国株の検証で10年保有が基準達成（5年保有は基準未達）だったためで、この銘柄への評価ではない。以下は買付当時の指標と10年間の実績であり、将来を示すものではない。</p>
   <div class="table-wrap"><table>
     <caption>Record — {esc(h['ticker'])}</caption>
     <tbody>{metric_rows}</tbody>
@@ -645,9 +645,9 @@ def dialogs_noscript():
     # ここでは色の値を書かない。JS 有効時はこの <style> 自体が適用されない。
     return """
 <noscript>
-  <p class="note">JavaScript が無効なため、各銘柄の記録はモーダルではなく、この面に展開して表示する。</p>
+  <p class="note">JavaScript が無効なため、各銘柄の詳細はこのページ内に表示している。</p>
   <style>
-    .stock-dialog { display: block; position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 16px 0; }
+    .stock-dialog { display: block; position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 16px 0; background: none; }
     .stock-dialog .dialog-close { display: none; }
   </style>
 </noscript>"""
@@ -679,30 +679,49 @@ def passing_table(passing, total_count, market, market_key):
     return pane_tables(caption, thead, rows, kind="passing")
 
 
-def verdict_box(verdict_rows):
-    inc = {r["item"]: r for r in verdict_rows if r["scope"] == "included"}
+# CSV の判定値は研究側の用語なので、読者向けの言葉に置き換える（docs/site.md の用語表）
+VERDICT_JA = {"通る": "基準達成", "通らない": "基準未達"}
 
-    def row(window, label):
-        r = inc[window]
+
+def verdict_box(verdict_rows):
+    """米国株の検証欄（Issue #54）。数字と判定は CSV のまま。
+
+    要約の文は現在の結果（5年は未達、10年は勝率が下限ちょうどで達成）に
+    合わせて書いてある。結果が変わったら文を書き直すまでビルドを止める。
+    """
+    inc = {r["item"]: r for r in verdict_rows if r["scope"] == "included"}
+    w5, w10 = inc["window5"], inc["window10"]
+    n10, wins10 = int(w10["n_valid"]), int(w10["n_wins"])
+    # 銘柄コードの選び方を直した再計算（docs/simulation-results.md）
+    alt = {r["item"]: r for r in load_csv("prereg_simulation_verdict_listed_equity.csv")
+           if r["scope"] == "included"}
+    if ((w5["state"], w10["state"]) != ("通らない", "通る") or 3 * wins10 != 2 * n10
+            or (alt["window5"]["state"], alt["window10"]["state"]) != ("通らない", "通る")):
+        raise ValueError("検証の結果が変わった。verdict_box の要約を書き直すこと")
+
+    def row(r, label):
+        rate = int(r["n_wins"]) / int(r["n_valid"])
         return (
             f"<tr><td>{label}</td>"
             f"<td class=\"num\">{fmt_int(r['n_valid'])}</td>"
-            f"<td class=\"num\">{fmt_int(r['n_wins'])}</td>"
+            f"<td class=\"num\">{fmt_int(r['n_wins'])}"
+            f'<span class="verdict-note">勝率{rate * 100:.0f}%</span></td>'
             f'<td class="num">{fmt_signed_pct(r["median_excess"])}</td>'
-            f'<td class="verdict-word">{esc(r["state"])}</td></tr>'
+            f'<td class="verdict-word">{VERDICT_JA[r["state"]]}</td></tr>'
         )
 
-    # overall 行は state でなく label 列に全体ラベル（混在）が入る
-    overall = esc(inc["overall"]["label"] or inc["overall"]["state"])
     return f"""
-<section class="verdict" aria-label="Simulation verdict">
-  <h2>The Simulation Verdict — Overall: {overall} (Mixed)</h2>
+<section class="verdict" aria-label="米国株の検証">
+  <h2>過去の米国株を4つの財務条件で選んで買っていたら<span class="verdict-sub">2011〜2021年に投資を始めた場合の検証</span></h2>
+  <p class="verdict-summary">結果は保有期間で分かれた。5年保有では基準未達。10年保有では基準達成だが、指数を上回ったのは{n10}つの年次ポートフォリオのうち{wins10}つと基準の下限ちょうどで、安定した結果とは言えない。</p>
+  <p class="verdict-warning">日本株の検証ではありません。将来を保証しません。</p>
+  <p>対象は米国の大企業（総資産20億ドル以上）。4条件は、ROEが高い、借入が少ない、赤字がなく利益が安定、PERが低め（銀行・保険などの金融業には、借入の条件を適用していない）。毎年4月末に条件を満たした企業を同じ金額ずつ買って保有し（年次ポートフォリオ）、指数（S&amp;P500 配当込み）と比べた。5年保有は2011〜2021年、10年保有は2011〜2016年に投資を始めた分だけが対象。</p>
   <div class="table-wrap"><table>
-    <thead><tr><th>Window</th><th class="num">Valid Cohorts</th><th class="num">Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
-    <tbody>{row("window5", "5 years")}{row("window10", "10 years")}</tbody>
+    <thead><tr><th>保有期間</th><th class="num">投資開始年の数</th><th class="num">指数を上回った開始年の数</th><th class="num">超過リターン<span class="verdict-note">指数との差の中央値、期間累計</span></th><th>判定</th></tr></thead>
+    <tbody>{row(w5, "5年")}{row(w10, "10年")}</tbody>
   </table></div>
-  <p>基準のうち数値で測れる部分（価格は PER による粗い近似）を、米国の過去の銘柄群に当てはめた結果である。5年と10年の両方を載せ、都合のよい側だけを切り取ることはしない。この結果から、基準が市場に勝つとも傾向が無いとも言えない。有意性は主張しない。コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
-  26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に事前登録で固定し、その後変更していない。</p>
+  <p>「基準達成」は、超過リターンの中央値がプラス、勝率が3分の2以上、同じ社数を無作為に選んだ場合と比べた順位が、投資開始年の中央値で上位4分の1以内、の3つをすべて満たすこと。手順と基準は検証前に定め、結果を見てから変えていない。5年と10年の両方を載せ、有利な結果だけを示すことはしない。</p>
+  <p>10年保有は、指数を上回るポートフォリオが1つ減れば基準未達になる。投資開始年ごとの保有期間は重なっていて独立ではない。検定はしておらず、統計的な有意性は確認していない。財務の条件を満たした企業のうち、投資開始時点の株価が取得できず判定できなかった割合（株価データの欠損率）は、投資開始年ごとの中央値で、2011〜2021年は26.5%、10年保有の対象となる2011〜2016年は31.1%。上場廃止企業などが抜けて成績がよく見える偏り（生存者バイアス）があり、結論が変わる可能性がある。株価の取得に使う銘柄コードの選び方を直した再計算では、5年保有で指数を上回った開始年は{alt['window5']['n_valid']}のうち{alt['window5']['n_wins']}（判定は同じ）。</p>
 </section>"""
 
 
@@ -772,9 +791,10 @@ def market_section(market_key, market, holdings, forward_rows, by):
   <section class="market-section" id="market-{esc(market_key.lower())}">
   <div class="section-head">
     <h2 class="section-title">Holdings That Beat the Benchmark — {esc(market['label_en'])}</h2>
-    <p class="section-sub">保有銘柄のうち、買付から10年でベンチマークを上回ったものを載せる。10年で区切るのは、シミュレーションの10年側の判定が「通る」だったためで、個々の銘柄の判定ではない。価格は買付時点の記録で、現在の株価ではなく、数値は現在の各社への評価でもない。コードを選ぶと、その記録が開く。</p>{note_html}
+    <p class="section-sub">保有銘柄のうち、買付から10年のリターンが指数（S&amp;P500 配当込み）を上回ったものを掲載する。10年で区切るのは、上の検証で10年保有が基準達成（5年保有は基準未達）だったためで、個々の銘柄の評価ではない。株価は買付当時のもので、現在値ではない。銘柄コードを選ぶと詳細が表示される。</p>{note_html}
   </div>
   {passing_table(passing, len(holdings), market, market_key)}
+  <div class="fold" aria-hidden="true"></div>
 {dialogs}
   </section>"""
 
@@ -793,13 +813,13 @@ def market_index_band(market_datasets):
 def criterion_entry(c, by):
     """基準1件。閉じた状態で番号・名前・数値判定の有無・手紙の年が読める。
 
-    「数値判定」は metric_link を持つ基準（シミュレーションの合否に使うもの）。
+    「検証に使用」は metric_link を持つ基準（米国株の検証の条件に使うもの）。
     そのうち kind が qualitative のものは近似と明記する。印の無い基準には
     何も書かない（「—」や全行同じ語を並べない）。
     """
     tag = ""
     if c["metric_link"]:
-        label = "数値判定（近似）" if c["kind"] == "qualitative" else "数値判定"
+        label = "検証に使用（代理指標）" if c["kind"] == "qualitative" else "検証に使用"
         tag = f' <span class="metric-tag">{label}</span>'
     years = basis_years(by, c["id"])
     years_html = f' <span class="letter-years">{years}</span>' if years else ""
@@ -851,11 +871,11 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
 <main>
   <p class="kicker">The Lead — A Research Paper in One Sheet</p>
   <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
-  <p class="standfirst">株主への手紙の言葉だけからバフェットの基準を抜き出し • 過去の買付時点の数値と並べ • 基準を当てはめたシミュレーションの判定を載せる研究紙</p>
+  <p class="standfirst">株主への手紙の記述だけからバフェットの投資基準を整理 • 買付当時の財務指標と照らし合わせ • 米国株の過去データで検証する</p>
   <div class="lead-split">
 {scene_figure()}
   <div class="lead-text">
-    <p>手紙が実際に述べたことだけを基準にし、述べていないことは採用しない。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。銘柄ファイルの例として <a href="stocks/{detail}.html">IBM</a> を置く。</p>
+    <p>手紙に書かれていないことは基準にしない。引用はすべて、原文と一字一句一致することをプログラムで確認している。個別銘柄のデータは、例として <a href="stocks/{detail}.html">IBM</a> を掲載している。</p>
   {verdict_box(verdict_rows)}
   </div>
   </div>
@@ -864,7 +884,7 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
 {dialogs_noscript()}
   <div class="section-head">
     <h2 class="section-title">The Criteria — From the Letters Themselves</h2>
-    <p class="section-sub">手紙から引いた{len(criteria)}の基準。名前を選ぶと、手紙の原文（英語のまま）が開く。年はその基準を述べた手紙の年。「数値判定」の印がある基準だけを、上のシミュレーションの合否に使っている。合否の閾値は手紙に無く、本紙が定めた。</p>
+    <p class="section-sub">株主への手紙から抽出した{len(criteria)}の基準。基準名を選ぶと、手紙の原文（英語）が表示される。年は、その基準に触れた手紙の対象年度。「検証に使用」の印がある基準を、上の米国株の検証の条件にした。数値の線引きは手紙に示されておらず、本紙が設定した。</p>
   </div>
   {quote_blocks}
 </main>
@@ -891,7 +911,7 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
 # テスト（test_detail_label_maps_cover_csv_tokens）が失敗して知らせるので、
 # そのときにこの対応表へ正しい訳語を足す。
 CONFIDENCE_JA = {"high": "高", "medium": "中", "low": "低"}
-METHOD_JA = {"xbrl": "XBRLデータ", "manual": "手作業"}
+METHOD_JA = {"xbrl": "XBRL（電子開示データ）", "manual": "手入力"}
 UNKNOWN_LABEL_JA = "不明"
 
 # レーダーの軸: (表示名, 値の説明, 0..1 のスコア, 原データの表示)
@@ -948,7 +968,7 @@ def radar_svg(h):
             labels.append(f'<circle class="radar-dot" cx="{px:.1f}" cy="{py:.1f}" r="3.5"/>')
     return (
         '<svg viewBox="0 0 520 440" width="520" height="440" role="img" '
-        'aria-label="Six-axis radar chart" style="max-width:100%;height:auto">'
+        'aria-label="6つの指標のレーダーチャート" style="max-width:100%;height:auto">'
         + "".join(grid)
         + f'<polygon class="radar-shape" points="{" ".join(pts)}"/>'
         + "".join(labels)
@@ -1024,24 +1044,24 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
   <p style="margin-top:12px"><a class="back-link" href="../index.html">&larr; Back to the Front Page</a></p>
   <p class="kicker">Stock File — A Sample Page</p>
   <h2 class="detail-headline">{esc(holding['ticker'])} — {esc(holding['name'])}</h2>
-  <p class="standfirst">バークシャーが買った時点で記録された数値の銘柄ファイル。過去の買付の記録であり、現在の評価ではなく、売買への見解は含まない。</p>
+  <p class="standfirst">バークシャーの買付時点の財務指標をまとめた個別銘柄データ。過去の記録であり、現在の評価や売買の推奨ではない。</p>
 
   <div class="section-head">
     <h2 class="section-title">The Six-Axis Radar</h2>
-    <p class="section-sub">数値で測れる4軸（ROE、負債/資本、利益の安定性、PER）に、仮の2軸（簿価側の価格としてのPBRと、実績の長さとしての観測年数）を足したもの。スコア換算の上限も仮であり、手紙は閾値を述べていない。軸に添えた数値は換算前の値である。</p>
+    <p class="section-sub">定量化できる4指標（ROE、負債資本倍率、利益の安定性、PER）に、暫定の2指標（PBRと、利益データのある年数）を加えた6軸。点数に換算するときの上限値も暫定で、手紙は基準値を示していない。軸に添えた数値は実際の値である。</p>
   </div>
   <div class="radar-wrap">{radar_svg(holding)}</div>
-  <p class="note">この2つの仮の軸は、次の考え方で選んだ。PBRは、価格の妥当さ（基準 C18）を PER の収益側だけでなく簿価側からも読むために置いた。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
+  <p class="note">暫定の2指標を加えた理由は次のとおり。PBRは、価格の妥当性（基準 C18）を利益の面（PER）だけでなく純資産の面からも見るため。利益データの年数は、基準 C06 が重視する「予測ではなく過去の実績で示された収益力」を、実績の長さで代用するため。</p>
 
   <div class="section-head">
     <h2 class="section-title">Figures at Acquisition</h2>
-    <p class="section-sub">欠けた値は「—」とし、推測で埋めることはしない。</p>
+    <p class="section-sub">データがない項目は「—」と表示し、推定値は入れない。</p>
   </div>
   <div class="table-wrap"><table>
     <caption>Table — Acquisition-Time Metrics</caption>
     <tbody>{metric_table}</tbody>
   </table></div>
-  <p class="note">出典: 買付の届出は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務は <a href="{esc(holding['financials_source_url'])}">financial data source</a>。{esc(data_limits(holding))}</p>
+  <p class="note">出典: 買付の開示は <a href="{esc(holding['purchase_source_url'])}">SEC filing</a>、財務データは <a href="{esc(holding['financials_source_url'])}">financial data source</a>。{esc(data_limits(holding))}</p>
   {return_chart_figure(forward_row)}
 
   <div class="section-head">
@@ -1055,7 +1075,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
 
   <div class="section-head">
     <h2 class="section-title">The Related Criteria, in the Letters' Words</h2>
-    <p class="section-sub">この銘柄の数値に関係する基準について、手紙の一節を最大2件ずつ。</p>
+    <p class="section-sub">この銘柄の指標に関連する基準と、手紙の該当箇所（各2件まで）。</p>
   </div>
   <div class="quotes">{''.join(related)}</div>
 </main>

@@ -18,6 +18,12 @@
 再生成できる。生成後に自己検証し、満たさなければ異常終了する。
 
 使い方: uv run --with numpy --with pillow python3 scripts/generate_paper_texture.py [--out-dir DIR]
+
+素材（art/paper/）は、生成した元の PNG（sheet1.png〜sheet8.png、1254×1254）から
+--import-originals DIR で作る: 8枚を明度だけの WebP（q90）にし、sheet1 の
+(300, 280)-(812, 792) を可逆の grain.png に切り出す。粒は非可逆圧縮で失われるので、
+grain.png は sheet1.webp からではなく元の PNG から切り出す。元の PNG は約 16MB
+あるのでリポに置かない。出所（プロンプト・生成日・モデル・SHA-256）は docs/site.md。
 """
 
 import argparse
@@ -45,6 +51,7 @@ RELIEF_SIZE = (1074, 2148)   # 保存寸法。表示はこの 2.5 倍
 GRAIN_SIZE = 512
 FOLD_SIZE = (700, 240)   # 表示は 2800×240
 BYTE_BUDGET = 72 * 1024  # 3枚の合計
+GRAIN_BOX = (300, 280, 812, 792)  # grain.png: sheet1 の切り出し位置（左, 上, 右, 下）
 
 
 def blur(a, sigma):
@@ -147,6 +154,16 @@ def make_fold():
     return encode(rgba, lossless=True, quality=100)
 
 
+def import_originals(source_dir):
+    """生成した元の PNG から art/paper/ を作り直す。"""
+    SOURCE.mkdir(parents=True, exist_ok=True)
+    for i in range(1, SHEETS + 1):
+        gray = Image.open(Path(source_dir) / f"sheet{i}.png").convert("L")
+        gray.save(SOURCE / f"sheet{i}.webp", "WEBP", quality=90, method=6)
+        if i == 1:
+            gray.crop(GRAIN_BOX).save(SOURCE / "grain.png", optimize=True)
+
+
 def decode(data, mode="RGB"):
     return np.asarray(Image.open(io.BytesIO(data)).convert(mode)).astype(float)
 
@@ -181,7 +198,11 @@ def verify(files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out-dir", default=str(ROOT / "site" / "assets"))
+    parser.add_argument("--import-originals", metavar="DIR",
+                        help="rebuild art/paper/ from the original PNGs first")
     args = parser.parse_args()
+    if args.import_originals:
+        import_originals(args.import_originals)
     files = {"paper.webp": make_relief(), "paper-grain.webp": make_grain(),
              "paper-fold.webp": make_fold()}
     errors = verify(files)

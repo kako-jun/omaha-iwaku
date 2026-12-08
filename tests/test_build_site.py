@@ -88,8 +88,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "build_site.py"
 
 GUIDANCE = (
-    "本紙は情報提供・教育目的の研究紙であり、投資助言ではありません。"
-    "個別銘柄の売買を勧めるものではありません。掲載する指標は過去の買付時点の歴史的データです。"
+    "本紙は情報提供・教育を目的とした調査レポートであり、投資助言ではありません。"
+    "個別銘柄の売買を勧めるものではありません。掲載している指標は過去の買付時点のデータです。"
 )
 
 PAPER_BUDGET = 72 * 1024  # Issue #41 の新聞用紙は3枚の合計で 67,896 bytes
@@ -111,9 +111,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #42 の分割表を足した実測は 555,090 bytes で、予算内。
 # Issue #41: 場面イラストの描き直し（520x347）で 176,630 bytes 減り、実測は
 # 378,460 bytes。予算を 374KB にする（余裕約1%）。
-# Issue #41 の紙（3枚で +37,592 bytes）と CSS を足した実測は 404,532 bytes。
-# 予算を 399KB にする（余裕約1%）。
-TOTAL_BUDGET = 399 * 1024
+# Issue #54 の文面の変更に Issue #41 の紙（3枚で +37,592 bytes）と CSS を足した
+# 実測は 407,642 bytes。予算を 402KB にする（余裕約1%）。
+TOTAL_BUDGET = 402 * 1024
 
 
 def read_csv(name):
@@ -189,7 +189,7 @@ def test_build_outputs_exist(built):
 
 def test_build_index_key_sections(index_html):
     for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', "From the Letters Themselves", "Holdings That Beat the Benchmark",
-                   'class="colophon"', "The Simulation Verdict"):
+                   'class="colophon"', "過去の米国株を4つの財務条件で選んで買っていたら"):
         assert marker in index_html, marker
 
 
@@ -291,7 +291,7 @@ def test_stock_modals_carry_the_record(index_html):
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d  # 見出しにティッカーと銘柄名
-        assert "掲載の根拠" in d and "「通る」" in d and "この銘柄への判定ではない" in d  # 判定根拠が読者向けの言葉で明示されている
+        assert "掲載理由" in d and "基準達成" in d and "この銘柄への評価ではない" in d  # 判定根拠が読者向けの言葉で明示されている
         assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
         assert "data-close" in index_html  # 閉じる導線がある
         # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
@@ -311,7 +311,7 @@ def test_quote_groups_are_folded_by_category(index_html):
     for c in criteria:
         pos = index_html.index(f'<summary>{c["id"]} — ')
         assert (sel < pos < stance) if c["category"] == "selection" else pos > stance, c["id"]
-    assert f"手紙から引いた{len(criteria)}の基準" in index_html
+    assert f"株主への手紙から抽出した{len(criteria)}の基準" in index_html
     assert "a formidable barrier" in index_html
 
 
@@ -324,9 +324,9 @@ def verdict_section(index_html):
 
 
 def test_verdict_shows_all_three_labels(verdict_section):
-    assert "5 years" in verdict_section and "通らない" in verdict_section
-    assert "10 years" in verdict_section and "通る" in verdict_section
-    assert "Overall" in verdict_section and "混在" in verdict_section
+    assert "<td>5年</td>" in verdict_section and "基準未達" in verdict_section
+    assert "<td>10年</td>" in verdict_section and "基準達成" in verdict_section
+    assert "結果は保有期間で分かれた" in verdict_section
 
 
 def test_verdict_rows_match_csv(verdict_section):
@@ -335,21 +335,21 @@ def test_verdict_rows_match_csv(verdict_section):
     assert rows["window5"]["state"] == "通らない"
     assert rows["window10"]["state"] == "通る"
     assert rows["overall"]["label"] == "混在"
-    # 生成側も CSV の state/label をそのまま使っていること
-    assert f'<td class="verdict-word">{rows["window5"]["state"]}</td>' in verdict_section
-    assert f'<td class="verdict-word">{rows["window10"]["state"]}</td>' in verdict_section
+    # CSV の値は変えず、表示側で読者向けの語に置き換える
+    words = re.findall(r'<td class="verdict-word">([^<]+)</td>', verdict_section)
+    assert words == ["基準未達", "基準達成"]
 
 
 def test_verdict_no_significance_claim(verdict_section):
-    assert "有意性は主張しない" in verdict_section
-    assert "p値は報告しない" in verdict_section
+    assert "統計的な有意性は確認していない" in verdict_section
+    assert "検定はしておらず" in verdict_section
     assert "26.5%" in verdict_section
 
 
 def test_verdict_favourable_side_not_alone(verdict_section):
-    # 「通る」だけを掲げる形になっていないこと（同じ節内に不利側と全体ラベルがある）
-    assert "通らない" in verdict_section and "混在" in verdict_section
-    assert "都合のよい側だけを切り取ることはしない" in verdict_section
+    # 「基準達成」だけを掲げる形になっていないこと
+    assert "基準未達" in verdict_section and "安定した結果とは言えない" in verdict_section
+    assert "有利な結果だけを示すことはしない" in verdict_section
 
 
 # ---------- 規律 ----------
@@ -557,7 +557,7 @@ def test_radar_svg_hexagon_with_six_axes(detail_html):
         assert f">{label}</text>" in svg, label
     assert svg.count(">(provisional)</text>") == 2  # 仮の2軸は2行目に注記
     # 仮の2軸であることの説明がページ側にもある
-    assert "仮の2軸" in detail_html
+    assert "暫定の2指標" in detail_html
 
 
 # ---------- 常時表示の案内 ----------
@@ -598,9 +598,9 @@ def test_css_uses_serif_only(css):
 
 def test_body_copy_is_japanese_titles_stay_english(index_html, detail_html):
     # 本文（リード・モーダル本文・詳細の説明）は日本語、題・見出しは英語のまま
-    assert "手紙が実際に述べたこと" in index_html
-    assert "掲載の根拠" in index_html  # モーダル本文
-    assert "バークシャーが買った時点で記録された数値の銘柄ファイル" in detail_html
+    assert "手紙に書かれていないことは基準にしない" in index_html
+    assert "掲載理由" in index_html  # モーダル本文
+    assert "バークシャーの買付時点の財務指標をまとめた個別銘柄データ" in detail_html
     assert "Nothing is admitted as a criterion" not in index_html
     assert "The judgement on record" not in index_html
     for marker in ("The Omaha Iwaku", "Holdings That Beat the Benchmark", "From the Letters Themselves"):
@@ -649,8 +649,8 @@ def test_v4_market_follows_data_not_hardcoded_country(index_html):
     # 基本は日本市場を対象とし、現在は米国市場の記録を掲載している旨を
     # 読者向けの言葉で明記し、通貨はデータ側の記述に従う
     assert not (ROOT / "data" / "holdings_jp.csv").exists()  # 前提: 日本株データは未投入
-    assert "基本として日本市場" in index_html
-    assert "米国市場の記録" in index_html
+    assert "日本市場を主な対象" in index_html
+    assert "米国市場のデータ" in index_html
     assert "Holdings That Beat the Benchmark — United States" in index_html
     seg = table_segment(index_html, "Holdings Beat")
     assert "Entry Price (USD)" in seg  # 通貨表記はデータセット（米国）の記述から出る
@@ -730,7 +730,7 @@ def test_v5_numeric_alignment_rules(index_html, detail_html, css):
     assert '<td class="num">' in seg
     # 判定ボックスの件数も右寄せの数値列になっている
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert '<td class="num">11</td>' in verdict and '<td class="num">7</td>' in verdict
+    assert '<td class="num">11</td>' in verdict and '<td class="num">7<span' in verdict
     # 小数桁の統一: モーダルの PER は価格・比率と同じ小数2桁で出る（v4 は1桁だった）
     modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S).group(0)
     assert re.search(r"PER at acquisition</td><td class=\"num\">\d+\.\d{2}</td>", modal)
@@ -912,7 +912,7 @@ def test_no_js_modal_content_is_reachable(index_html):
     assert "JavaScript が無効なため" in style
     # 切り替え先のダイアログ本体（根拠・数値・引用）は常在している
     assert 'class="stock-dialog"' in index_html
-    assert "掲載の根拠" in index_html
+    assert "掲載理由" in index_html
     # 通過銘柄すべてのダイアログが常在し、各々に根拠が入っていること。
     # 期待する集合は一覧テストと同じく passing_tickers()（CSV 由来）から作る
     fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
@@ -922,17 +922,15 @@ def test_no_js_modal_content_is_reachable(index_html):
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d, ticker  # 見出し（ティッカーと銘柄名）
-        assert "掲載の根拠" in d, ticker  # 判定根拠（読者向けの言葉で）
+        assert "掲載理由" in d, ticker  # 判定根拠（読者向けの言葉で）
         assert "<blockquote>" in d, ticker  # 手紙の引用
         excess = float(fwd[ticker]["excess_10y"]) * 100
         assert f"{excess:+,.1f}%" in d, ticker  # 10年超過成績
 
 
 def test_verdict_overall_label_not_duplicated(index_html):
-    # v6: overall には既に「混在」が入るため、本文で「混在（混在）」と重ねない
-    assert "混在（混在）" not in index_html
-    verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert verdict.count("混在") == 1  # 見出しだけ（Issue #50）
+    # 全体の結論は文で1回だけ述べる（Issue #54）
+    assert index_html.count("結果は保有期間で分かれた") == 1
 
 
 def test_detail_metric_labels_are_japanese(detail_html):
@@ -941,7 +939,7 @@ def test_detail_metric_labels_are_japanese(detail_html):
     assert "<td>medium</td>" not in detail_html
     assert "<td>xbrl</td>" not in detail_html
     assert "Data confidence</td><td>中</td>" in detail_html
-    assert "Method</td><td>XBRLデータ</td>" in detail_html
+    assert "Method</td><td>XBRL（電子開示データ）</td>" in detail_html
 
 
 def _build_site_module():
@@ -1052,6 +1050,9 @@ def test_two_markets_stack_jp_first_and_dialog_ids_do_not_collide(tmp_path):
     for name in ("holdings_jp.csv", "forward_returns_jp.csv",
                  "holdings.csv", "forward_returns.csv"):
         (tmp_path / name).write_text("", encoding="utf-8")
+    # 検証欄が併記する再計算の判定は、実データをそのまま置く
+    alt = "prereg_simulation_verdict_listed_equity.csv"
+    (tmp_path / alt).write_bytes((ROOT / "data" / alt).read_bytes())
     mod.DATA = str(tmp_path)
     assert [k for k, _m in mod.available_markets()] == ["JP", "US"]
 

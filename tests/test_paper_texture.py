@@ -31,7 +31,7 @@ ASSETS = ROOT / "site" / "assets"
 CSS = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
 PAPERS = ("paper.webp", "paper-grain.webp", "paper-fold.webp")
 LUMA = np.array([0.299, 0.587, 0.114])
-FOLD_SELECTOR = ".market-section:not(:has(~ .market-section))::after"
+FOLD_SELECTOR = ".market-section:not(:has(~ .market-section)) > .fold"
 
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_site  # noqa: E402
@@ -194,6 +194,12 @@ def test_fold_lands_on_the_last_market_section_only(keys):
     # 節ごとに包む要素が入ると、全節に折れが付く。
     assert len({ancestors for _, ancestors in found}) <= 1
     assert all(ancestors[-1][0] == "main" for _, ancestors in found)
+    # 目印は各節に1つ。一覧表の後・詳細の前なので、JS 無効で詳細が展開されても
+    # 中折れは一覧の直後に残る。
+    for section in re.findall(r'<section class="market-section".*?</section>', index_with(keys), re.S):
+        assert section.count('class="fold"') == 1
+        listing = section[:section.index("<dialog")]  # 詳細の中の表は数えない
+        assert listing.rindex("</table>") < listing.index('class="fold"')
 
 
 def test_detail_page_has_nothing_to_fold(tmp_path):
@@ -253,7 +259,7 @@ def test_fold_cannot_widen_the_page():
     assert "repeat-x" in d["background"]
 
 
-def test_fold_is_centred_on_the_section_end():
+def test_fold_is_centred_on_the_list_end():
     d = fold_rule()
     assert "top" not in d and "bottom" not in d  # 流れの中の位置に置く
     assert d["height"] == "240px" and d["margin-top"] == "-120px"
@@ -273,7 +279,7 @@ def test_no_ancestor_of_the_fold_traps_it():
 
 def test_fold_is_not_printed():
     hides = [d for c, s, d in css_rules(CSS)
-             if c == ("@media print",) and s == ".market-section::after"]
+             if c == ("@media print",) and s == ".fold"]
     # !important が無いと、後勝ちでも詳細度で本体の規則に負ける
     assert hides == [{"display": "none !important"}]
 

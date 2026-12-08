@@ -30,7 +30,7 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 - 色は2色だけ: `--paper: #FFBE9D`（v4 で v3 `#FFD1B6` よりもう少しピンク寄りに。v2 `#FF9E7D` との中間域 `#FFBE9D`〜`#FFC4A3` から選定。黒とのコントラスト比は WCAG 相対輝度による実測 11.78:1）と `--ink: #111111`。色の値は `site/style.css` のテーマブロック（CSS カスタムプロパティ）にだけ置き、寸法はテーマに入れない。実物で赤だった要素は黒で置き換え、反転は黒地に紙色の文字で作る。
 - 実在の新聞名・題字の字形・紋章・ロゴは使わない。題字「オマハ曰く」は太い明朝のシステムフォントで組んだ独自のもの。
 - Web フォントは使わない。フォントは全面セリフ体: 本文・表・モーダル・キャプション・見出しのすべてに Hiragino Mincho / YuMincho / Noto Serif JP / Georgia の明朝系システムスタックだけを使う（ゴシック体は使わない、例外なし）。
-- 紙テクスチャはサーモンピンクの新聞用紙（v16、Issue #41）: 大きく緩いシワの地（`site/assets/paper.webp`）に、細かいざらつき（`paper-grain.webp`）を `background-blend-mode: soft-light` で重ねる。第一面には銘柄一覧の後に中折れ（`paper-fold.webp`）が1本入る。平均色は `--paper` と1階調差程度。読み込みに失敗しても背景色 `--paper` で近い見た目に落ち、ブレンドが使えない環境では粒を重ねない。作り方と寸法は下の v16 の節。
+- 紙テクスチャはサーモンピンクの新聞用紙（v17、Issue #41）: 大きく緩いシワの地（`site/assets/paper.webp`）に、細かいざらつき（`paper-grain.webp`）を `background-blend-mode: soft-light` で重ねる。第一面には銘柄一覧の後に中折れ（`paper-fold.webp`）が1本入る。平均色は `--paper` と1階調差程度。読み込みに失敗しても背景色 `--paper` で近い見た目に落ち、ブレンドが使えない環境では粒を重ねない。作り方と寸法は下の v17 の節。
 - モバイル（幅620px以下）のヘッダー組版（v4）: 題字はビューポート幅連動の流動サイズで常時1行に収める。最上帯と日付帯の各要素は `white-space: nowrap` で語の途中で割らず、日付帯のスローガンは独立した全幅の中央行に置く。リードのキッカーと大見出しは `text-wrap: balance` で行を均等に割り、フレーズの途中の不自然な改行を避ける。
 - 対象市場は固定しない（基本は日本）: 市場名・通貨・コード体系はデータ側の記述（`scripts/build_site.py` の `MARKETS`）に従い、表の見出し（コード見出し・価格の通貨）はデータから出る。通過銘柄の節は市場ごとに縦積みする（v7）: データファイルが存在する市場だけを JP→US の順に並べ、各節に見出し（"Holdings That Beat the Benchmark — Japan" 等）と市場キー付きアンカー（`#market-jp` 等）を付け、市場が2つ以上あるときだけ、節の前に各節へのテキストリンク索引帯を置く（v15）。`data/holdings_jp.csv` と `data/forward_returns_jp.csv` を置けば、日本市場の節が自動で一番上に現れる（コード変更は不要）。現状は日本株データがリポジトリに無いため米国市場の節だけが載り、その節に「基本として日本市場を対象とし、この節は米国市場の記録である」旨を読者向けの言葉で明記している（データを捏造しない）。銘柄ダイアログの id は市場キーを含めて一意化する。
 - 場面イラストは生成した黒単色の線画6点（`site/assets/scene-*.webp`）: 人物は描かず、手紙に読める出来事・比喩（堀のある城／閉鎖した繊維工場／靴の在庫室／平原を走る貨物列車（BNSF）／キャンディ店の陳列棚（See's Candies）／市場の店先の揺れる扉（Mr. Market）、後半3点は v7 で同画風で追加）を、荒いペン画（掠れた線とまばらなハッチング）で描く。6点とも 520×347（3:2）の白地グレースケール8段で、線の太さと描き込みの密度を揃える（v14、Issue #41）。表示はデスクトップで幅 520px（v2 の紙面幅いっぱいから半分以下）、読み込みごとにランダムで1点を表示する。初期 HTML の `<img>` には `src` を付けず、選ばれた1点だけが読み込まれる（JS 無効時は `<noscript>` で1点目）。
@@ -54,8 +54,8 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 | 第一面（`index.html`） | 題字・日付帯、リード記事、場面イラスト、シミュレーション判定ボックス、通過銘柄の一覧表とモーダル（モーダル内に累積リターン指数チャート）、基準の一覧（原文引用つき。v15） | `data/criteria.csv`、`data/quotes.csv`、`data/holdings.csv`、`data/forward_returns.csv`、`data/prereg_simulation_verdict.csv` |
 | 銘柄詳細（`stocks/ibm.html`） | IBM の取得時指標表、純利益の履歴、6軸レーダー、累積リターン指数チャート、関係する基準（C06・C07・C17・C18）の原文引用 | `data/holdings.csv` の IBM 行、`data/forward_returns.csv` の IBM 行、`data/quotes.csv` |
 
-- シミュレーションの判定は完全な形で載せる: 5年「通らない」・10年「通る」・全体「混在」、有意性は主張しない（読み方は [simulation-results.md](simulation-results.md)）。
-- 銘柄の一覧は、10年でベンチマークを上回った銘柄だけに絞る: `data/forward_returns.csv` の `win_10y = "win"`（10年で区切るのはシミュレーションの10年側が「通る」だったため。個々の銘柄の判定ではない）である6銘柄だけを、ティッカー・銘柄名・買付期間・エントリー価格・10年超過成績の最小構成で載せる。ティッカーを選ぶとモーダルが開き、判定根拠・取得時指標・手紙の引用をその場で読める（詳細ページへの遷移は必須にしない。IBM の詳細ページはサンプルとして残す）。価格はデータに記録されたエントリー価格であり、実勢価格や前日終値は掲載しない（その旨は読者向け文面で節に明示）。掲載は過去の買付の歴史的記録であり、現在の銘柄への評価ではない旨を、表の見出しと常時表示の案内（画面下部に固定した帯）の両方に明記する。案内の帯はスクロールしても常に画面に残る。
+- 米国株の検証欄は結果を完全な形で載せる: 5年保有は基準未達・10年保有は基準達成・結果は保有期間で分かれた、統計的な有意性は確認していない（CSV の値は 通らない／通る／混在。画面の語は下の用語表。読み方は [simulation-results.md](simulation-results.md)）。
+- 銘柄の一覧は、10年でベンチマークを上回った銘柄だけに絞る: `data/forward_returns.csv` の `win_10y = "win"`（10年で区切るのはシミュレーションの10年側が「通る」だったため。画面には5年保有が基準未達であることも併記する。個々の銘柄の判定ではない）である6銘柄だけを、ティッカー・銘柄名・買付期間・エントリー価格・10年超過成績の最小構成で載せる。ティッカーを選ぶとモーダルが開き、判定根拠・取得時指標・手紙の引用をその場で読める（詳細ページへの遷移は必須にしない。IBM の詳細ページはサンプルとして残す）。価格はデータに記録されたエントリー価格であり、実勢価格や前日終値は掲載しない（その旨は読者向け文面で節に明示）。掲載は過去の買付の歴史的記録であり、現在の銘柄への評価ではない旨を、表の見出しと常時表示の案内（画面下部に固定した帯）の両方に明記する。案内の帯はスクロールしても常に画面に残る。
 - 欠けた指標は「—」とし、推測で埋めない（台帳側の方針と同じ）。
 
 ## レーダーチャートの残り2軸（仮の決定）
@@ -160,15 +160,73 @@ kako の指摘（2026-12-09）: 原文欄を足したことで基準の表が要
 - 銘柄詳細ページは、価格の出典と負債の範囲の限界を読者の言葉で添える（CSV の `note` はそのまま出さない）。
 - 重量: #41 適用後の dist 総量 378,460 → 365,526 bytes（index.html 60,430 / style.css 26,952 / stocks/ibm.html 12,327）。
 
-## v16 の変更（新聞用紙の紙テクスチャと中折れ、Issue #41）
+## v16 の変更（読者向けの用語の統一、Issue #54）
+
+kako の指摘（2026-12-09）: 「通る」「窓」など直訳の不自然な言葉が多い。自然な統計・経済の日本語に統一する。検証欄は、何についての記述かが見出しで分かるように書き換えた（米国の大企業（総資産20億ドル以上）・5年保有は2011〜2021年、10年保有は2011〜2016年の投資開始分・金融業には借入の条件を適用しない・S&P500 配当込みと比較・日本株ではない・将来を保証しない。銘柄コードの選び方を直した再計算の結果も併記する）。数字と判定は変えていない。
+
+- 研究側の文書と CSV の値はそのまま使い、画面に出すときに置き換える。読者向けの文面には下の表の左の語を出さない（`tests/test_build_site_wording.py` が検査する。手紙の英語の引用は対象外）。
+- 検証欄の要約文は現在の結果に合わせて書いてある。判定（再計算の判定を含む）が変わるか、10年の勝率が下限ちょうどでなくなったら、ビルドが失敗する（文を書き直す）。
+- 要約の10年側は「勝っていた」と言い切らない。[simulation-results.md](simulation-results.md) の読み方（勝率が境界ちょうど、頑健とは言えない）に合わせ、画面では「安定した結果とは言えない」と書く。
+
+- 重量: dist 総量 368,435 bytes（index.html 62,761 / style.css 27,471 / stocks/ibm.html 12,386）。
+
+### 用語表
+
+| 使わない語（研究側・直訳） | 画面で使う語 |
+| --- | --- |
+| 窓（5年窓・買付窓） | 保有期間（5年保有）・買付期間 |
+| コホート | 投資開始年・年次ポートフォリオ |
+| 超過成績 | 超過リターン（指数との差） |
+| 勝ち・勝ち数 | 指数を上回った開始年の数・勝率 |
+| 通る・通らない・通った・通らなかった・通過 | 基準達成・基準未達（条件を満たす・満たさない） |
+| 分位・閾値 | 順位（上位何分の1か）・基準の線 |
+| 判定不能 | 判定できなかった |
+| 混在 | 保有期間で結果が分かれた |
+| 未判定率 | 株価データの欠損率（財務の条件を満たした企業のうち、投資開始時点の株価が取得できず判定できなかった割合） |
+| 事前登録 | 検証前に定めた手順と基準 |
+| 有意性は主張しない | 検定はしておらず、統計的な有意性は確認していない |
+| ベンチマーク | 指数（S&P500 配当込み） |
+| 数値判定 | 検証に使用 |
+| 台帳・判定ボックス・この面・モーダル・研究紙・銘柄ファイル | 使わない（一覧・検証欄・このページ・詳細表示・調査レポート・個別銘柄データ） |
+
+## v17 の変更（新聞用紙の紙テクスチャと中折れ、Issue #41）
 
 kako の指摘（2026-12-08〜09）: v10 で背景の模様がほぼ無くなった。点や線の目立つ紙は和紙に見える。新聞紙らしく、薄く大きいシワのある紙にする。比較ページの候補から「生成画像の紙＋中折れ」を選び、中折れは銘柄一覧の節の後に置く。
 
-- 素材: gpt-image-2 で生成した無地の新聞用紙8枚（`art/paper/`。明度だけを保存し、`dist/` には含めない）。線状の繊維は無く、点はごく少ない。
+- 素材: gpt-image-2 で生成した無地の新聞用紙8枚（`art/paper/`。明度だけを保存し、`dist/` には含めない。出所は下の小節）。線状の繊維は無く、点はごく少ない。
 - 生成: `scripts/generate_paper_texture.py`（自己検証付き）。8枚を重なりをぼかしながら2列4段に継いで周期画像にし（鏡像と回転はしない）、シワと波打ちを `paper.webp`（1074×2148、表示 2685×5370）に、素材の細部を中間灰のタイル `paper-grain.webp`（512px、soft-light）にする。`paper-fold.webp`（700×240、表示 2800×240、横にだけ繰り返す）は稜線の上が明るく下が影の中折れ。
 - 繰り返し: 地の周期は画面幅より大きく、縦は 5370px。第一面の高さがこれを超えない限り、同じシワは二度現れない。
-- 中折れの位置: 画面の座標ではなく、最後の銘柄節（`.market-section:not(:has(~ .market-section))`）の擬似要素にする。稜線は節の下端で、どの幅でも銘柄一覧の直後に出る。左右はページ全幅（祖先に `position` を置かないことが前提）、本文と表の後ろに描き、ポインタを受けず、印刷では出さない。詳細ページには節が無いので中折れも無い。
-- 重量: 紙は3枚で 67,896 bytes（上限 72KB）。dist 総量の実測は 404,532 bytes（予算 399KB）。第一面の1回の表示の最大は約 202KB。
+- 中折れの位置: 画面の座標ではなく、最後の銘柄節の、一覧表と詳細表示の間に置いた空の要素 `.fold` に描く（`.market-section:not(:has(~ .market-section)) > .fold`）。稜線は一覧表の直後で、どの幅でも出る。JavaScript が無効で詳細がページ内に展開されても、位置は一覧表の直後のまま（そのとき詳細の地は透明にして中折れを隠さない）。左右はページ全幅（祖先に `position` を置かないことが前提）、本文と表の後ろに描き、ポインタを受けず、印刷では出さない。詳細ページには節が無いので中折れも無い。
+- 重量: 紙は3枚で 67,896 bytes（上限 72KB）。dist 総量の実測は 407,642 bytes（予算 402KB）。第一面の1回の表示の最大は約 205KB。
+
+### 紙の素材の出所（`art/paper/`）
+
+- 生成日: 2026-12-09（00:30〜00:37 JST）。モデル: gpt-image-2（Codex CLI の `$imagegen` スキルと組み込み `image_gen` ツール、最高品質・正方形）。出力は8枚とも 1254×1254 の PNG（1枚目は 2048×2048 を指定したが 1254×1254 で返った）。
+- 保存: 元の PNG（約 16MB）はリポに置かず、明度だけの WebP（q90）を `art/paper/sheet1.webp`〜`sheet8.webp` にした。
+- `grain.png`: 1枚目（`sheet1`）の元の PNG の (300, 280)-(812, 792)（512×512）を明度にして可逆で切り出した。手順は `scripts/generate_paper_texture.py --import-originals DIR`（元の PNG から `art/paper/` の9点がバイト一致で作れることを確認した）。非可逆の `sheet1.webp` からは同じ粒を作れない。
+
+1枚目のプロンプト:
+
+```text
+Photorealistic top-down flat scan of a completely BLANK sheet of salmon-pink newsprint, the thin uncoated paper of a financial tabloid newspaper, filling the entire frame edge to edge. Surface: matte, fine and even grain like cheap machine-made newsprint. Very few tiny specks. Absolutely NO visible fibres, no hairs, no line-like inclusions, it must not look like Japanese washi, craft paper or handmade paper. The sheet is not perfectly flat: a few large, broad, shallow undulations and two or three long, very soft shallow creases, as on a newspaper that was folded once and carried, lit by one soft low light from the upper left so each undulation has a consistent faint highlight side and shadow side. No small crumpled or crinkled texture. Subtle overall, low contrast, black body text printed over it must stay perfectly readable. Base colour about RGB(254,190,158). No text, no printing, no show-through, no paper edges, no torn parts, no objects, no vignette, no brightness gradient from one side of the image to the other.
+```
+
+2〜8枚目の共通プロンプト（この後に表の指定を1文つなげる）:
+
+```text
+Photorealistic top-down flat scan of a completely BLANK sheet of salmon-pink newsprint, the thin uncoated paper of a financial tabloid newspaper, filling the entire frame edge to edge. Matte, fine and even grain of cheap machine-made newsprint, very few tiny specks, absolutely NO fibres or line-like inclusions, not washi or craft paper. Lit by one soft low light from the upper left, so every crease and undulation has a consistent faint highlight side and shadow side. No small crinkled texture. Subtle, low contrast. Base colour about RGB(254,190,158). No text, no printing, no show-through, no paper edges, no objects, no vignette, no brightness gradient across the image.
+```
+
+| 画像 | シワの指定 | 元の PNG の SHA-256 |
+| --- | --- | --- |
+| sheet1 | （1枚目のプロンプトのとおり） | `6ee98b9ee9e06ca11db235157bea5a854ebd42e91d736c11ba0d73eb67b516ac` |
+| sheet2 | Creases: one long very soft shallow crease running steeply from upper middle to lower right, plus one short faint one in the lower left; broad gentle undulations elsewhere. | `173ec953b1e14282ce745c643e79f68ff49a0ac791ee660f0c2f681cf1dd2fa9` |
+| sheet3 | Creases: one long soft diagonal crease from lower left to upper middle, one short faint horizontal one on the right; broad gentle undulations elsewhere. | `f5d22af5a88daa35c70e27edfb5403591758e32dfec1bebcd756a10d2d22157d` |
+| sheet4 | Mostly flat: only broad shallow waves and a few short, very faint soft dents scattered in different directions. | `1aacd264357960ee941c37228f4518a914f5fc5ad33994c5a2ca01c353ec0a51` |
+| sheet5 | Creases: one long soft nearly vertical crease slightly left of centre; broad gentle undulations elsewhere. | `5c1227c6ba4c728059394bac8f8f023cc1dcb01a0e32d3401bfebe8f9394e260` |
+| sheet6 | Creases: two short soft creases, one diagonal in the upper right, one nearly horizontal in the lower middle; broad gentle undulations. | `2a7bb59b96f7be8d6d519f9fc476add4d92d578277816a1b2819343ed5272e9a` |
+| sheet7 | Creases: one long gently curved soft crease crossing the lower third; broad gentle undulations above it. | `702ad8cb9ed3d7b99e918287aa7574409b1b006b922c48c0aa6380f57c290fb5` |
+| sheet8 | Mostly flat, broad shallow waves, one short soft diagonal crease near the centre left. | `091184eb0fc7741339747b67bc81535e3f7ecb8b2e668591b3a5fd720f9a39a1` |
 
 ## 銘柄チャート（累積リターン指数）
 
@@ -179,7 +237,7 @@ kako の指摘（2026-12-08〜09）: v10 で背景の模様がほぼ無くなっ
 - 表示サイズ: 新聞の参考図として紙面の一角に収まる大きさにする（当初はモーダル内で約 600px 幅・詳細ページではカラム幅いっぱいに広がり、大きすぎた）。SVG の表示幅は CSS で 300px を上限とし、中央に置く。viewBox は表示実寸に近い 320x190（余白 L40/R8/T12/B24、プロット 272x154）とし、年・値ラベルは 11px のまま表示倍率が約 0.94 倍になるため、実効約 10.3px で判読できる。左余白 40 は、最長の値ラベル「1,544」が 11px で約 25px 幅になることから決めたもので、内訳は左端の余白 約10 ＋ ラベル 約25 ＋ 軸との間隔 5（＝40）である。
 - 出す条件（3点ルール）: 観測点が3つ以上（エントリー＋到達ホライズン2つ以上）の銘柄にだけ出す。2点では1本の傾きにしかならず、チャートと呼ぶとデータを過大に見せるためである。設置場所は、通過銘柄のモーダル（`<dialog>` 内）と銘柄詳細ページ。
 - 現行データでの内訳: 5点（全ホライズン到達）が12銘柄（通過銘柄 MA・V・VRSN・AAPL・JNJ・CMCSA と、IBM・DVA・VZ・CHTR・DAL・COP）、4点が6銘柄（SIRI・AMZN・KR・OXY・CVX・TMUS）、3点が5銘柄（ALLY・HPQ・LEN・NVR・CB）。出さないのは、2点の DPZ・POOL と、エントリー価格自体が無く0点の USG・BNI。面に出るのは通過銘柄6銘柄のモーダル（いずれも5点、期間は CMCSA 2004–2014 年から AAPL 2016–2026 年まで）と、詳細ページの IBM（5点、2011–2021 年）である。
-- 正直な表記のルール: キャプション（日本語）には、買付期間の平均価格を100とした累積リターンの指数であること、配当再投資・調整後終値ベースであること、観測が買付窓の末尾と到達した +1年/+3年/+5年/+10年 の時点のみであること、その間を直線で結んだ参考図であること、実際に描いた期間（最初と最後の年）を必ず書く。`first_trade_date` / `last_trade_date` は取得した系列の範囲を示すだけで値では無いので、軸の範囲にも注記にも使わない。図の題（英語）は "Cumulative Return — Indexed" とし、価格の推移であるかのような題は付けない。
+- 正直な表記のルール: キャプション（日本語）には、買付期間の平均価格を100として累積リターンを表したものであること、配当再投資・調整後終値ベースであること、観測が買付窓の末尾と到達した +1年/+3年/+5年/+10年 の時点のみであること、その間を直線で結んだ参考図であること、実際に描いた期間（最初と最後の年）を必ず書く。`first_trade_date` / `last_trade_date` は取得した系列の範囲を示すだけで値では無いので、軸の範囲にも注記にも使わない。図の題（英語）は "Cumulative Return — Indexed" とし、価格の推移であるかのような題は付けない。
 
 ## 訪問カウンタとバージョン
 
@@ -189,4 +247,4 @@ kako の指摘（2026-12-08〜09）: v10 で背景の模様がほぼ無くなっ
 
 ## ページ重量（実測）
 
-ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。現行の値は上の v16 の節で、以下は過去の記録である。Issue #44 適用後の実測（2026-12-09）: dist 総量 551,958 bytes（index.html 72,493 / style.css 24,178 / stocks/ibm.html 12,840、他は下記と同じ）。PR #40 レビュー nit 対応後（分割表の列幅共有）の実測（2026-12-06）: dist 総量 531,702 bytes。内訳は index.html 53,018 / style.css 23,408 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #37 適用後の実測（2026-12-06）: dist 総量 530,227 bytes。内訳は index.html 52,785 / style.css 22,166 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #35 適用後の実測（2026-12-06）: dist 総量 527,149 bytes。内訳は index.html 52,007 / style.css 19,866 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので現行（v16）で最大約 202KB（HTML+CSS+JS+テクスチャ3点+最も重いイラスト）。フォントの読み込みはゼロ。
+ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。現行の値は上の v17 の節で、以下は過去の記録である。Issue #44 適用後の実測（2026-12-09）: dist 総量 551,958 bytes（index.html 72,493 / style.css 24,178 / stocks/ibm.html 12,840、他は下記と同じ）。PR #40 レビュー nit 対応後（分割表の列幅共有）の実測（2026-12-06）: dist 総量 531,702 bytes。内訳は index.html 53,018 / style.css 23,408 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #37 適用後の実測（2026-12-06）: dist 総量 530,227 bytes。内訳は index.html 52,785 / style.css 22,166 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #35 適用後の実測（2026-12-06）: dist 総量 527,149 bytes。内訳は index.html 52,007 / style.css 19,866 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので現行（v17）で最大約 205KB（HTML+CSS+JS+テクスチャ3点+最も重いイラスト）。フォントの読み込みはゼロ。
