@@ -49,6 +49,12 @@
         鏡像対称も目立つ濃点・染みも無く繰り返しが知覚できず、かつ粒と繊維の
         模様が旧タイル以上に見える（下限を含め別テストで担保）
   境界: 場面イラストは6点とも 520x347 で、各 64KB（64*1024）以下。読み込みごとに表示されるのは1点だけ
+  異常: 紙のタイル内部に周期が無い（細部の自己相関は、原点から 16px を超える位置で
+        0.1 以下。小さな絵を並べて 2048px にした版を落とす）。上下鏡像でもない
+  境界: 紙の模様が強すぎない（グレー標準偏差 2.8 以下・細部 2.5 以下・暗点 2.5% 以下）
+  正常: コミット済みの紙は生成スクリプトの出力と画素統計が一致する
+  境界: 場面イラストは外周 4px の平均が 254 以上（地が白）、全画素の RGB の差が 2 以下
+  異常: 画像のテストは numpy / Pillow が無ければ skip せず失敗する
   境界: dist 総量は TOTAL_BUDGET 以下として記録・検証する。コピーされた画像は
         site/assets/ の原物とバイト一致する
 レーダーチャート
@@ -429,7 +435,7 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     # Issue #35: 旧タイル（768px・鏡像タイリング）は鏡像の対称模様そのものが
     # 周期として知覚できた。2048px で、継ぎ目・鏡像対称・目立つ濃点や染みの
     # いずれも持たないことを固定する（模様の下限は別テスト、Issue #41）。
-    PIL = pytest.importorskip("PIL.Image")
+    from PIL import Image as PIL
     from PIL import ImageChops
     im = PIL.open(built / "assets" / "paper.webp").convert("RGB")
     assert im.size == (2048, 2048), im.size
@@ -463,32 +469,90 @@ def test_paper_tile_has_no_perceivable_repeat(built):
     assert sum(blocks) / len(blocks) >= 1.0
 
 
+def paper_pixels(path):
+    # 依存が無ければ ImportError で失敗させる（skip すると再発を見逃す）。
+    import numpy as np
+    from PIL import Image
+    return np.asarray(Image.open(path).convert("RGB"), dtype=float)
+
+
+def paper_gray_and_detail(built):
+    """グレー画像と、そこから 9x9 の移動平均（端は回り込み）を引いた細部。"""
+    import numpy as np
+    gray = paper_pixels(built / "assets" / "paper.webp").mean(axis=2)
+    local = gray
+    for axis in (0, 1):
+        local = sum(np.roll(local, s, axis) for s in range(-4, 5)) / 9
+    return gray, gray - local
+
+
 def test_paper_tile_pattern_is_visible(built):
     # Issue #41: #35 の作り替えで粒と繊維が消え、模様がほぼ無くなった
     # （グレー標準偏差 1.14・暗点 0%）。デコード後の画像で、旧タイル
     # （標準偏差 1.97・細部 1.35・暗点 0.60%）以上の模様があり、タイル全体に
     # 偏りなく散っていることを固定する。
-    np = pytest.importorskip("numpy")
-    PIL = pytest.importorskip("PIL.Image")
-    gray = np.asarray(
-        PIL.open(built / "assets" / "paper.webp").convert("RGB"),
-        dtype=float).mean(axis=2)
+    gray, detail = paper_gray_and_detail(built)
     assert gray.std() >= 1.95, gray.std()
-    local = gray.copy()  # 9x9 の移動平均（端は回り込み）
-    for axis in (0, 1):
-        local = sum(np.roll(local, s, axis) for s in range(-4, 5)) / 9
-    detail = gray - local
     assert detail.std() >= 1.35, detail.std()
     assert (detail < -3).mean() >= 0.006, (detail < -3).mean()
     blocks = detail.reshape(8, 256, 8, 256).std(axis=(1, 3))
     assert blocks.max() <= blocks.min() * 1.6, (blocks.min(), blocks.max())
 
 
+def test_paper_tile_has_no_internal_period(built):
+    # 寸法が 2048px でも、中身が小さな絵の繰り返しなら周期が見える。
+    # 細部の巡回自己相関（原点で 1）の、原点から 16px を超える位置の最大を見る。
+    import numpy as np
+    _, detail = paper_gray_and_detail(built)
+    d = detail - detail.mean()
+    corr = np.fft.irfft2(np.abs(np.fft.rfft2(d)) ** 2, s=d.shape)
+    corr /= corr[0, 0]
+    dy, dx = (np.minimum(np.arange(n), n - np.arange(n)) for n in d.shape)
+    far = dy[:, None] ** 2 + dx[None, :] ** 2 > 16 ** 2
+    assert corr[far].max() <= 0.1, corr[far].max()
+
+
+def test_paper_tile_pattern_is_not_too_strong(built):
+    # 模様が強すぎると本文の邪魔になる（生成スクリプトの上限と同じ値）。
+    gray, detail = paper_gray_and_detail(built)
+    assert gray.std() <= 2.8, gray.std()
+    assert detail.std() <= 2.5, detail.std()
+    assert (detail < -3).mean() <= 0.025, (detail < -3).mean()
+
+
+def test_paper_tile_is_not_vertically_mirrored(built):
+    import numpy as np
+    gray = paper_pixels(built / "assets" / "paper.webp").mean(axis=2)
+    diff = np.abs(gray - gray[::-1]).mean()
+    assert diff >= 1.0, diff
+
+
+def test_committed_paper_matches_generator(built, tmp_path):
+    # 画像だけ、またはスクリプトだけを変えた状態を落とす。libwebp の版で
+    # バイト列は変わり得るので、デコード後の画素で比べる。
+    import numpy as np
+    out = tmp_path / "paper.webp"
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "generate_paper_texture.py"),
+         "--out", str(out)],
+        cwd=ROOT, capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr
+    got = paper_pixels(built / "assets" / "paper.webp")
+    want = paper_pixels(out)
+    assert got.shape == want.shape, (got.shape, want.shape)
+    mean_gap = np.abs(got.mean(axis=(0, 1)) - want.mean(axis=(0, 1))).max()
+    assert mean_gap <= 0.1, mean_gap
+    std_gap = np.abs(got.std(axis=(0, 1)) - want.std(axis=(0, 1))).max()
+    assert std_gap <= 0.05, std_gap
+    # 統計が同じでも配置が違う（シード違いなど）場合は画素差で分かる。
+    assert np.abs(got - want).mean() <= 0.5, np.abs(got - want).mean()
+
+
 def test_paper_background_size_matches_tile(built, css):
     # Issue #35 フォローアップ: CSS の background-size はタイルの実寸と一致
     # させる。CSS 側だけ旧値（768px 等）へ巻き戻ると 2048px タイルが縮小
     # 表示されて質感の尺度が変わってしまうため、対応を固定する。
-    PIL = pytest.importorskip("PIL.Image")
+    from PIL import Image as PIL
     im = PIL.open(built / "assets" / "paper.webp")
     m = re.search(
         r'background-image:\s*url\("assets/paper\.webp"\);'
@@ -502,7 +566,7 @@ def test_paper_background_size_matches_tile(built, css):
 def test_scenes_share_one_pixel_size(built):
     # Issue #41: 絵ごとの寸法と線の細かさの不揃いを無くす。6点とも同じ画素
     # 寸法（表示幅の上限 520px と等倍の 3:2）にする。
-    PIL = pytest.importorskip("PIL.Image")
+    from PIL import Image as PIL
     sizes = {n: PIL.open(built / "assets" / n).size for n in SCENES}
     assert set(sizes.values()) == {(520, 347)}, sizes
 
@@ -735,7 +799,7 @@ def test_v6_numeric_cells_use_equal_width_figure_stack(css):
 def test_v5_scene_images_are_white_ground_ink(css, built):
     # イラストの地は純白に正規化され、CSS の multiply で紙テクスチャに合成される:
     # 白×紙＝紙そのものになるため矩形の境界・色調の段差が出ない
-    PIL = pytest.importorskip("PIL.Image")
+    from PIL import Image as PIL
     for name in SCENES:
         im = PIL.open(built / "assets" / name).convert("RGB")
         w, h = im.size
@@ -745,6 +809,23 @@ def test_v5_scene_images_are_white_ground_ink(css, built):
         assert r == g == b  # インクはグレースケール（色味を持たない）
     scene = re.search(r"\.scene img\s*\{(?P<body>[^}]*)\}", css)
     assert scene and "mix-blend-mode: multiply" in scene.group("body")
+
+
+@pytest.mark.parametrize("name", SCENES)
+def test_scene_ground_is_white(built, name):
+    # 四隅の4点だけでなく外周全体を見る（灰色の地は multiply で矩形が浮く）。
+    import numpy as np
+    a = paper_pixels(built / "assets" / name)
+    edge = np.ones(a.shape[:2], dtype=bool)
+    edge[4:-4, 4:-4] = False
+    assert a[edge].mean() >= 254, (name, a[edge].mean())
+
+
+@pytest.mark.parametrize("name", SCENES)
+def test_scene_is_achromatic(built, name):
+    a = paper_pixels(built / "assets" / name)
+    spread = (a.max(axis=2) - a.min(axis=2)).max()
+    assert spread <= 2, (name, spread)
 
 
 def test_v5_mobile_line_break_fixes(index_html, css):

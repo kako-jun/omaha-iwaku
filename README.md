@@ -74,5 +74,5 @@ uv run python3 scripts/build_site.py       # 静的サイトを dist/ へ生成�
 ## テストの実行方法
 
 ```
-uv run --with pytest python3 -m pytest   # tests/（観点表は各テストの冒頭 docstring）。ネットワーク不使用
+uv run --with pytest --with pillow --with numpy python3 -m pytest   # tests/（観点表は各テストの冒頭 docstring）。ネットワーク不使用
 ```
