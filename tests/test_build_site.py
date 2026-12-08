@@ -11,13 +11,13 @@
         import しない（オフラインで動く前提の静的確認）
 内容の忠実さ（data/*.csv が正本）
   正常: 基準の台帳表の行数 = data/criteria.csv の行数で、全基準の ID・和名・英名が出る
-  正常: 引用は基準ごとに年順の先頭2件が選ばれ、原文（unescape 後）が一字一句そのまま載り、
+  正常: 引用は基準ごとに代表（featured=1。足りなければ年順で補う）の最大2件が選ばれ、原文（unescape 後）が一字一句そのまま載り、
         年と source_url（Berkshire Hathaway Letter の出典リンク）も一致する
 銘柄の見せ方（追加仕様 2026-12-04）
   正常: 一覧（Table 2）に出るのは data/forward_returns.csv の win_10y = "win" の銘柄だけ。
         行数 = win 件数で、不通過のティッカー（IBM 等）は一覧表に出ない
   正常: 一覧の各ティッカーに <dialog> のモーダルが対応し、判定根拠（win_10y・10年超過成績）、
-        取得時指標、手紙の引用（C12・C06 の原文）がその場で読める
+        取得時指標、手紙の引用（C18・C07 の原文）がその場で読める
 判定の正直さ
   正常: 判定ボックスに 5年「通らない」・10年「通る」・全体「混在」が揃って載り、
         有意性を主張しない文言と未判定率の注記がある
@@ -49,7 +49,7 @@
         ノイズタイルで、鏡像対称も濃い斑点も無く、繰り返しが知覚できない
         （寸法・平均色・端の連続性・鏡像非対称・グレーのレンジを別テストで担保）
   境界: 場面イラストは各 85KB（85*1024）以下。読み込みごとに表示されるのは1点だけ
-  境界: dist 総量は 260KB（260*1024）以下として記録・検証する。コピーされた画像は
+  境界: dist 総量は TOTAL_BUDGET 以下として記録・検証する。コピーされた画像は
         site/assets/ の原物とバイト一致する
 レーダーチャート
   正常: 詳細ページに inline SVG の六角形（radar-shape の頂点6つ・グリッド4環）があり、
@@ -103,7 +103,8 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # なった（paper.webp +22,754 が主因）。テクスチャは毎画面で読むため表示重量の
 # 最大も約186KB に増えるが、繰り返しを知覚させないためのタイル大型化であり、
 # 予算は 520KB に引き上げて実測との余裕を約1.0% 確保する。
-TOTAL_BUDGET = 520 * 1024
+# Issue #44: 基準と代表引用の追加で実測 551,814 bytes。予算を 544KB にする（余裕約1%）。
+TOTAL_BUDGET = 544 * 1024
 
 
 def read_csv(name):
@@ -209,14 +210,16 @@ def test_criteria_table_matches_csv(index_html):
 
 
 def picked_quotes():
-    """生成側の規則（基準ごとに年順の先頭2件）で選ばれる引用を CSV から再現する。"""
+    """生成側の規則（基準ごとに featured 優先の最大2件を年順）で選ばれる引用を CSV から再現する。"""
     quotes = read_csv("quotes.csv")
     by = {}
     for q in quotes:
         by.setdefault(q["criterion_id"], []).append(q)
     picked = []
     for cid in sorted(by, key=lambda c: [r["id"] for r in read_csv("criteria.csv")].index(c)):
-        picked.extend(sorted(by[cid], key=lambda q: int(q["year"]))[:2])
+        two = sorted(sorted(by[cid], key=lambda q: int(q["year"])),
+                     key=lambda q: q["featured"] != "1")[:2]
+        picked.extend(sorted(two, key=lambda q: int(q["year"])))
     return picked
 
 
@@ -276,6 +279,20 @@ def test_stock_modals_carry_the_record(index_html):
         excess = float(fwd[ticker]["excess_10y"]) * 100
         assert f"{excess:+,.1f}%" in d, ticker
         assert f"{excess:+,.1f}%" in plain, ticker
+
+
+def test_quote_groups_are_folded_by_category(index_html):
+    # Issue #44: 原文欄は基準ごとの <details>（初期状態は閉じる）で、区分ごとに見出しが立つ
+    criteria = read_csv("criteria.csv")
+    assert index_html.count('<details class="quote-group">') == len(criteria)
+    assert "<details open" not in index_html
+    sel = index_html.index('<h3 class="quote-category">銘柄選び</h3>')
+    stance = index_html.index('<h3 class="quote-category">経営・投資姿勢</h3>')
+    for c in criteria:
+        pos = index_html.index(f'<summary>{c["id"]} — ')
+        assert (sel < pos < stance) if c["category"] == "selection" else pos > stance, c["id"]
+    assert f"台帳には現在{len(criteria)}の基準が載る" in index_html
+    assert "a formidable barrier" in index_html
 
 
 # ---------- 判定の正直さ ----------

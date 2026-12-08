@@ -37,8 +37,13 @@ main
 実データ（スモーク）
   data/*.csv が読め必須列があり、各引用の criterion_id が存在し引用が空でない（件数は固定しない）
   .cache/letters があるときだけ全件検証（なければ skip）。sources.json があれば URL 照合も行う
-  差し替えた引用（C10 の 1983 の基準宣言、C11 の 2005・2017、C09 の 2019、C08 の 1986 の定義など）が
+  差し替えた引用（C14 の 1983 の基準宣言、C17 の 2005・2017、C10 の 2019、C09 の 1986 の定義など）が
   引用台帳に残り、最小長・URL 整合・本文照合を通る（キャッシュがあるときだけ）
+Issue #44（件数条件・区分・代表引用・落とした言葉・候補）
+  正常: 引用1件・1年で通る（既定の下限は1）。実データは区分が2種類のいずれかで、代表引用は基準ごと1〜2件、
+        2007年の "a formidable barrier" が堀の基準にある。通読の候補は全部、行き先か不採用の理由を持つ
+  異常: 引用ゼロの基準、不正な category / featured、代表3件以上、落とした言葉の理由なし・採用側との重複・
+        本文に無い、候補の未定義の行き先・不採用の理由なし
 """
 import csv
 import json
@@ -439,8 +444,12 @@ def test_main_header_only_quotes(tmp_path, capsys):
 
 def test_main_min_quotes_option(tmp_path):
     args = make_env(tmp_path, GOOD[:2])
-    assert vq.main(args) == 1
-    assert vq.main(args + ["--min-quotes", "2"]) == 0
+    assert vq.main(args) == 0
+    assert vq.main(args + ["--min-quotes", "3"]) == 1
+
+
+def test_main_one_quote_is_enough_by_default(tmp_path):
+    assert vq.main(make_env(tmp_path, GOOD[:1])) == 0
 
 
 # ---------- 実データのスモーク ----------
@@ -469,17 +478,17 @@ def test_real_quotes_all_found_in_cached_letters():
 
 # ---------- 差し替えた引用（キャッシュがあるときだけ） ----------
 REPLACED = [  # (criterion_id, year, quote の先頭)
-    ("C10", "1983", "We test the wisdom of retaining earnings"),
-    ("C11", "2005", "Except for token amounts, we shun debt"),
-    ("C11", "2017", "Our aversion to leverage"),
-    ("C09", "2019", "Second, they must be run by able and honest managers"),
-    ("C05", "1986", "(2) demonstrated consistent earning power"),
-    ("C08", "1986", "These represent (a) reported earnings"),
-    ("C03", "2005", "When our long-term competitive position improves"),
-    ("C14", "1992", "We've long felt that the only value of stock forecasters"),
-    ("C14", "2012", "Charlie and I believe it"),
-    ("C06", "1987", "First, most use very little leverage"),
-    ("C07", "2019", "First, they must earn good returns on the net tangible capital"),
+    ("C14", "1983", "We test the wisdom of retaining earnings"),
+    ("C17", "2005", "Except for token amounts, we shun debt"),
+    ("C17", "2017", "Our aversion to leverage"),
+    ("C10", "2019", "Second, they must be run by able and honest managers"),
+    ("C06", "1986", "(2) demonstrated consistent earning power"),
+    ("C09", "1986", "These represent (a) reported earnings"),
+    ("C04", "2005", "When our long-term competitive position improves"),
+    ("C24", "1992", "We've long felt that the only value of stock forecasters"),
+    ("C24", "2012", "Charlie and I believe it"),
+    ("C07", "1987", "First, most use very little leverage"),
+    ("C08", "2019", "First, they must earn good returns on the net tangible capital"),
 ]
 
 
@@ -513,3 +522,63 @@ def test_real_quotes_url_year_and_min_length():
         assert vq.short_fragment_reason(q["quote"]) is None, n
         uy = vq.url_year(q["source_url"])
         assert uy is None or uy == int(q["year"]), n
+
+
+# ---------- Issue #44 ----------
+def test_columns_category_and_featured():
+    assert vq.check_columns([{"id": "C01", "category": "selection"}], [{"criterion_id": "C01", "featured": "1"}]) == []
+    assert vq.check_columns([{"id": "C01", "category": "other"}], [])
+    assert vq.check_columns([], [{"criterion_id": "C01", "featured": "yes"}])
+    assert vq.check_columns([], [{"criterion_id": "C01", "featured": "1"}] * 3)
+
+
+def dropped_row(**kw):
+    row = {"year": "1990", "source_url": "http://x/1990", "quote": "Alpha beta gamma delta epsilon",
+           "reason_code": "others", "reason_ja": "他人の言葉", "covered_by": ""}
+    row.update(kw)
+    return row
+
+
+def test_dropped_ledger_rules():
+    c = [{"id": "C01"}]
+    assert vq.check_dropped(c, [], [dropped_row(covered_by="C01")]) == []
+    assert vq.check_dropped(c, [], [dropped_row(reason_ja="")])
+    assert vq.check_dropped(c, [], [dropped_row(source_url="")])
+    assert vq.check_dropped(c, [], [dropped_row(covered_by="C99")])
+    assert vq.check_dropped(c, [dropped_row()], [dropped_row()])
+
+
+def test_main_checks_dropped_quotes_against_letters(tmp_path, capsys):
+    args = make_env(tmp_path, GOOD)
+    header = list(dropped_row())
+    write_csv(tmp_path / "dropped_quotes.csv", header, [list(dropped_row(quote="Epsilon is not this delta epsilon zeta eta theta").values())])
+    assert vq.main(args) == 1
+    write_csv(tmp_path / "dropped_quotes.csv", header, [list(dropped_row(quote="this sentence is not in the letter at all").values())])
+    assert vq.main(args) == 1
+    assert "not_found" in capsys.readouterr().out
+
+
+def test_proposals_ledger_rules():
+    c = [{"id": "C01"}, {"id": "C02"}]
+    assert vq.check_proposals(c, [{"criterion_id": "C01;C02"}, {"criterion_id": "", "note": "理由"}]) == []
+    assert vq.check_proposals(c, [{"criterion_id": "C09"}])
+    assert vq.check_proposals(c, [{"criterion_id": "", "note": ""}])
+
+
+def test_real_ledgers_issue44():
+    d = ROOT / "data"
+    criteria, quotes = vq.read_csv(d / "criteria.csv"), vq.read_csv(d / "quotes.csv")
+    dropped, proposals = vq.read_csv(d / "dropped_quotes.csv"), vq.read_csv(d / "criteria_proposals.csv")
+    assert [c["id"] for c in criteria] == [f"C{i:02d}" for i in range(1, len(criteria) + 1)]
+    assert {c["category"] for c in criteria} == set(vq.CATEGORIES)
+    assert vq.check_ledger(criteria, quotes, 1) == []
+    assert vq.check_columns(criteria, quotes) == []
+    assert vq.check_dropped(criteria, quotes, dropped) == []
+    assert vq.check_proposals(criteria, proposals) == []
+    for c in criteria:
+        assert any(q["criterion_id"] == c["id"] and q["featured"] == "1" for q in quotes), c["id"]
+    barrier = [q for q in quotes if "a formidable barrier" in q["quote"]]
+    assert [(q["criterion_id"], q["year"], q["featured"]) for q in barrier] == [("C04", "2007", "1")]
+    cache = ROOT / ".cache" / "letters"
+    if any(cache.glob("[0-9][0-9][0-9][0-9].txt")):
+        assert vq.verify(dropped, vq.load_letters(cache), id_key="reason_code") == []

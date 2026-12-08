@@ -28,6 +28,8 @@
 | [docs/criteria.md](docs/criteria.md) | 手紙から抽出した基準の一覧・根拠の年・引用の検証規則（Issue #3） |
 | [data/criteria.csv](data/criteria.csv) | 基準の台帳（質的/数値・実験1の指標との対応） |
 | [data/quotes.csv](data/quotes.csv) | 各基準の根拠となる手紙の原文引用（英語・年・出典 URL） |
+| [data/dropped_quotes.csv](data/dropped_quotes.csv) | 基準の根拠にしなかった言葉と理由（Issue #44） |
+| [data/criteria_proposals.csv](data/criteria_proposals.csv) | 全手紙の通読で出た基準の候補と、入った基準（Issue #44） |
 | [scripts/fetch_letters.py](scripts/fetch_letters.py) | 手紙を公式の一覧から取得しテキスト化（`.cache/` に置く・リポには入れない） |
 | [scripts/verify_quotes.py](scripts/verify_quotes.py) | 引用が手紙の本文にそのまま含まれることを検査 |
 | [docs/mistakes.md](docs/mistakes.md) | 手紙から抽出した失敗（事例と原因）・基準との対応（Issue #7） |

@@ -221,7 +221,7 @@ SCENES = [
         "title": "The Castle and the Moat",
         "note": (
             "手紙が描く、持続する競争優位の姿そのもの。破れない堀に守られた経済的な城である"
-            "（手紙 1993年・1995年、基準 C03）。"
+            "（手紙 1993年・1995年、基準 C04）。"
         ),
     },
     {
@@ -257,7 +257,7 @@ SCENES = [
         "title": "The Candy Shelves",
         "note": (
             "1972年に買ったシーズ・キャンディは、資本をほとんど足さずに、値上げの余地を"
-            "活かして稼ぎ続けた――手紙が繰り返し引く店である（手紙 1991年・2014年、基準 C04・C07）。"
+            "活かして稼ぎ続けた――手紙が繰り返し引く店である（手紙 1991年・2014年、基準 C05・C08）。"
         ),
     },
     {
@@ -266,7 +266,7 @@ SCENES = [
         "title": "Mr. Market's Door",
         "note": (
             "市場の店主は気分で値札を変え、扉は気まぐれに揺れる。手紙は彼を「仕える相手であって、"
-            "導く相手ではない」と書く（手紙 1987年、基準 C14）。"
+            "導く相手ではない」と書く（手紙 1987年、基準 C24）。"
         ),
     },
 ]
@@ -346,8 +346,25 @@ def quotes_by_criterion(quotes):
 
 
 def basis_years(by, criterion_id):
+    """根拠の年（HTML）。4年以上は「最初–最後」と年の数に縮める。全部並べると台帳表が縦に伸びる。"""
     years = sorted({int(q["year"]) for q in by.get(criterion_id, [])})
-    return ", ".join(str(y) for y in years)
+    if not years:
+        return ""
+    if len(years) <= 3:
+        return ", ".join(str(y) for y in years)
+    return (f'<span class="nowrap">{years[0]}–{years[-1]}</span>'
+            f'<span class="sub">{len(years)} yrs</span>')
+
+
+def shown_quotes(by, criterion_id, limit=2):
+    """面に出す代表引用。quotes.csv の featured=1 を優先し、足りなければ年順で補う。"""
+    rows = by.get(criterion_id, [])
+    picked = sorted(rows, key=lambda q: q.get("featured") != "1")[:limit]
+    return sorted(picked, key=lambda q: int(q["year"]))
+
+
+CATEGORY_JA = {"selection": "銘柄選び", "stance": "経営・投資姿勢"}
+CATEGORY_SHORT_JA = {"selection": "銘柄選び", "stance": "姿勢"}  # 台帳表の狭い列用
 
 
 def quote_html(q):
@@ -467,9 +484,10 @@ def criteria_table(criteria, by):
             "<tr>"
             f"<td>{esc(c['id'])}</td>"
             f"<td>{esc(c['name_en'])}<span class=\"sub\">{esc(c['name_ja'])}</span></td>"
-            f"<td>{esc(kind_en.get(c['kind'], c['kind']))}</td>"
+            f"<td>{esc(kind_en.get(c['kind'], c['kind']))}"
+            f"<span class=\"sub\">{esc(CATEGORY_SHORT_JA.get(c['category'], c['category']))}</span></td>"
             f"<td>{esc(c['metric_link'].replace(';', ', ') or '—')}</td>"
-            f"<td class=\"num\">{esc(basis_years(by, c['id']))}</td>"
+            f"<td class=\"num\">{basis_years(by, c['id'])}</td>"
             "</tr>"
         )
     thead = ("<thead><tr><th>ID</th><th>Criterion</th><th>Type</th>"
@@ -632,8 +650,8 @@ def stock_dialog(h, f, by, market, market_key):
         f"<tr><td>{esc(k)}</td><td class=\"num\">{v}</td></tr>" for k, v in metrics
     )
     quotes = []
-    for cid in ("C12", "C06"):
-        picked = by.get(cid, [])[:1]
+    for cid in ("C18", "C07"):
+        picked = shown_quotes(by, cid, limit=1)
         quotes.extend(quote_html(q) for q in picked)
     dialog_id = f"stock-{market_key.lower()}-{h['ticker'].lower()}"
     return f"""
@@ -810,20 +828,37 @@ def market_index_band(market_datasets):
     return f'  <p class="market-index">Markets in This Issue: {links}</p>'
 
 
+def quote_index(criteria, by):
+    """原文の欄。基準ごとに <details> で畳み（JS 不要）、区分ごとに見出しを立てる。"""
+    out = []
+    for category, label in CATEGORY_JA.items():
+        groups = []
+        for c in criteria:
+            if c["category"] != category:
+                continue
+            picked = shown_quotes(by, c["id"])
+            if not picked:
+                continue
+            groups.append(
+                '<details class="quote-group">'
+                f'<summary>{esc(c["id"])} — {esc(c["name_en"])}'
+                f'<span class="sub">{esc(c["name_ja"])}（{len(picked)}件を掲載／記録は{len(by[c["id"]])}件）</span>'
+                "</summary>"
+                + "".join(quote_html(q) for q in picked)
+                + "</details>"
+            )
+        if groups:
+            out.append(f'<h3 class="quote-category">{esc(label)}</h3>'
+                       f'<div class="quote-index">{"".join(groups)}</div>')
+    return "".join(out)
+
+
 def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_date=None):
     """market_datasets は (市場キー, 市場定義, 保有行, 結果行) の一覧。
     データが存在する市場だけを JP→US の順で縦積みする。"""
     build_date = build_date or jst_build_date()
     by = quotes_by_criterion(quotes)
-    quote_blocks = []
-    for c in criteria:
-        picked = by.get(c["id"], [])[:2]
-        if not picked:
-            continue
-        quote_blocks.append(
-            f'<p class="byline">{esc(c["id"])} — {esc(c["name_en"])}</p>'
-            + "".join(quote_html(q) for q in picked)
-        )
+    quote_blocks = quote_index(criteria, by)
     sections = "".join(
         market_section(key, market, holdings, forward_rows, by)
         for key, market, holdings, forward_rows in market_datasets
@@ -842,7 +877,7 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
   <p class="byline">By The Letters Desk — Omaha</p>
   <div class="cols">
     <p>オマハ曰くは、手紙が実際に述べたことと、バークシャーが買った時点で記録された数値という、二つの記録だけから「バフェットの基準」を組み立てる研究プロジェクトである。手紙が述べていないことは、基準として採用しない。</p>
-    <p>台帳には現在14の基準が載る。数値で近似できるのはその一部にすぎず、多くの基準について手紙は閾値を定めていない――たとえばROEがどれだけ高ければよいかは述べていない。各基準には、その根拠となる手紙の一節を、原文の英語のまま、年と出典つきで添える。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。</p>
+    <p>台帳には現在{len(criteria)}の基準が載る。数値で近似できるのはその一部にすぎず、多くの基準について手紙は閾値を定めていない――たとえばROEがどれだけ高ければよいかは述べていない。各基準には、その根拠となる手紙の一節を、原文の英語のまま、年と出典つきで添える。引用はすべて、手紙の原文に一字一句現れることを機械的に検証してある。</p>
     <p>この面の銘柄表は意図的に短い。記録上の10年判定を通過した保有銘柄だけを載せ、記録にある他の保有銘柄は一覧に載せない。各掲載銘柄の根拠は、コードから開くその場の記録（モーダル）で読める。数値は買付時点の歴史であり、現在の各社への評価ではない。</p>
     <p>基準を過去の銘柄に当てはめたシミュレーションでは、判定は窓によって分かれた。本紙はその結果を、下の判定ボックスに全文載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張しない。</p>
     <p>銘柄ファイルの例として <a href="stocks/{detail}.html">IBM</a> を置く。そこのレーダーチャートの6軸のうち2軸は仮の選択であり、その旨は当該ページに明記してある。</p>
@@ -856,15 +891,15 @@ def build_index(criteria, quotes, market_datasets, verdict_rows, today, build_da
 {dialogs_noscript()}
   <div class="section-head">
     <h2 class="section-title">The Criteria Ledger</h2>
-    <p class="section-sub">手紙から引いた基準。質的基準は数値で直接近似できない。「Letter Years」は引用した手紙の年である。</p>
+    <p class="section-sub">手紙から引いた基準。銘柄選びの物差しと、経営・投資の姿勢を区別して示す。質的基準は数値で直接近似できない。「Letter Years」は引用した手紙の年（4年以上は最初と最後の年と、年の数）である。</p>
   </div>
   {criteria_table(criteria, by)}
 
   <div class="section-head">
     <h2 class="section-title">From the Letters Themselves</h2>
-    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は手紙の引用の記録に収めている。</p>
+    <p class="section-sub">各基準の根拠となる手紙の原文。書かれたままの英語で載せる。基準の名前を選ぶと、代表の引用が開く。引用は基準ごとに独立に選ばれ、基準をまたいで使い回さない。全件は手紙の引用の記録に収めている。</p>
   </div>
-  <div class="quotes">{''.join(quote_blocks)}</div>
+  {quote_blocks}
 </main>
 <footer class="colophon">
   <p>発行: オマハ曰く研究デスク。掲載内容の出典は、株主への手紙の原文と、保有・基準・判定の記録である。基準は手紙の引用に基づき、シミュレーションの結果は事前登録の判定記録に基づく。</p>
@@ -963,7 +998,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
     related = []
     names = {c["id"]: c["name_en"] for c in criteria}
     for cid in related_ids:
-        picked = by.get(cid, [])[:2]
+        picked = shown_quotes(by, cid)
         if picked:
             related.append(
                 f'<p class="byline">{esc(cid)} — {esc(names[cid])}</p>'
@@ -1016,7 +1051,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
     <p class="section-sub">数値で測れる4軸（ROE、負債/資本、利益の安定性、PER）に、仮の2軸（簿価側の価格としてのPBRと、実績の長さとしての観測年数）を足したもの。スコア換算の上限も仮であり、手紙は閾値を述べていない。軸の中の数値は記録された生の値である。</p>
   </div>
   <div class="radar-wrap">{radar_svg(holding)}</div>
-  <p class="note">この2つの仮の軸は、次の考え方で選んだ。PBRは基準 C12 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C05 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
+  <p class="note">この2つの仮の軸は、次の考え方で選んだ。PBRは基準 C18 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
 
   <div class="section-head">
     <h2 class="section-title">Figures at Acquisition</h2>
@@ -1040,7 +1075,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
 
   <div class="section-head">
     <h2 class="section-title">The Related Criteria, in the Letters' Words</h2>
-    <p class="section-sub">この銘柄の数値に関係する基準（C05・C06・C11・C12）について、手紙の一節を最大2件ずつ。</p>
+    <p class="section-sub">この銘柄の数値に関係する基準（{esc('・'.join(related_ids))}）について、手紙の一節を最大2件ずつ。</p>
   </div>
   <div class="quotes">{''.join(related)}</div>
 </main>
