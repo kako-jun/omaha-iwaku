@@ -515,7 +515,6 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
 <div class="sheet">
 {masthead(today)}
 <main>
-  <p class="kicker">The Lead — A Research Paper in One Sheet</p>
   <h2 class="lead-headline">The Criteria Are in the Letters, Not in the Noise</h2>
   <p class="standfirst">米国の投資家ウォーレン・バフェットが、自ら率いる会社バークシャー・ハサウェイ（本社はオマハ）の株主に書いてきた手紙を読み解く</p>
   <div class="lead-split">

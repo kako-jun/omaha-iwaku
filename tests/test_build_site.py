@@ -106,6 +106,11 @@ def test_build_index_key_sections(index_html):
         assert marker in index_html, marker
 
 
+def test_headline_has_no_line_above_it(index_html):
+    assert "A Research Paper in One Sheet</p>" not in index_html
+    assert re.search(r'<main>\s*<h2 class="lead-headline">', index_html)
+
+
 def test_no_purchased_stocks_on_the_site(built, index_html):
     # Issue #60: バークシャーが実際に買った銘柄は紙面に書かない
     assert not (built / "stocks").exists()

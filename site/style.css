@@ -172,21 +172,13 @@ body {
 .date-strip .slogan { letter-spacing: 0.18em; }
 
 /* ---------- Headlines ---------- */
-.kicker {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  text-wrap: balance;
-  margin: 14px 0 4px;
-}
 .lead-headline {
   font-weight: 900;
   font-size: clamp(27px, 4.4vw, 47px);
   line-height: 1.05;
   letter-spacing: -0.01em;
   text-wrap: balance;
-  margin: 0 0 6px;
+  margin: 14px 0 6px;
 }
 .standfirst {
   font-size: 15px;
@@ -231,9 +223,7 @@ h2.section-title {
   /* Date strip: date at the left edge, slogan at the right, on one row. */
   .date-strip { font-size: clamp(10px, 3.1vw, 11px); column-gap: 8px; }
   .date-strip .slogan { letter-spacing: 0.04em; }
-  /* Lead block: tighter tracking and balanced lines, so the kicker and the
-     headline break at even, phrase-sized boundaries. */
-  .kicker { letter-spacing: 0.18em; line-height: 1.5; }
+  /* Lead block: balanced lines, so the headline does not split mid-phrase. */
   .lead-headline { font-size: clamp(24px, 7.4vw, 34px); line-height: 1.12; }
   .standfirst { font-size: 14px; line-height: 1.55; }
 
