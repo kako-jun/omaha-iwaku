@@ -44,6 +44,9 @@ ROOT = pas.ROOT
 DATA = os.path.join(ROOT, "data")
 DEFAULT_CACHE_ROOT = os.path.join(ROOT, ".cache", "sec")
 PREREG_COHORTS = os.path.join(DATA, "prereg_simulation_cohorts.csv")
+# 借入のタグが一部しか取れない会社の、貸借対照表で確かめた総額。直近（latest）の判定と表示だけに使う
+DEBT_CHECKED = os.path.join(DATA, "us_debt_checked.csv")
+CHECKED_TAG = "balance_sheet_checked"
 UA_FILE = os.path.expanduser("~/.config/omaha-iwaku/sec-user-agent")
 SEC_INTERVAL = 1.1                  # 秒。毎秒 1 回以下
 VERIFY_YEARS = list(pas.COHORT_YEARS)
@@ -64,8 +67,63 @@ CONCEPT_URL = "https://data.sec.gov/api/xbrl/companyconcept/CIK%010d/%s/%s.json"
 COMPANYFACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json"
 BENCH = "SPY"
 
+# ---------- 目で確かめた上書き（根拠と一覧の説明は docs/picks-us.md「手で確かめた上書き」） ----------
+# 記号の再利用で別の会社・別の事業の値が混じる区間は使わない: (cik, 記号, この日から, この日まで, 理由)。None は無限
+SYMBOL_EXCLUDE = [
+    (1373670, "BIOF", None, None, "2014-10 より前は BioFuel Energy（別の事業）、2026-11 は Blue Biofuels（別会社）"),
+    (1593538, "NAVI", None, date(2014, 3, 31), "NaviSite（別会社）"),
+    (1531152, "BJ", None, date(2018, 6, 27), "非上場化前の旧 BJ's Wholesale Club（別の登録者）"),
+    (813828, "PARA", date(2025, 9, 1), None, "Parabolic Technologies（別会社）"),
+    (1428875, "SERV", date(2023, 1, 1), None, "Serve Robotics（別会社）"),
+]
+# 段差の自動判定が拾えない分割: (cik, 分割後の値になる最初の日, 比（新株/旧株）, 根拠)
+SPLIT_OVERRIDES = [
+    (913760, date(2023, 11, 27), 1.5, "SEC: 分割比のタグ、後の提出で EPS が 1/1.5"),
+    (913760, date(2026, 3, 23), 1.5, "SEC: 分割比のタグ、後の提出で EPS が割り直し"),
+    (14693, date(2018, 3, 1), 1.25, "SEC: 後の提出で EPS が約 1/1.25"),
+    (1012019, date(2026, 9, 1), 1.5, "SEC: 後の提出で EPS が 1/1.5"),
+    (878927, date(2012, 9, 10), 1.5, "SEC: 分割比のタグ、後の提出で EPS が 1/1.5"),
+    (1179929, date(2011, 5, 23), 1.5, "SEC: 2011Q1 の EPS が後の提出では分割後の値。FTD の段差"),
+    (1299709, date(2015, 11, 18), 4.0, "SEC: 分割比のタグ、後の提出で EPS が 1/4"),
+    (842162, date(2011, 3, 22), 2.0, "FTD の段差（この日に半値）と SEC の 2010 年 EPS（分割後の値）"),
+    (1315399, date(2012, 5, 4), 1.1, "SEC: 後の提出で EPS が約 1/1.1（10% の株式配当）"),
+    (1315399, date(2013, 5, 3), 1.1, "同上"),
+    (1315399, date(2017, 5, 3), 1.1, "同上"),
+    (1315399, date(2020, 2, 14), 1.1, "同上"),
+]
+# 会社分離。株価の下がりは値下がりではないので、前後の価格を比べない（segment を分ける）: (cik, 分離後の最初の日, 分けた会社)
+SPINOFF_CUTS = [
+    (3453, date(2012, 7, 2), "Alexander & Baldwin"),
+    (10456, date(2015, 7, 1), "Baxalta"),
+    (101829, date(2020, 4, 3), "Carrier・Otis"),
+    (108516, date(2023, 12, 1), "Worthington Steel"),
+    (29905, date(2014, 3, 3), "Knowles"),
+    (29905, date(2018, 5, 9), "Apergy"),
+    (1163165, date(2012, 5, 1), "Phillips 66"),
+    (106040, date(2025, 2, 24), "Sandisk"),
+    (1034670, date(2018, 7, 2), "Veoneer"),
+    (1486957, date(2015, 7, 1), "Babcock & Wilcox"),
+    (66740, date(2024, 4, 1), "Solventum"),
+    (1000228, date(2019, 2, 8), "Covetrus"),
+    (920148, date(2023, 7, 3), "Fortrea"),
+    (8670, date(2014, 10, 1), "CDK Global"),
+    (908255, date(2023, 7, 5), "PHINIA"),
+    (1519751, date(2022, 12, 15), "MasterBrand"),
+]
+# 裏付けの無い大きな段差のうち、実際の値動き（分割・分離ではない）と確かめたもの: (cik, 段差の後の日の年月)
+REAL_MOVES = {
+    (45012, "2020-03"), (821189, "2020-03"), (797468, "2020-03"), (1090012, "2020-03"), (73756, "2020-03"),
+    (73756, "2020-12"), (1124198, "2020-03"), (1584207, "2020-03"), (1212545, "2023-03"), (1157408, "2025-10"),
+    (1529864, "2015-12"), (1464343, "2019-09"),
+}
+OVERRIDE_NEAR_DAYS = 100            # 上書きした分割の前後で、自動判定の分割・保留を置き換える幅
+# 事前登録の構成に入っていたが、取り直した価格では中央値の境で外れる会社: {年: [cik]}
+PREREG_RESTORE = {2012: [48465]}    # Hormel Foods
+
 NAME_STOP = set("INC CORP CO COM COMPANY THE LTD LLC PLC HOLDINGS HOLDING GROUP NEW CL A B C SHS STK COMMON STOCK "
                 "OF AND CORPORATION INCORPORATED INTERNATIONAL FINANCIAL BANCORP TRUST DE".split())
+
+NAME_FORM = set("THE INC INCORPORATED CORP CORPORATION CO COMPANY LTD LLC PLC".split())
 
 PICK_FIELDS = [
     "kind", "cohort_year", "as_of", "formation_date", "in_prereg_test", "per_basis", "ticker", "cik", "company_name",
@@ -99,14 +157,21 @@ def norm_symbol(s):
     return re.sub(r"[^A-Z0-9]", "", s.upper())
 
 
+def name_words(s):
+    return re.findall(r"[A-Z0-9]+", s.upper().replace("'", "").replace(".", ""))
+
+
 def name_tokens(s):
-    return [t for t in re.findall(r"[A-Z0-9]+", s.upper().replace("'", "").replace(".", "")) if t not in NAME_STOP]
+    return [t for t in name_words(s) if t not in NAME_STOP]
 
 
 def name_ok(a, b):
     """SEC の社名 a と FTD の銘柄説明 b が同じ会社らしいか。FTD の説明は略語が多いので前方一致を許す。"""
     x, y = name_tokens(a), name_tokens(b)
-    if not x or not y:
+    if not x:   # 社名の全単語が除外語（The Bancorp）。冠詞と会社の種類だけを除いた社名が、説明の先頭に単語単位で来るか
+        whole = [w for w in name_words(a) if w not in NAME_FORM]
+        return bool(whole) and [w for w in name_words(b) if w != "THE"][:len(whole)] == whole
+    if not y:
         return False
     j, k = "".join(x), "".join(y)
     short, long_ = sorted((j, k), key=len)
@@ -283,6 +348,28 @@ def classify_steps(steps, split_facts, share_facts, eps_rows=(), market=None):
     return splits, holds
 
 
+def override_steps(cik, splits, holds):
+    """自動判定の (分割, 保留) に、確かめた分割と実際の値動きを反映する。"""
+    fixed = [(d - timedelta(days=1), d, r) for c, d, r, _why in SPLIT_OVERRIDES if c == cik]
+
+    def replaced(d1):
+        return any(abs((d1 - d).days) <= OVERRIDE_NEAR_DAYS for _d0, d, _r in fixed)
+    splits = sorted([s for s in splits if not replaced(s[1])] + fixed, key=lambda s: s[1])
+    holds = [h for h in holds if not replaced(h[1]) and (cik, h[1].strftime("%Y-%m")) not in REAL_MOVES]
+    return splits, holds
+
+
+def segment_breaks(cik, holds):
+    """価格を比べてはいけない境目 [(前の日, 後の日)]。保留と会社分離。会社分離は PER の判定には使わない。"""
+    cuts = [(d - timedelta(days=1), d) for c, d, _why in SPINOFF_CUTS if c == cik]
+    return sorted(cuts + [h for h in holds if all(abs((h[1] - d).days) > 14 for _d0, d in cuts)], key=lambda h: h[1])
+
+
+def symbol_excluded(cik, symbol, d):
+    return any(c == cik and s == symbol and (lo is None or d >= lo) and (hi is None or d <= hi)
+               for c, s, lo, hi, _why in SYMBOL_EXCLUDE)
+
+
 def adjusted_close(price, d, splits):
     """d より後の分割の比で割り、最新の株数の基準にそろえる。"""
     for _d0, d1, r in splits:
@@ -307,7 +394,7 @@ def eps_basis(eps, filed, price_date, splits, holds):
 
 
 def segment_of(d, holds):
-    """裏付けの無い大きな段差をいくつ越えた後か。違う番号の価格どうしは比べない。"""
+    """境目（保留・会社分離）をいくつ越えた後か。違う番号の価格どうしは比べない。"""
     return sum(1 for _d0, d1 in holds if d1 <= d)
 
 
@@ -365,6 +452,51 @@ def history_rows(records, F):
                     "roe": ni[e] / eq if ok else "",
                     "debt_to_equity": debt / eq if ok and debt is not None else ""})
     return out
+
+
+def restore_rows(rows, rets, a_ret):
+    """(i) 版の社数と成績を、戻した会社を含む構成で計算し直す。rets: 構成の各社の {窓: (成績, 途中終了)}。"""
+    out = []
+    for r in rows:
+        if r["version"] == "i" and r["status"] == "ok":
+            h = r["window_years"]
+            entries = [x[h] for x in rets]
+            r = dict(r, n_portfolio=len(entries), n_b_pass=len(entries),
+                     port_return=psim.portfolio_return(entries, "i", a_ret[h], 0))
+        out.append(r)
+    return out
+
+
+def prereg_median(year):
+    """事前登録の結果にある、その年の PER の中央値。"""
+    with open(PREREG_COHORTS, encoding="utf-8") as f:
+        return next(Fraction(r["per_median"]) for r in csv.DictReader(f)
+                    if int(r["cohort_year"]) == year and r["version"] == "i" and r["status"] == "ok")
+
+
+def load_checked_debt(path=DEBT_CHECKED):
+    """{(cik, 期末 ISO): 有利子負債の総額（ドル）}。"""
+    with open(path, encoding="utf-8") as f:
+        return {(int(r["cik"]), r["fy_end"]): float(r["debt_usd"]) for r in csv.DictReader(f)}
+
+
+def apply_checked_debt(snaps, checked):
+    """参照決算期の総額が確かめてある会社の借入を置き換える（A 段はこのあと判定し直す）。"""
+    for c, s in snaps.items():
+        total = checked.get((c, s["end"].isoformat()))
+        if total is not None:
+            snaps[c] = dict(s, debt=total, debt_tag=CHECKED_TAG)
+    return snaps
+
+
+def checked_history(rows, cik, checked):
+    """推移の借入も、確かめてある期は総額にする。"""
+    for h in rows:
+        total = checked.get((cik, h["fy_end"]))
+        if total is not None:
+            eq = h["equity_usd"]
+            h.update(debt_usd=int(total), debt_to_equity=total / eq if eq != "" and eq > 0 else "")
+    return rows
 
 
 def check_rows(sim_rows, prereg_rows):
@@ -578,12 +710,13 @@ class Companies:
             key = (cik, desc)
             if key not in self._ok:
                 self._ok[key] = any(name_ok(n, desc) for n in names)
-            if self._ok[key]:
+            if self._ok[key] and not symbol_excluded(cik, symbol, d):
                 out[d] = (p, symbol)
         return out
 
     def series(self, cik):
-        """{日付: (終値, 記号)}。現行の主なティッカーを軸にし、改称前の記号はその期間の外だけに使う。
+        """{日付: (終値, 記号)}。現行の主なティッカーを軸にし、改称前の記号はその期間より前だけに使う
+        （現行の記号の値が無い会社は、前後とも使う）。
         他の現行ティッカー（別の種類の株・優先株・社債）は、主な記号に値があれば混ぜない。"""
         if cik in self._memo:
             return self._memo[cik]
@@ -595,6 +728,7 @@ class Companies:
             out = self._rows(cik, s, names)
             if out:
                 break
+        from_current = bool(out)
         for _filed, s in reversed(self.insts.get(cik, [])):
             if s in current:
                 continue
@@ -603,7 +737,8 @@ class Companies:
                 out = rows
                 continue
             lo, hi = min(out), max(out)
-            out.update({d: v for d, v in rows.items() if d < lo or d > hi})
+            # 現行の記号がある会社の昔の記号は、改称前だけに使う（後の行は記号の再利用で別会社になる）
+            out.update({d: v for d, v in rows.items() if d < lo or (d > hi and not from_current)})
         kept = drop_excursions([(d, out[d][0]) for d in sorted(out)])
         self._memo[cik] = {d: out[d] for d, _p in kept}
         return self._memo[cik]
@@ -649,7 +784,7 @@ class Steps:
                     self.need.add(cik)
                 splits, holds = classify_steps(steps, sp, sh, self.eps_rows.get(cik, []),
                                                self.companies.ftd.px.get(BENCH, {}))
-            self._memo[cik] = (splits, holds)
+            self._memo[cik] = override_steps(cik, splits, holds)
         return self._memo[cik]
 
 
@@ -805,6 +940,9 @@ def compute(root, as_of, out_dir):
     load = psim.load_stock_factory(ticker_map, d["pricecov"], d["prices"])
     verify_ctx = {y: psim.trading_calendar_context(index_series, y, data_end) for y in VERIFY_YEARS}
     fin = [snapshots(latest_records if k == "latest" else records, subs_by_cik, F) for k, _y, F in tg]
+    checked = load_checked_debt()
+    snaps = apply_checked_debt(fin[-1][0], checked)      # 末尾が latest。事前登録の年と毎年 4 月は変えない
+    fin[-1] = (snaps, *pas.a_stage(snaps))
 
     verify_results = {y: {} for y in VERIFY_YEARS}
     pops = {y: {c: fin[i][0][c]["end"] for c in fin[i][2]} for i, (k, y, _F) in enumerate(tg)
@@ -835,6 +973,11 @@ def compute(root, as_of, out_dir):
             first = rows[0]
             if first["n_b_pass"] != len(b) or first["per_median"] != per_med:
                 raise SystemExit("B 段が凍結コードと一致しない: %s" % year)
+            restored = [c for c in PREREG_RESTORE.get(year, []) if c not in b]
+            if restored:
+                b = sorted(b + restored)
+                per_med = prereg_median(year)
+                rows = restore_rows(rows, [results[c]["ret"] for c in b], verify_ctx[year]["a_ret"])
             sim_rows.extend(rows)
             formation = verify_ctx[year]["F_eff"]
             eps_ok = sum(1 for c in a_pass if c in results and results[c]["priced"] and results[c]["eps_pos"])
@@ -871,8 +1014,10 @@ def compute(root, as_of, out_dir):
                 ticker=(pc.choose_ticker(ticker_map[c]["tickers"]) if verify else ref["symbol"]),
                 per_ftd=None if ref["per"] is None else float(ref["per"]), per_median=float(per_med),
                 ftd_symbol=ref["symbol"], ftd_price_date=ref["price_date"], ftd_price=ref["price"]))
-            hist.extend(dict(h, kind=kind, cohort_year=year, as_of=F.isoformat(), cik=c)
-                        for h in history_rows(src[c], F))
+            rows_c = history_rows(src[c], F)
+            if kind == "latest":
+                rows_c = checked_history(rows_c, c, checked)
+            hist.extend(dict(h, kind=kind, cohort_year=year, as_of=F.isoformat(), cik=c) for h in rows_c)
 
     chosen = sorted(set().union(*(j["selected"] for j in judged)))
     per_rows, price_rows, track_rows = [], [], []
@@ -891,6 +1036,7 @@ def compute(root, as_of, out_dir):
                              "per_median_basis": j["basis"], "selected": int(c in j["selected"])})
         s = companies.series(c)
         splits, holds = steps.get(c)
+        breaks = segment_breaks(c, holds)
         common = sorted(set(s) & set(spy))
         points = [(label, q, APRIL_WINDOW) for label, q in quarters]
         points += [("%d-04" % j["year"], j["F"], APRIL_WINDOW) for j in judged
@@ -904,7 +1050,7 @@ def compute(root, as_of, out_dir):
             n_priced += "Q" in label
             price_rows.append({"cik": c, "point": label, "point_date": q, "price_date": dd, "ftd_symbol": s[dd][1],
                                "close": s[dd][0], "close_split_adjusted": adjusted_close(s[dd][0], dd, splits),
-                               "spy_close": "%.2f" % spy[dd], "segment": segment_of(dd, holds)})
+                               "spy_close": "%.2f" % spy[dd], "segment": segment_of(dd, breaks)})
         first_sel = min(j["F"] for j in judged if c in j["selected"])
         dates = sorted(s)
         track_rows.append({
@@ -914,7 +1060,7 @@ def compute(root, as_of, out_dir):
             "last_close": "%.2f" % s[dates[-1]][0] if dates else "",
             "price_stopped": int(not dates or (ftd.latest - dates[-1]).days > LATEST_WINDOW),
             "splits_applied": " ".join("%s:%.4g" % (d1.isoformat(), r) for _d0, d1, r in splits),
-            "hold_dates": " ".join(d1.isoformat() for _d0, d1 in holds),
+            "hold_dates": " ".join(d1.isoformat() for _d0, d1 in breaks),
             "n_quarters": len(quarters), "n_quarters_priced": n_priced})
 
     with open(PREREG_COHORTS, encoding="utf-8") as f:

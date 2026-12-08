@@ -598,3 +598,128 @@ def test_amendment_without_period_end(desc, history, expected):
     amend = entry("B", "130", parentDocID="OLD", periodEnd=None, docDescription=desc)
     sel = ef.select_reports([entry("A"), amend], history)["E1"]
     assert sel["unresolved"] == expected and sel["amendments"] == []
+
+
+# ---------- 固定負債の科目が無い日本基準の会社（附属明細表で確かめる） ----------
+
+NOTHING_BONDS = "【社債明細表】該当事項はありません。"
+HEAD = "【借入金等明細表】区分当期首残高(百万円)当期末残高(百万円)平均利率(％)返済期限"
+
+
+def with_schedules(items, borrowings, bonds=NOTHING_BONDS, solo=False):
+    ctx = NOW + ("_NonConsolidatedMember" if solo else "")
+    facts = debt_facts(items, ctx)
+    for els, text in ((ef.BORROWING_SCHEDULE, borrowings), (ef.BOND_SCHEDULE, bonds)):
+        if text is not None:
+            facts[(els[int(solo)], "CurrentYearDuration")] = ("", text)
+    return facts, ctx
+
+
+def jgaap_debt(items, borrowings, **kw):
+    facts, ctx = with_schedules(items, borrowings, **kw)
+    return ef.pick_debt(facts, ctx, "Japan GAAP")[0]
+
+
+@pytest.mark.parametrize("items, schedule, want", [
+    # 流動分だけで尽きる
+    ({pfs("ShortTermLoansPayable"): 10}, HEAD + "短期借入金2,0201,2220.94－合計2,0201,222－－", 10),
+    ({pfs("CurrentPortionOfLongTermLoansPayable"): 7},
+     HEAD + "１年以内に返済予定の長期借入金1,1747448.3－長期借入金(１年以内に返済予定のものを除く。)782－－－", 7),
+    # 無借金（リースと預り金は数えない）
+    ({}, "【借入金等明細表】　該当事項はありません。", 0),
+    ({}, HEAD + "短期借入金3,591－－－長期借入金(１年以内に返済予定のものを除く。)----リース債務190191--合計3,781191－－(注)長期借入金の返済予定", 0),
+    # 明細表に残高があるのに科目が取れていない
+    ({}, HEAD + "短期借入金－43,8367.25－", None),
+    ({pfs("ShortTermLoansPayable"): 10},
+     HEAD + "短期借入金1,1871,8802.02－長期借入金（１年以内に返済予定のものを除く。）－2970.602027年", None),
+    ({}, HEAD + "長期借入金(１年以内に返済予定のものを除く。)19890.87", None),
+    ({}, HEAD + "その他有利子負債コマーシャル・ペーパー（１年以内返済予定）－19,9881.05－", 19_988e6),   # 科目に無い CP は明細表の残高を数える
+    # 確かめられない
+    ({}, None, None),
+    ({}, "借入金の金額が負債及び純資産の合計額の100分の1以下のため記載を省略しております。", None),
+])
+def test_jgaap_current_only_and_no_debt(items, schedule, want):
+    assert jgaap_debt(items, schedule) == want
+
+
+def test_bond_schedule_with_balance_needs_bond_item():
+    table = "【社債明細表】銘柄当期首残高当期末残高当社第3回無担保社債10,00010,000"
+    none = "【借入金等明細表】該当事項はありません。"
+    assert jgaap_debt({}, none, bonds=table) is None
+    assert jgaap_debt({pfs("CurrentPortionOfBonds"): 5}, none, bonds=table) == 5
+
+
+def test_extension_debt_item_blocks_confirmation():
+    ext = "jpcrp030000-asr_E00000-000:NonRecourseBorrowingsNCL"
+    assert jgaap_debt({ext: 3}, "該当事項はありません。") is None
+
+
+def test_solo_company_uses_solo_schedules():
+    facts, ctx = with_schedules({}, "該当事項はありません。", solo=True)
+    assert ef.pick_debt(facts, ctx, "Japan GAAP") == (0.0, [])
+
+
+def test_debt_basis():
+    assert ef.debt_basis(None, []) == ""
+    assert ef.debt_basis(0.0, []) == "no_debt"
+    assert ef.debt_basis(1.0, [pfs("ShortTermLoansPayable")]) == "current_only"
+    assert ef.debt_basis(1.0, [pfs("LongTermLoansPayable")]) == "balance_sheet"
+
+
+def test_checked_debt_file_is_keyed_by_documents(tmp_path):
+    p = tmp_path / "c.csv"
+    p.write_text("doc_id,amended_doc_ids,debt_jpy\nA,,5\nB,B1 B2,7\n", encoding="utf-8")
+    assert ef.load_checked_debt(str(p)) == {("A", ()): 5.0, ("B", ("B1", "B2")): 7.0}
+    assert ef.load_checked_debt()   # コミットしている表が読める
+
+
+# ---------- 附属明細表: 注の切り方と「その他有利子負債」 ----------
+
+TOTAL = "合計100200――"
+
+
+def test_note_mark_in_header_does_not_hide_rows():
+    text = HEAD.replace("平均利率(％)", "平均利率(％)(注)１") + "長期借入金100200 1.0－" + TOTAL + "(注)１ 加重平均です。"
+    assert not ef.borrowings_confirmed(text, [])
+
+
+def test_notes_are_cut_only_after_total_row():
+    text = HEAD + "短期借入金(注)２1002001.0－" + TOTAL + " (注)２ 長期借入金の返済予定は次のとおりです。長期借入金5060"
+    assert ef.borrowings_confirmed(text, ["jppfs_cor:ShortTermLoansPayable"])
+
+
+@pytest.mark.parametrize("rows, want", [
+    ("その他有利子負債輸入支払手形68,01282,2681.5－", 82_268e6),
+    ("その他有利子負債コマーシャル・ペーパー(１年以内返済予定)－19,9881.05－", 19_988e6),
+    ("その他有利子負債コマーシャル・ペーパー(１年以内返済予定)87,000－－－", 0.0),
+    ("その他有利子負債長期預り保証金5,5315,7050.5－従業員預り金5,8045,5520.5－", 0.0),
+    ("その他有利子負債未払金（割賦）20,94719,6210.81－長期未払金（割賦）39,26536,1730.952027年～2031年",
+     55_794e6),
+    ("その他有利子負債設備未払金10352.03－", None),          # 区切りが決まらない
+    ("その他有利子負債支払手形及び買掛金　コマーシャル・ペーパー 74,46792,000 72,358102,000 4.1821.091", None),
+])
+def test_other_interest_bearing(rows, want):
+    assert ef.other_interest_bearing(HEAD + "短期借入金1002001.0－" + rows + TOTAL, []) == want
+
+
+def test_commercial_paper_in_balance_sheet_is_not_added_twice():
+    text = HEAD + "その他有利子負債コマーシャル・ペーパー18,00018,0001.0－" + TOTAL
+    assert ef.other_interest_bearing(text, ["jppfs_cor:CommercialPapersLiabilities"]) == 0.0
+
+
+@pytest.mark.parametrize("noncurrent", [True, False])
+def test_schedule_balance_is_added_to_debt(noncurrent):
+    items = {pfs("ShortTermLoansPayable"): 100}
+    rows = "短期借入金1002001.0－"
+    if noncurrent:
+        items[pfs("LongTermLoansPayable")] = 50
+    facts, ctx = with_schedules(items, HEAD + rows + "その他有利子負債輸入支払手形1,0002,0001.5－" + TOTAL)
+    value, tags = ef.pick_debt(facts, ctx, "Japan GAAP")
+    assert value == sum(items.values()) + 2_000e6
+    assert ef.debt_basis(value, tags) == "with_schedule"
+
+
+def test_unreadable_schedule_balance_makes_debt_missing():
+    facts, ctx = with_schedules({pfs("LongTermLoansPayable"): 50},
+                                HEAD + "その他有利子負債設備未払金10352.03－" + TOTAL)
+    assert ef.pick_debt(facts, ctx, "Japan GAAP")[0] is None

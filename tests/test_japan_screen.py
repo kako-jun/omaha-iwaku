@@ -419,3 +419,13 @@ def test_debt_check_flags_without_changing_the_verdict(other, flag):
 def test_population_without_any_listed_company_is_incomplete():
     _, s = run([star(listed=False)] + peers(listed=False))
     assert not s["complete"] and "no_listed_company" in s["incomplete_reasons"]
+
+
+def test_unknown_debt_is_undeterminable_not_fail():
+    """ほかの条件を満たし負債だけ分からない会社は、不合格と区別する。無借金（0）は判定できる。"""
+    rows, summary = run(peers() + [star(), rec("E0001", net_income=[40.0] * 5, per=5.0, debt=None),
+                                   rec("E0002", net_income=[40.0] * 5, per=5.0, debt=0.0, debt_basis="no_debt")])
+    assert (rows["E0001"]["judgement"], rows["E0001"]["passed"]) == ("undeterminable", False)
+    assert (rows["E0002"]["judgement"], rows["E0002"]["debt_basis"]) == ("pass", "no_debt")
+    assert rows["P000"]["judgement"] == "fail"
+    assert [x["name"] for x in summary["undeterminable"]] == ["架空E0001"]
