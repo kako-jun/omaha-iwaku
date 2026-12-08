@@ -318,7 +318,7 @@ def test_cap_period_matches_drawn_endpoints(figures_by_ticker):
 def test_cap_contains_honesty_elements(figures_by_ticker):
     # CAP-02: 正直さの必須要素 (a)(b)(d)(e) と (c) の骨格が全キャプションに入る
     elements = [
-        "買付窓の平均価格を100とした累積リターンの指数",  # (a)
+        "買付期間の平均価格を100とした累積リターンの指数",  # (a)
         "配当再投資を前提とする調整後終値ベース",  # (b)
         "その間は直線で結んだ参考図",  # (d)
         "区間の途中の値動きはデータに無い",  # (e)
@@ -328,7 +328,7 @@ def test_cap_contains_honesty_elements(figures_by_ticker):
         for e in elements:
             assert e in cap, (ticker, e)
         # (c) 観測時点の限定（ホライズン列挙そのものは CAP-03 で検証）
-        assert "観測は買付窓の末尾と、到達した" in cap, ticker
+        assert "観測は買付期間の末日と、到達した" in cap, ticker
         assert "の時点のみであり" in cap, ticker
 
 
@@ -674,8 +674,8 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # index.html +292 bytes）を含む（2026-12-09 実測）。
 # Issue #50（基準の表の廃止ほか重複の解消）で index.html は約 -12KB、詳細ページと
 # style.css も縮んだ（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 17965, "stocks/ibm.html": 1716, "style.css": 11665}
-EXPECTED_TOTAL_DELTA = 55515
+EXPECTED_DELTAS = {"index.html": 17748, "stocks/ibm.html": 1707, "style.css": 11665}
+EXPECTED_TOTAL_DELTA = 55289
 
 
 @pytest.fixture(scope="module")
@@ -863,9 +863,16 @@ def _sort_quote_groups(page):
 # から比べる（それ以外は一字単位で同じであることの担保を保つ）
 _ISSUE50_REWRITES = (
     (r"<p>記録上の判定:.*?</p>",
-     "<p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄は"
-     "ベンチマークを上回って終えた。これが掲載の根拠である。以下は買付時点の数値と"
-     "10年の結果であり、歴史の記録にすぎない。</p>"),
+     "<p>掲載の根拠: 事前登録の判定で10年の結果が「通る」となり、この保有銘柄はその10年で"
+     "ベンチマークを上回って終えた。以下は買付時点の数値と10年の結果であり、"
+     "過去の事実にすぎない。</p>"),
+    # 内部の列名・記録の言い回しを読者向けに直した
+    (r"Earnings variability \(ni_cv\)", "Earnings variability"),
+    (r"Entry price \(recorded\)", "Entry price"),
+    (r"10-year record closes", "10-year period ends"),
+    (r"軸の中の数値は記録された生の値である。", "軸に添えた数値は換算前の値である。"),
+    (r"PBRは基準 C\d\d の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。",
+     "PBRは、価格の妥当さ（基準 C04）を PER の収益側だけでなく簿価側からも読むために置いた。"),
     (r" （出典：保有の記録と10年の結果の記録）", ""),
     (r"出典は保有の記録における IBM の行である。", ""),
     (r"、価格は保有の記録に記された価格の出典による。注記: .*?</p>", "。</p>"),

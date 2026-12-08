@@ -283,7 +283,7 @@ def test_stock_modals_carry_the_record(index_html):
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d  # 見出しにティッカーと銘柄名
-        assert "記録上の判定" in d and "「通る」" in d  # 判定根拠が読者向けの言葉で明示されている
+        assert "掲載の根拠" in d and "「通る」" in d  # 判定根拠が読者向けの言葉で明示されている
         assert "<blockquote>" in d  # 手紙の引用がモーダル内で読める
         assert "data-close" in index_html  # 閉じる導線がある
         # 取得時の数値根拠（ROE）と10年超過成績がモーダル内に出ている
@@ -559,7 +559,7 @@ def test_css_uses_serif_only(css):
 def test_body_copy_is_japanese_titles_stay_english(index_html, detail_html):
     # 本文（リード・モーダル本文・詳細の説明）は日本語、題・見出しは英語のまま
     assert "手紙が実際に述べたこと" in index_html
-    assert "記録上の判定" in index_html  # モーダル本文
+    assert "掲載の根拠" in index_html  # モーダル本文
     assert "バークシャーが買った時点で記録された数値の銘柄ファイル" in detail_html
     assert "Nothing is admitted as a criterion" not in index_html
     assert "The judgement on record" not in index_html
@@ -643,7 +643,7 @@ def test_v5_all_full_dates_are_iso(index_html, detail_html):
         assert window  # 買付期間が ISO 範囲で揃っている前提の確認
     assert re.search(r"\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}", seg)
     modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S)
-    assert modal and re.search(r"10-year record closes</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
+    assert modal and re.search(r"10-year period ends</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
                                 modal.group(0))
     assert re.search(r"Reference fiscal year-end</td><td class=\"num\">\d{4}-\d{2}-\d{2}</td>",
                      detail_html)
@@ -694,7 +694,7 @@ def test_v5_numeric_alignment_rules(index_html, detail_html, css):
     # 小数桁の統一: モーダルの PER は価格・比率と同じ小数2桁で出る（v4 は1桁だった）
     modal = re.search(r'<dialog[^>]*id="stock-us-ma".*?</dialog>', index_html, flags=re.S).group(0)
     assert re.search(r"PER at acquisition</td><td class=\"num\">\d+\.\d{2}</td>", modal)
-    assert re.search(r"Entry price \(recorded\)</td><td class=\"num\">[\d,]+\.\d{2} USD</td>", modal)
+    assert re.search(r"Entry price</td><td class=\"num\">[\d,]+\.\d{2} USD</td>", modal)
     # %表示は小数1桁で統一（超過成績・中央値）
     assert re.search(r"\+\d[\d,]*\.\d%", seg)
     assert re.search(r"ROE</td><td class=\"num\">\d+\.\d%</td>", detail_html)
@@ -872,7 +872,7 @@ def test_no_js_modal_content_is_reachable(index_html):
     assert "JavaScript が無効なため" in style
     # 切り替え先のダイアログ本体（根拠・数値・引用）は常在している
     assert 'class="stock-dialog"' in index_html
-    assert "記録上の判定" in index_html
+    assert "掲載の根拠" in index_html
     # 通過銘柄すべてのダイアログが常在し、各々に根拠が入っていること。
     # 期待する集合は一覧テストと同じく passing_tickers()（CSV 由来）から作る
     fwd = {r["ticker"]: r for r in read_csv("forward_returns.csv")}
@@ -882,7 +882,7 @@ def test_no_js_modal_content_is_reachable(index_html):
     for ticker in passing_tickers():
         d = html_mod.unescape(found[ticker.lower()])
         assert f"{ticker} —" in d, ticker  # 見出し（ティッカーと銘柄名）
-        assert "記録上の判定" in d, ticker  # 判定根拠（読者向けの言葉で）
+        assert "掲載の根拠" in d, ticker  # 判定根拠（読者向けの言葉で）
         assert "<blockquote>" in d, ticker  # 手紙の引用
         excess = float(fwd[ticker]["excess_10y"]) * 100
         assert f"{excess:+,.1f}%" in d, ticker  # 10年超過成績

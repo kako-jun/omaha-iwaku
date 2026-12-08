@@ -187,8 +187,6 @@ def test_detail_does_not_print_the_acquisition_memo(mod):
     assert "SENTINEL" not in page
 
 
-@pytest.mark.xfail(strict=True, reason="製紙工場の場面注記に「手紙自身の台帳」が残っている"
-                                       "（docs/site.md v14 は台帳への言及を載せないとする）")
 def test_no_ledger_wording_in_reader_text(index_html):
     assert "台帳" not in _reader_text(index_html)
 

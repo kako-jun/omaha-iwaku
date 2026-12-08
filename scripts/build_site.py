@@ -231,7 +231,7 @@ SCENES = [
         "title": "The Mill That Closed in 1985",
         "note": (
             "バークシャーはもともと繊維業だった。18年の苦闘の末、その事業は1985年に閉鎖された"
-            "――手紙自身の台帳に残る最初の失敗である（手紙 1989年・2014年）。"
+            "――手紙に書き残された最初の失敗である（手紙 1989年・2014年）。"
         ),
     },
     {
@@ -572,8 +572,8 @@ def return_chart_figure(f):
     horizons = "・".join(f"+{n}年" for _d, _v, n in points if n is not None)
     caption = (
         f"{entry[0].year}年から{points[-1][0].year}年。"
-        "買付窓の平均価格を100とした累積リターンの指数である。"
-        "配当再投資を前提とする調整後終値ベースで、観測は買付窓の末尾と、"
+        "買付期間の平均価格を100とした累積リターンの指数である。"
+        "配当再投資を前提とする調整後終値ベースで、観測は買付期間の末日と、"
         f"到達した{horizons}の時点のみであり、その間は直線で結んだ参考図である。"
         "区間の途中の値動きはデータに無い。"
     )
@@ -599,17 +599,17 @@ def stock_dialog(h, f, by, market, market_key):
     # 値の列はすべて日付か数値なので、右寄せ＋等幅数字（class="num"）で揃える。
     metrics = [
         ("Acquisition window", fmt_window(h["window_start"], h["window_end"])),
-        ("Entry price (recorded)", f"{fmt_num(f['entry_price'])} {market['currency']}"),
+        ("Entry price", f"{fmt_num(f['entry_price'])} {market['currency']}"),
         ("PER at acquisition", fmt_num(h["per"])),
         ("PBR at acquisition", fmt_num(h["pbr"])),
         ("ROE at acquisition", fmt_pct(h["roe"])),
         ("Debt / equity", fmt_num(h["debt_to_equity"])),
-        ("Earnings variability (ni_cv)", fmt_num(h["ni_cv"])),
+        ("Earnings variability", fmt_num(h["ni_cv"])),
         ("Loss years", fmt_int(h["loss_years"])),
         ("10-year return", fmt_signed_pct(f["ret_10y"])),
         ("10-year benchmark return", fmt_signed_pct(f["bench_10y"])),
         ("10-year excess return", fmt_signed_pct(f["excess_10y"])),
-        ("10-year record closes", esc(fmt_date(f["exit_date_10y"]))),
+        ("10-year period ends", esc(fmt_date(f["exit_date_10y"]))),
     ]
     metric_rows = "".join(
         f"<tr><td>{esc(k)}</td><td class=\"num\">{v}</td></tr>" for k, v in metrics
@@ -624,7 +624,7 @@ def stock_dialog(h, f, by, market, market_key):
   <button class="dialog-close" data-close type="button">Close</button>
   <p class="kicker">Why This Stock — The Record</p>
   <h3 id="dlg-{esc(dialog_id)}">{esc(h['ticker'])} — {esc(h['name'])}</h3>
-  <p>記録上の判定: 事前登録の判定で「通る」となった10年窓で、この保有銘柄はベンチマークを上回って終えた。これが掲載の根拠である。以下は買付時点の数値と10年の結果であり、歴史の記録にすぎない。</p>
+  <p>掲載の根拠: 事前登録の判定で10年の結果が「通る」となり、この保有銘柄はその10年でベンチマークを上回って終えた。以下は買付時点の数値と10年の結果であり、過去の事実にすぎない。</p>
   <div class="table-wrap"><table>
     <caption>Record — {esc(h['ticker'])}</caption>
     <tbody>{metric_rows}</tbody>
@@ -699,7 +699,7 @@ def verdict_box(verdict_rows):
     <thead><tr><th>Window</th><th class="num">Valid Cohorts</th><th class="num">Wins</th><th class="num">Median Excess</th><th>Verdict</th></tr></thead>
     <tbody>{row("window5", "5 years")}{row("window10", "10 years")}</tbody>
   </table></div>
-  <p>基準のうち数値で測れる部分（価格は PER による粗い近似）を、過去の銘柄群に当てはめた結果である。2つの窓の両方を載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張せず、有意性は主張しない。コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
+  <p>基準のうち数値で測れる部分（価格は PER による粗い近似）を、過去の銘柄群に当てはめた結果である。5年と10年の両方を載せ、都合のよい側だけを切り取ることはしない。基準が市場に勝つとも、傾向が無いとも主張せず、有意性は主張しない。コホートは重なり合って独立ではなく、p値は報告しない。未判定率の中央値は
   26.5%であり、生存者バイアスが結論を動かしうる。設計と閾値は、結果を見る前に事前登録で固定し、その後変更していない。</p>
 </section>"""
 
@@ -770,7 +770,7 @@ def market_section(market_key, market, holdings, forward_rows, by):
   <section class="market-section" id="market-{esc(market_key.lower())}">
   <div class="section-head">
     <h2 class="section-title">Stocks That Passed — {esc(market['label_en'])}</h2>
-    <p class="section-sub">シミュレーションの判定が「通る」だった10年窓で、ベンチマークを上回った保有銘柄だけを載せる。価格は買付時点の記録で、現在の株価ではなく、数値は現在の各社への評価でもない。コードを選ぶと、その記録が開く。</p>{note_html}
+    <p class="section-sub">シミュレーションで判定が「通る」だった10年の期間に、ベンチマークを上回った保有銘柄だけを載せる。価格は買付時点の記録で、現在の株価ではなく、数値は現在の各社への評価でもない。コードを選ぶと、その記録が開く。</p>{note_html}
   </div>
   {passing_table(passing, len(holdings), market, market_key)}
 {dialogs}
@@ -994,7 +994,7 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
         ("PBR", fmt_num(holding["pbr"]), True),
         ("ROE", fmt_pct(holding["roe"]), True),
         ("Debt / equity", fmt_num(holding["debt_to_equity"]), True),
-        ("Earnings variability (ni_cv)", fmt_num(holding["ni_cv"]), True),
+        ("Earnings variability", fmt_num(holding["ni_cv"]), True),
         ("Loss years", fmt_int(holding["loss_years"]), True),
         ("Years of net income observed", fmt_int(holding["ni_years"]) + " yrs", True),
         ("Data confidence", CONFIDENCE_JA.get(holding["confidence"], UNKNOWN_LABEL_JA), False),
@@ -1016,10 +1016,10 @@ def build_detail(holding, criteria, quotes, today, forward_row=None, build_date=
 
   <div class="section-head">
     <h2 class="section-title">The Six-Axis Radar</h2>
-    <p class="section-sub">数値で測れる4軸（ROE、負債/資本、利益の安定性、PER）に、仮の2軸（簿価側の価格としてのPBRと、実績の長さとしての観測年数）を足したもの。スコア換算の上限も仮であり、手紙は閾値を述べていない。軸の中の数値は記録された生の値である。</p>
+    <p class="section-sub">数値で測れる4軸（ROE、負債/資本、利益の安定性、PER）に、仮の2軸（簿価側の価格としてのPBRと、実績の長さとしての観測年数）を足したもの。スコア換算の上限も仮であり、手紙は閾値を述べていない。軸に添えた数値は換算前の値である。</p>
   </div>
   <div class="radar-wrap">{radar_svg(holding)}</div>
-  <p class="note">この2つの仮の軸は、次の考え方で選んだ。PBRは基準 C18 の関連指標に PER と並んで挙がるため、価格を収益側と簿価側の両方から読む。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
+  <p class="note">この2つの仮の軸は、次の考え方で選んだ。PBRは、価格の妥当さ（基準 C18）を PER の収益側だけでなく簿価側からも読むために置いた。観測年数は、C06 が求める「予測ではなく過去の実績として示された収益力」を、その実績の長さで近似する。</p>
 
   <div class="section-head">
     <h2 class="section-title">Figures at Acquisition</h2>
