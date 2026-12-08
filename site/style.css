@@ -42,7 +42,7 @@
 }
 
 /* No web fonts: one local serif newspaper stack for everything (v3).
-   Body, tables, modal, captions and headings all use the same serif stack;
+   Body, tables, captions and headings all use the same serif stack;
    there is no second typeface anywhere on the sheet. */
 :root {
   --serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "YuMincho", "Yu Mincho",
@@ -271,8 +271,8 @@ table {
   width: 100%;
   font-size: 12.5px;
   line-height: 1.35;
-  /* v5: tabular numerals in every table (front page, verdict box,
-     modal and detail pages alike) so stacked figures align by digit. */
+  /* v5: tabular numerals in every table (verdict box, year table and
+     notes alike) so stacked figures align by digit. */
   font-variant-numeric: tabular-nums;
 }
 
@@ -323,7 +323,7 @@ blockquote footer .source-link { white-space: nowrap; }
 /* ---------- Two columns at PC width (v11, Issue #37) ---------- */
 /* Left: the scene and the year table. Right: the lead and the verdict box.
    The notes on the verification run across both. */
-@media (min-width: 901px) {
+@media (min-width: 1000px) {
   .lead-split {
     display: grid;
     grid-template-columns: 5fr 6fr;
@@ -344,6 +344,11 @@ blockquote footer .source-link { white-space: nowrap; }
   .lead-split .years table { flex: 1; }
   .lead-split .verdict-notes { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: start; }
   .lead-split .verdict-notes h3, .lead-split .verdict-notes table { grid-column: 1 / -1; }
+}
+/* Narrow two-column widths: give the verdict column more room, so it does not
+   grow tall and stretch the year table beside it. */
+@media (min-width: 1000px) and (max-width: 1099px) {
+  .lead-split { grid-template-columns: 4fr 7fr; }
 }
 
 /* v5: strict kinsoku, stated on the Japanese prose itself (standfirst,
@@ -506,8 +511,8 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
   .verdict { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
-/* v17 (Issue #41): the half-fold. It follows the verification (Issue #60; later
-   the list of matching stocks), not a screen position, so it is there at every
+/* v17 (Issue #41): the half-fold. It follows the verification (Issue #60; once the
+   list of matching stocks exists, that list), not a screen position, so it is there at every
    width. No ancestor is positioned: left/right therefore span the whole page
    (no vw, no horizontal scroll), while the vertical position stays where the
    element falls in the flow. It is painted behind all text and ignores the

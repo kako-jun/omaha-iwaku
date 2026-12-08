@@ -70,10 +70,9 @@ SCENES = [
     {
         "src": "assets/scene-mill.webp",
         "alt": "止まった織機が並ぶ繊維工場の内部を描いた、黒インクのペン画",
-        "title": "The Mill That Closed in 1985",
+        "title": "The Silent Looms",
         "note": (
-            "バークシャーはもともと繊維業だった。18年の苦闘の末、その事業は1985年に閉鎖された"
-            "――バフェットは手紙で、初期の失敗として振り返っている（手紙 1989年・2014年）。"
+            "手紙は、経営の手腕より先に、事業そのものがもうかる仕組みかどうかを見るとする。"
         ),
     },
     {
@@ -138,12 +137,6 @@ def fmt_points(v):
     """リターンどうしの差。単位はポイント（見出し側に書く）。"""
     v = to_float(v)
     return "—" if v is None else f"{v * 100:+,.1f}"
-
-
-def fmt_int(v):
-    """件数・年数は整数（小数0桁）で、桁区切りを付ける。"""
-    v = to_float(v)
-    return "—" if v is None else f"{int(v):,}"
 
 
 def quotes_by_criterion(quotes):
@@ -294,8 +287,8 @@ def verdict_box(verdict_rows):
                 f'{MARK[r["cond_quantile"]]}</td>')
 
     rows = (
-        row("勝った回数<span class=\"verdict-note\">合格ライン: 3分の2以上</span>", wins)
-        + row("指数との差の中央値（ポイント）<span class=\"verdict-note\">合格ライン: プラス</span>", median)
+        row("指数（S&amp;P500 配当込み）に勝った回数<span class=\"verdict-note\">合格ライン: 3分の2以上</span>", wins)
+        + row("指数との差の中央値（ポイント）<span class=\"verdict-note\">中央値は、値の順に並べた真ん中の値。合格ライン: プラス</span>", median)
         + row("無作為に選んだ場合との順位<span class=\"verdict-note\">合格ライン: 上位25%以内</span>", rank)
         + row("判定<span class=\"verdict-note\">3つとも○なら合格</span>",
               lambda r: f'<td class="verdict-word">{VERDICT_JA[r["state"]]}</td>')
@@ -304,12 +297,12 @@ def verdict_box(verdict_rows):
 <section class="verdict" aria-label="米国株の検証">
   <h2>4条件に合う米国の大企業を、毎年まとめて買っていたら<span class="verdict-sub">2011〜2021年の毎年4月末に、条件に合った{min(sizes)}〜{max(sizes)}社を同じ金額ずつ購入した場合</span></h2>
   <ul class="verdict-summary">
-    <li>指数に勝てたかを3つの合格ラインで判定すると、5年持つと不合格</li>
+    <li>3つの合格ラインで判定すると、5年持つと不合格</li>
     <li>10年持つと合格。ただし勝ちが1回少なければ不合格で、安定した結果とは言えない</li>
   </ul>
   <p class="verdict-warning">日本株の検証ではありません。将来を保証しません。</p>
   <div class="table-wrap"><table>
-    <thead><tr><th>指数（S&amp;P500 配当込み）との比較</th><th class="num">5年持つ</th><th class="num">10年持つ</th></tr></thead>
+    <thead><tr><th>判定の内訳</th><th class="num">5年持つ</th><th class="num">10年持つ</th></tr></thead>
     <tbody>{rows}</tbody>
   </table></div>
   <h3>4つの条件</h3>
@@ -319,7 +312,7 @@ def verdict_box(verdict_rows):
     <li><b>利益が安定</b>: 直近5年（最低3年）に赤字がなく、利益のぶれが中央値以下</li>
     <li><b>PERが低め</b>: 中央値以下。PERは、株価が1株の利益の何倍か</li>
   </ol>
-  <p>対象は米国の大企業（総資産20億ドル以上）。中央値は、対象を値の順に並べた真ん中の値。手紙は数値の線を示していないので、線引きは本紙が決めた。</p>
+  <p>対象は米国の大企業（総資産20億ドル以上）。手紙は数値の線を示していないので、線引きは本紙が決めた。</p>
   <h3>買い方と比べ方</h3>
   <ol>
     <li>毎年4月末までに公表された決算で、4条件に合う会社を選ぶ</li>
@@ -352,11 +345,11 @@ def verdict_notes(verdict_rows):
   </ul>
   <ul>
     <li>合格ラインと手順は結果を見る前に決め、見てから変えていない</li>
-    <li>「無作為に選んだ場合との順位」は、同じ社数を無作為に選ぶ試行1,000回の中での位置（各回の順位の中央値）</li>
-    <li>後で株価の取り方（銘柄コードの選び方）を直して計算し直すと、5年の勝ちは{a5['n_valid']}回中{a5['n_wins']}回、10年は{a10['n_valid']}回中{a10['n_wins']}回。判定は同じ。上の表は、最初に決めた方法の数字</li>
+    <li>「無作為に選んだ場合との順位」は、同じ社数を無作為に選ぶ試行1,000回の中での位置（買い始めた年ごとの順位の中央値）</li>
+    <li>後で株価の取り方（銘柄コードの選び方）を直して計算し直すと、5年の勝ちは{a5['n_valid']}回中{a5['n_wins']}回、10年は{a10['n_valid']}回中{a10['n_wins']}回。判定は同じ。合格ラインの表は、最初に決めた方法の数字</li>
   </ul>
   <table>
-    <thead><tr><th>財務の3条件に合ったのに、株価がなく外した会社の割合（各回の中央値）</th><th class="num">割合</th></tr></thead>
+    <thead><tr><th>PER以外の3条件に合ったのに、株価がなく外した会社の割合（買い始めた年ごとの割合の中央値）</th><th class="num">割合</th></tr></thead>
     <tbody><tr><td>2011〜2021年に買い始めた{len([r for r in rows if r['window_years'] == '5'])}回</td><td class="num">{missing['5']:.1f}%</td></tr>
     <tr><td>2011〜2016年に買い始めた{w10['n_valid']}回</td><td class="num">{missing['10']:.1f}%</td></tr></tbody>
   </table>
@@ -401,7 +394,7 @@ def year_table(verdict_rows):
     return f"""
   <section class="years" aria-labelledby="years-title">
     <h2 id="years-title">買い始めた年ごとの勝ち負け</h2>
-    <p>4条件の会社と指数（S&amp;P500 配当込み）の、持っていた期間全体の値上がり率（%）</p>
+    <p>4条件の会社と指数（S&amp;P500 配当込み）の、持っていた期間全体の、配当を含む増減率（%）</p>
     <table>
       <thead>
         <tr><th rowspan="2">買った年</th><th class="group" colspan="3">5年持つ</th><th class="group" colspan="3">10年持つ</th></tr>
@@ -534,7 +527,7 @@ def build_index(criteria, quotes, verdict_rows, today, build_date=None):
     <h2 class="section-title">The Criteria — From the Letters Themselves</h2>
     <ul class="section-sub">
       <li>株主への手紙から本紙が整理した{len(criteria)}の基準。名前を選ぶと手紙の原文（英語）が出る</li>
-      <li>年は、触れた手紙の年。「1978–2023」のような表示は最初と最後の年で、毎年ではない</li>
+      <li>年は、その基準に触れた手紙の年。「1978–2023」のような表示は最初と最後の年で、毎年ではない</li>
       <li>「検証の条件」の印は、上の4条件にした基準。数値の線引きは本紙が決めた</li>
     </ul>
   </div>
@@ -564,7 +557,7 @@ def main(argv=None):
     os.makedirs(os.path.join(out, "assets"), exist_ok=True)
     # 以前のビルドが残した銘柄ページは配信しない
     shutil.rmtree(os.path.join(out, "stocks"), ignore_errors=True)
-    for name in ("style.css", "counter.js", "clearance.js"):
+    for name in ("style.css", "counter.js", "clearance.js", "_redirects"):
         shutil.copyfile(os.path.join(SITE_SRC, name), os.path.join(out, name))
     for name in ASSET_NAMES:
         shutil.copyfile(

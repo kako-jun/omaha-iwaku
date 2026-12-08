@@ -111,6 +111,11 @@ def test_headline_has_no_line_above_it(index_html):
     assert re.search(r'<main>\s*<h2 class="lead-headline">', index_html)
 
 
+def test_old_stock_urls_redirect_to_front(built):
+    # Cloudflare Pages は出力直下の _redirects を読む
+    assert (built / "_redirects").read_text(encoding="utf-8") == "/stocks/* / 301\n"
+
+
 def test_no_purchased_stocks_on_the_site(built, index_html):
     # Issue #60: バークシャーが実際に買った銘柄は紙面に書かない
     assert not (built / "stocks").exists()
@@ -430,9 +435,6 @@ def test_assets_copied_verbatim(built):
     assert (built / "style.css").read_bytes() == (ROOT / "site" / "style.css").read_bytes()
 
 
-# ---------- レーダーチャート ----------
-
-
 # ---------- 常時表示の案内 ----------
 def test_guidance_bar_present(index_html):
     assert '<div class="guidance-bar" role="note">' in index_html
@@ -487,7 +489,7 @@ def test_scene_img_has_no_initial_src(index_html):
     assert "<noscript><img src=\"assets/scene-moat.webp\"" in index_html
 
 
-# ---------- v4（紙色・モバイル改行・市場の扱い） ----------
+# ---------- v4（紙色・モバイル改行） ----------
 def test_v4_paper_is_pinker_than_v3(css):
     # v4 の紙色は v3 #FFD1B6 と v2 #FF9E7D の中間域で、ピンク寄り（G/B が下がる）
     paper = re.search(r"--paper:\s*#([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})", css)
@@ -596,8 +598,9 @@ def test_v11_two_columns_at_pc_width(index_html, css):
     seg = split.group(1)
     order = [seg.index(f'class="{c}"') for c in ("scene", "lead-text", "years", "verdict-notes")]
     assert order == sorted(order)
-    wide = next(b for b in css.split("@media") if b.startswith(" (min-width: 901px)"))
+    wide = next(b for b in css.split("@media") if b.startswith(" (min-width: 1000px) {"))
     assert ".lead-split" in wide and "grid-template-columns: 5fr 6fr" in wide
+    assert "(min-width: 1000px) and (max-width: 1099px)" in css and "4fr 7fr" in css
 
 
 # ---------- v6（JS 無効時の到達性・重複表記・本文の日本語ラベル） ----------
@@ -608,7 +611,7 @@ def test_verdict_overall_label_not_duplicated(index_html):
     assert index_html.count("安定した結果とは言えない") == 1
 
 
-# ---------- v7（市場の縦積み／本文の本番化／backdrop クリックで閉じる） ----------
+# ---------- 読者向けの文面の抽出 ----------
 def _reader_text(page):
     """読者が目にする・聞くテキストを取り出す。タグと style は落とすが、
     <script> の中身は残す: 場面イラストの title/note は script 内の SCENES が
