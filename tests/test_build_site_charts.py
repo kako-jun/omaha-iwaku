@@ -674,9 +674,10 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # index.html +292 bytes）を含む（2026-12-09 実測）。
 # Issue #50（基準の表の廃止ほか重複の解消）で index.html は約 -12KB、詳細ページと
 # style.css も縮んだ（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 20370, "stocks/ibm.html": 1585, "style.css": 12184}
+# Issue #57（奥付の削除）で両ページと style.css が縮んだ。
+EXPECTED_DELTAS = {"index.html": 20215, "stocks/ibm.html": 1430, "style.css": 11826}
 # Issue #41 の場面イラストの描き直し（-176,630 bytes）を含む。
-EXPECTED_TOTAL_DELTA = -118322
+EXPECTED_TOTAL_DELTA = -118990
 
 
 @pytest.fixture(scope="module")
