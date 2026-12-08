@@ -95,7 +95,7 @@ DEBT_JGAAP_UNCLEAR = [_PFS % t for t in (
     "LongTermAccountsPayableRailwayEquipmentNCLRWY",
     "LongTermAccountsPayableToJapanRailwayConstructionTransportAndTechnologyAgencyNCLRWY")]
 DEBT_IFRS_UNCLEAR = [_IGP % "LongTermDebtNCLIFRS"]
-# 日本基準の固定負債の科目。1 つも取れなければ欠損（事前登録の pick_debt も流動分だけでは値にしない）
+# 日本基準の固定負債の科目。1 つも取れなければ、借入金等明細表と社債明細表で確かめる（確かめられなければ欠損）
 DEBT_JGAAP_NONCURRENT = {_PFS % t for t in (
     "LongTermLoansPayable", "BondsPayable", "ConvertibleBonds",
     "ConvertibleBondTypeBondsWithSubscriptionRightsToShares", "BondsWithSubscriptionRightsToSharesNCL",
@@ -107,6 +107,35 @@ IFRS_DEBT_SIDES = ["CL", "NCL"]
 IFRS_DEBT_TOTALS = ["InterestBearingLiabilities%sIFRS", "BondsAndBorrowings%sIFRS"]
 IFRS_DEBT_PARTS = ["BondsPayable%sIFRS", "Borrowings%sIFRS"]
 IFRS_DEBT_CL_EXTRA = "CurrentPortionOfLongTermBorrowingsCLIFRS"
+
+# 日本基準で固定負債の科目が無いときの確認に使う附属明細表（連結, 個別）
+_SCHEDULE = "jpcrp_cor:Annexed%sTextBlock"
+BORROWING_SCHEDULE = (_SCHEDULE % "ConsolidatedDetailedScheduleOfBorrowings",
+                      _SCHEDULE % "DetailedScheduleOfBorrowingsFinancialStatements")
+BOND_SCHEDULE = (_SCHEDULE % "ConsolidatedDetailedScheduleOfCorporateBonds",
+                 _SCHEDULE % "DetailedScheduleOfCorporateBondsFinancialStatements")
+_DASH = "[－―—–‐−ー-]"
+# 表の 1 行の「当期首残高・当期末残高」で、当期末が無し（―）のもの。ここに合わない行は残高ありとみなす
+ZERO_END = re.compile(r"\s*(?:\d{1,3}(?:,\d{3})*|%s)\s*%s" % (_DASH, _DASH))
+NOTHING = re.compile(r"該当(?:する)?(?:事項)?は?(?:ありません|なし|ございません)")
+ROW_LABEL = re.compile(r"(短期借入金|返済予定の長期借入金|返済の長期借入金|借入金|コマーシャル・?ペーパー|社債)"
+                       r"(\s*[（(][^（()）]*[)）])?")
+# 明細表の行 → その残高を持つはずの貸借対照表の科目
+ROW_TAGS = {
+    "短期借入金": ("ShortTermLoansPayable", "ShortTermLoansPayableToSubsidiariesAndAffiliates",
+              "ShortTermLoansPayableToShareholdersDirectorsOrEmployees"),
+    "返済予定の長期借入金": ("CurrentPortionOfLongTermLoansPayable",
+                    "CurrentPortionOfLongTermLoansPayableToSubsidiariesAndAffiliates"),
+    "コマーシャル": ("CommercialPapersLiabilities",),
+    "社債": ("CurrentPortionOfBonds", "ShortTermBondsPayable", "CurrentPortionOfConvertibleBonds",
+           "CurrentPortionOfBondsWithSubscriptionRightsToShares"),
+}
+# 会社独自の要素のうち、借入・社債らしい負債（これがあると合計を確かめられない）
+EXTENSION_DEBT = re.compile(r"Borrowing|LoansPayable|Bonds|Debt|InterestBearing|CommercialPaper")
+EXTENSION_NOT_DEBT = re.compile(r"Receivable|Asset|DebtInstrument|DebtSecurit|Doubtful|Allowance")
+# 注記の本文にしか内訳が無く、目で確かめた有利子負債（docs/japan-screen.md）。
+# 有報と適用した訂正の書類管理番号が、確かめたものと同じときだけ使う
+DEBT_CHECKED = os.path.join(ROOT, "data", "japan_debt_checked.csv")
 
 DEI_CONSOLIDATED = "jpdei_cor:WhetherConsolidatedFinancialStatementsArePreparedDEI"
 DEI_STANDARD = "jpdei_cor:AccountingStandardsDEI"
@@ -366,9 +395,83 @@ def ifrs_debt(facts, ctx):
     return value, tags, any_found
 
 
+def schedule_text(facts, elements):
+    """附属明細表の本文（当期）。無ければ None。連結と個別は呼ぶ側が要素で選ぶ。"""
+    for (el, ctx), (_unit, text) in facts.items():
+        if el == elements and ctx.startswith("CurrentYearDuration"):
+            return text
+    return None
+
+
+def borrowings_confirmed(text, tags):
+    """借入金等明細表の当期末の借入・CP・社債が、貸借対照表で取れた科目（tags）だけで尽きるか。
+    表が無い（記載の省略など）・読めない行がある場合は False。"""
+    if text is None:
+        return False
+    body = re.sub(r"【[^】]*】", "", text)
+    if "当期末残高" not in body:
+        return bool(NOTHING.search(body))
+    body = re.split(r"[（(]\s*注", body)[0]
+    names = {t.split(":")[-1] for t in tags}
+    for m in ROW_LABEL.finditer(body):
+        label, paren = m.group(1), m.group(2) or ""
+        if ZERO_END.match(body, m.end()):
+            continue
+        key = "返済予定の長期借入金" if label.startswith("返済") else "コマーシャル" if label.startswith("コマーシャル") else label
+        if label == "借入金" or "除く" in paren or not names & set(ROW_TAGS.get(key, ())):
+            return False
+    return True
+
+
+def bonds_confirmed(text, tags):
+    """社債明細表が「該当なし」か無い。表があるときは、貸借対照表で社債の科目が取れていること。"""
+    if text is None or ("当期末残高" not in text and NOTHING.search(text)):
+        return True
+    return any("Bond" in t for t in tags)
+
+
+def has_extension_debt(facts, ctx):
+    """会社独自の要素に、残高のある借入・社債らしい科目があるか。"""
+    for (el, c), (unit, text) in facts.items():
+        prefix, _, name = el.partition(":")
+        if (c == ctx and prefix.startswith("jpcrp0") and "SummaryOfBusinessResults" not in name
+                and EXTENSION_DEBT.search(name) and not EXTENSION_NOT_DEBT.search(name)
+                and to_number(unit, text, "JPY")):
+            return True
+    return False
+
+
+def pick_debt_without_noncurrent(facts, ctx, found):
+    """日本基準で固定負債の科目が無い会社。附属明細表と矛盾しなければ、流動分の合計（無借金なら 0）。"""
+    i = 1 if ctx.endswith("_NonConsolidatedMember") else 0
+    value, tags = added(found)
+    if (has_extension_debt(facts, ctx)
+            or not borrowings_confirmed(schedule_text(facts, BORROWING_SCHEDULE[i]), tags)
+            or not bonds_confirmed(schedule_text(facts, BOND_SCHEDULE[i]), tags)):
+        return None, []
+    return float(value), tags
+
+
+def debt_basis(value, tags):
+    """有利子負債の根拠: balance_sheet / current_only / no_debt / ""（判定できない）。"""
+    if value is None:
+        return ""
+    if value == 0:
+        return "no_debt"
+    if all(t.startswith("jppfs_cor:") for t in tags) and not set(tags) & DEBT_JGAAP_NONCURRENT:
+        return "current_only"
+    return "balance_sheet"
+
+
+def load_checked_debt(path=DEBT_CHECKED):
+    """{(有報の書類管理番号, 適用した訂正の番号の組): 目で確かめた有利子負債（円）}。"""
+    with open(path, encoding="utf-8") as f:
+        return {(r["doc_id"], tuple(r["amended_doc_ids"].split())): float(r["debt_jpy"]) for r in csv.DictReader(f)}
+
+
 def pick_debt(facts, ctx, standard):
-    """(有利子負債, 使った要素ID)。合計と言えるものが作れなければ (None, [])。0 とはみなさない。
-    米国基準は要素の候補が無いので常に欠損。"""
+    """(有利子負債, 使った要素ID)。合計と言えるものが作れなければ (None, [])。
+    0 とするのは、日本基準で附属明細表から借入・社債が無いと確かめられたときだけ。米国基準は常に欠損。"""
     if standard == "US GAAP":
         return None, []
     unclear = {"Japan GAAP": DEBT_JGAAP_UNCLEAR, "IFRS": DEBT_IFRS_UNCLEAR, "JMIS": DEBT_IFRS_UNCLEAR,
@@ -381,7 +484,7 @@ def pick_debt(facts, ctx, standard):
             return value, tags
     found = found_values(facts, DEBT_JGAAP, ctx)
     if not any(el in DEBT_JGAAP_NONCURRENT for _, el in found):
-        return None, []
+        return pick_debt_without_noncurrent(facts, ctx, found) if standard == "Japan GAAP" else (None, [])
     return added(found)
 
 
@@ -417,7 +520,7 @@ def extract(facts):
             "total_assets": first_value(facts, TOTAL_ASSETS, now_i)[0],
             "equity": equity, "equity_basis": basis,
             "net_income": [v for v, _ in income], "net_income_tags": [el for _, el in income],
-            "debt": debt, "debt_tags": debt_tags,
+            "debt": debt, "debt_tags": debt_tags, "debt_basis": debt_basis(debt, debt_tags),
             "other_financial_liabilities": pick_other_financial_liabilities(facts, now_i, standard),
             "per": first_value(facts, PER, now_d, unit="pure")[0]}
 
@@ -712,6 +815,9 @@ def build_record(sel, codes, periods, cache, as_of):
         except errors:
             rec["unapplied_amendment_ids"].append(a["docID"])
     rec.update(extract(facts))
+    checked = load_checked_debt().get((doc["docID"], tuple(rec["amended_doc_ids"])))
+    if checked is not None and rec["debt"] is None and not rec["unapplied_amendment_ids"]:
+        rec.update(debt=checked, debt_basis="checked")
     return rec
 
 

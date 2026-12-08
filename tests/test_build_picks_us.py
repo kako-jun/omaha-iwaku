@@ -6,6 +6,7 @@
   分割: XBRL で裏付けた比だけ補正、裏付けの無い 2 倍以上の段差は保留、同じ比を 2 回使わない
   EPS の基準: 提出後の分割だけ割る、提出日が段差をまたぐ・保留の段差は判定不能
   b_stage / history_rows / check_rows
+  手で確かめた上書き: 記号の再利用、分割、会社分離の境目、実際の値動き、事前登録の構成への復帰
   出力列: Yahoo 由来になりうる値の列が無い
   Sec: sec.gov 以外へ送らない、403 は 1 回で中止し User-Agent を出さない
   data/: 社数の一致（生成済みのとき）
@@ -30,6 +31,9 @@ D = date.fromisoformat
     ("PNC FINANCIAL SERVICES GROUP, INC.", "PNC FINL SVCS GRP,INC(THE)", True),
     ("United States Steel Corp", "SPDR GOLD TRUST", False),
     ("Apple Inc.", "", False),
+    ("Bancorp, Inc.", "THE BANCORP BANK", True),          # 社名の全単語が除外語
+    ("Bancorp, Inc.", "BANCORPSOUTH INC", False),
+    ("Bancorp, Inc.", "US BANCORP DEL", False),
 ])
 def test_name_ok(sec, ftd, ok):
     assert bp.name_ok(sec, ftd) is ok
@@ -219,3 +223,71 @@ def test_committed_picks_match_prereg_counts():
     for c in checks:
         n = sum(1 for p in picks if p["kind"] == "april" and p["cohort_year"] == c["cohort_year"])
         assert n == int(c["n_portfolio_repro"])
+
+
+@pytest.mark.parametrize("cik, symbol, day, excluded", [
+    (1373670, "BIOF", "2012-01-03", True), (1373670, "BIOF", "2026-11-12", True), (1373670, "GRBK", "2026-11-11", False),
+    (1593538, "NAVI", "2011-04-25", True), (1593538, "NAVI", "2014-06-16", False),
+    (1531152, "BJ", "2011-10-13", True), (1531152, "BJ", "2018-06-29", False),
+])
+def test_symbol_excluded(cik, symbol, day, excluded):
+    assert bp.symbol_excluded(cik, symbol, D(day)) is excluded
+
+
+class FakeFtd:
+    def __init__(self, rows):
+        self.px, self.desc = {}, {}
+        for symbol, day, price, desc in rows:
+            self.px.setdefault(symbol, {})[D(day)] = price
+            self.desc.setdefault(symbol, {})[D(day)] = desc
+
+
+def test_old_symbol_is_not_used_after_current_symbol_ends():
+    """昔の記号は改称前だけ。現行の記号の最後の日より後の行は、記号の再利用で別会社になる。"""
+    ftd = FakeFtd([("OLD", "2020-01-02", 10.0, "ACME CORP"), ("NEW", "2021-01-04", 11.0, "ACME CORP"),
+                   ("OLD", "2022-01-03", 0.1, "ACME BIOFUELS INC")])
+    co = bp.Companies(ftd, {1: {"name": "Acme Corp", "tickers": ["NEW"]}}, {}, {1: [(20190101, "OLD")]})
+    assert sorted(co.series(1)) == [D("2020-01-02"), D("2021-01-04")]
+
+
+def test_override_steps_replaces_hold_with_split():
+    hold = (D("2015-10-13"), D("2015-12-14"))
+    splits, holds = bp.override_steps(1299709, [], [hold])
+    assert [(d1, r) for _d0, d1, r in splits] == [(D("2015-11-18"), 4.0)] and holds == []
+    assert bp.adjusted_close(140.0, D("2015-10-13"), splits) == 35.0
+
+
+def test_override_steps_keeps_distant_automatic_split():
+    auto = [(D("2025-03-21"), D("2025-03-24"), 1.5), (D("2026-07-17"), D("2026-07-20"), 1.5)]
+    splits, _holds = bp.override_steps(913760, auto, [])
+    assert [d1 for _d0, d1, _r in splits] == [D("2023-11-27"), D("2025-03-24"), D("2026-03-23"), D("2026-07-20")]
+
+
+def test_real_move_is_not_held():
+    hold = (D("2020-01-10"), D("2020-03-13"))
+    assert bp.override_steps(45012, [], [hold]) == ([], [])
+    assert bp.override_steps(1, [], [hold]) == ([], [hold])
+
+
+def test_spinoff_cuts_segment_without_hiding_per():
+    """会社分離は価格の境目にするが、保留（PER を判定しない）にはしない。"""
+    breaks = bp.segment_breaks(3453, [])
+    assert [bp.segment_of(D(d), breaks) for d in ("2012-06-29", "2012-07-05")] == [0, 1]
+    assert bp.override_steps(3453, [], []) == ([], [])
+
+
+def test_restore_rows_recomputes_only_version_i():
+    rows = [{"version": v, "status": "ok", "window_years": 5, "n_portfolio": 1, "port_return": Fraction(1)}
+            for v in ("i", "ii")]
+    out = bp.restore_rows(rows, [{5: (Fraction(1), False)}, {5: (Fraction(3), False)}], {5: Fraction(0)})
+    assert (out[0]["n_portfolio"], out[0]["port_return"]) == (2, 2)
+    assert out[1] == rows[1]
+
+
+def test_committed_data_matches_prereg_including_2012():
+    with open(os.path.join(bp.DATA, "picks_us_check.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert rows and all(r["n_match"] == "1" and r["return_match"] == "1" for r in rows)
+    with open(os.path.join(bp.DATA, "picks_us.csv"), encoding="utf-8") as f:
+        y2012 = [r["cik"] for r in csv.DictReader(f) if r["cohort_year"] == "2012"]
+    assert len(y2012) == 34 and "48465" in y2012

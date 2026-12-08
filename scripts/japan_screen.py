@@ -43,12 +43,12 @@ COMPANY_FIELDS = ["sec_code", "name", "edinet_code", "doc_id", "period_end", "su
                   "roe", "debt", "debt_to_equity", "ni_periods", "loss_years", "ni_cv", "per",
                   "c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "ni_gap", "ni_period_problem",
                   "unapplied_amendments",
-                  "passed", "debt_check"]
+                  "passed", "debt_check", "debt_basis", "judgement"]
 
 # 結果として使わない線（4 条件の閾値ではなく、データの欠けの検査。実データを見る前に置いた暫定値）
 QUALITY_LIMITS = {"extract_error": 0.05, "key_value_missing": 0.05,
                   "debt_missing_nonfinancial": 0.5, "per_missing_listed": 0.5, "history_unverified": 0.5}
-VERDICT_FIELDS = ["c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "passed"]
+VERDICT_FIELDS = ["c07_roe_ok", "c17_debt_ok", "c06_consistent_ok", "c18_per_ok", "passed", "judgement"]
 
 
 def number(v):
@@ -196,7 +196,8 @@ def screen(records, as_of):
         c = r["edinet_code"]
         row = {k: "" for k in COMPANY_FIELDS}
         for k in ("sec_code", "name", "edinet_code", "doc_id", "period_end", "submitted", "industry",
-                  "accounting_standard", "consolidated", "equity_basis", "total_assets", "equity", "debt", "per"):
+                  "accounting_standard", "consolidated", "equity_basis", "total_assets", "equity", "debt", "debt_basis",
+                  "per"):
             row[k] = "" if r.get(k) is None else r.get(k)
         row["financial"] = is_financial(r)
         row["excluded"] = reasons[c]
@@ -217,6 +218,10 @@ def screen(records, as_of):
                         "c18_per_ok": per_ok, "ni_gap": c in gaps, "ni_period_problem": problems[c],
                         "unapplied_amendments": " ".join(unapplied),
                         "passed": res["a_ok"] and per_ok and not unapplied})
+            # 負債が分からないだけで決まらない会社（ほかの条件はすべて満たす）は、不合格と区別する
+            unknown = (not res["fin"] and debt is None and res["roe_ok"] and res["c05_ok"] and per_ok
+                       and not unapplied)
+            row["judgement"] = "pass" if row["passed"] else "undeterminable" if unknown else "fail"
         rows.append(row)
     rows.sort(key=lambda x: (x["sec_code"] == "", str(x["sec_code"]), x["edinet_code"]))
 
@@ -230,7 +235,7 @@ def screen(records, as_of):
         if row["passed"] is True and not row["financial"]:
             r = pop[row["edinet_code"]]
             other = number(r.get("other_financial_liabilities"))
-            row["debt_check"] = (other is not None and
+            row["debt_check"] = (r.get("debt_basis") != "checked" and other is not None and
                                  (number(r["debt"]) + other) / number(r["equity"]) > a_row["debt_ratio_median"])
 
     summary = {
@@ -270,6 +275,8 @@ def screen(records, as_of):
             "a_stage": sum(1 for x in a_res.values() if x["a_ok"]),
             "c18_per": sum(1 for x in rows if x["c18_per_ok"] is True),
             "all": sum(1 for x in rows if x["passed"])},
+        "undeterminable": None if incomplete else [{"sec_code": x["sec_code"], "name": x["name"]}
+                                                   for x in rows if x["judgement"] == "undeterminable"],
         "per_basis": "有価証券報告書の「主要な経営指標等の推移」の値（決算期末の株価）。今日の株価ではない",
         "attribution": ATTRIBUTION,
         "disclaimer": DISCLAIMER,
