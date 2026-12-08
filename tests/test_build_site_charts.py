@@ -669,10 +669,11 @@ PARENT_DIST = Path(__file__).resolve().parent / "fixtures" / "parent_dist"
 # PR #40 のレビュー nit 対応で、分割表の列幅共有（種別クラスと colgroup で
 # index.html +233 bytes、固定レイアウトと列幅の規則・コメントで style.css
 # +1,242 bytes）が加わった（2026-12-06 実測）。
-# Issue #44（基準と代表引用の追加・原文欄の折りたたみ）で index.html +19,475、
-# style.css +770、stocks/ibm.html +10 bytes（2026-12-09 実測）。
-EXPECTED_DELTAS = {"index.html": 30102, "stocks/ibm.html": 2038, "style.css": 8891}
-EXPECTED_TOTAL_DELTA = 65200
+# Issue #44（基準と代表引用の追加・原文欄の折りたたみ）と、Issue #42 の分割表
+# （列幅規則とコメントで style.css +2,942 bytes、買付期間の日付の包みなどで
+# index.html +292 bytes）を含む（2026-12-09 実測）。
+EXPECTED_DELTAS = {"index.html": 30292, "stocks/ibm.html": 2039, "style.css": 11833}
+EXPECTED_TOTAL_DELTA = 68333
 
 
 @pytest.fixture(scope="module")

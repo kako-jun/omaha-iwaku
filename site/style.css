@@ -32,8 +32,9 @@
    v11: at PC widths the sheet runs side by side instead of stacking
    (Issue #37): the scene illustration beside the lead text, and long
    tables split into two half tables. Narrow widths keep the single
-   stacked column, each half a complete table with its own header
-   row (see the v11 block below). */
+   stacked column (see the v11 block below).
+   v13: on that single column the two half tables read as one
+   continuing table (Issue #42). */
 :root {
   --paper: #FFBE9D;
   --ink: #111111;
@@ -309,6 +310,15 @@ tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--num); }
 td .sub { display: block; font-size: 11px; }
 td .nowrap { white-space: nowrap; }
+td .date { white-space: nowrap; }
+/* The split tables have fixed columns at every width. The text column
+   (the second: criterion, company) is deliberately given no width in any
+   block, so it takes whatever the others leave; if every column had one,
+   the surplus would spread into the px code columns. New rows may bring
+   longer metric or company names: those wrap inside their cell instead
+   of running over. */
+.panes-criteria td:nth-child(2), .panes-criteria td:nth-child(4),
+.panes-passing td:nth-child(2) { overflow-wrap: anywhere; }
 
 /* ---------- Quotes ---------- */
 .quotes { columns: 2; column-gap: 22px; column-rule: 1px solid var(--ink); }
@@ -347,8 +357,8 @@ blockquote footer .source-link { white-space: nowrap; }
    two columns inside its pane), and long tables — split by the
    builder into two half tables inside .table-panes — in two panes.
    The split point is a row boundary, so no row is ever cut across
-   panes; each half keeps its own caption and header row, the second
-   marked as the continuation. The letters' quotes stay at two
+   panes; side by side, each half keeps its own caption and header
+   row, the second marked as the continuation. The letters' quotes stay at two
    columns: measured, three columns saved only ~25px (narrower
    columns make each English quote taller by nearly the amount the
    extra column removes) and stretched the justified spacing, so the
@@ -383,27 +393,80 @@ blockquote footer .source-link { white-space: nowrap; }
      Linked Metrics widened past the width where its header wraps. */
   .table-panes table { table-layout: fixed; }
   .panes-criteria col:nth-child(1) { width: 6%; }
-  .panes-criteria col:nth-child(2) { width: 34%; }
   .panes-criteria col:nth-child(3) { width: 15%; }
   .panes-criteria col:nth-child(4) { width: 21%; }
   .panes-criteria col:nth-child(5) { width: 24%; }
-  .panes-passing col:nth-child(1) { width: 9.5%; }
-  .panes-passing col:nth-child(2) { width: 23%; }
-  .panes-passing col:nth-child(3) { width: 27%; }
-  .panes-passing col:nth-child(4) { width: 22%; }
+  /* The code column is px: a share was narrower than "CMCSA" at every
+     pane width (Issue #42). */
+  .panes-passing col:nth-child(1) { width: 58px; }
+  .panes-passing col:nth-child(3) { width: 26.5%; }
+  .panes-passing col:nth-child(4) { width: 20%; }
   .panes-passing col:nth-child(5) { width: 18.5%; }
 }
-/* Below the breakpoint the panes stack back into the single column.
-   Each half then stands as a complete table with its own header row,
-   so its columns stay aligned with its own values; only the second
-   half's caption is hidden (the first half's caption already names
-   the table, and the repeated long caption would be noise mid-list).
-   Hiding the header row instead was tried and rejected on measured
-   evidence: a hidden header takes no part in the table's auto layout,
-   so the second half's columns drifted from the first half's and its
-   values no longer sat under the shared header. */
+/* At the sheet's full width the window has room to sit on one line. */
+@media (min-width: 1180px) {
+  .panes-passing col:nth-child(3) { width: 27%; }
+  .panes-passing col:nth-child(4) { width: 22%; }
+}
+/* In the narrower panes the shares are too small for "C01" and
+   "Quantitative", so those two columns are px. */
+@media (min-width: 901px) and (max-width: 1179px) {
+  .panes-criteria col:nth-child(1) { width: 30px; }
+  .panes-criteria col:nth-child(3) { width: 70px; }
+}
+/* Below the breakpoint the panes stack back into the single column and
+   the two halves read as ONE continuing table (v13, Issue #42). Auto
+   layout would size each half from its own rows and let the columns
+   drift apart, so here too the layout is fixed and both halves share
+   one set of column widths. The short code columns are px (their text
+   does not grow with the sheet); the rest are shares measured to fit
+   from 320px up to the breakpoint. */
 @media (max-width: 900px) {
-  .table-panes .table-wrap + .table-wrap caption { display: none; }
+  .table-panes table { table-layout: fixed; }
+  .panes-criteria col:nth-child(1) { width: 30px; }
+  .panes-criteria col:nth-child(3) { width: 70px; }
+  .panes-criteria col:nth-child(4) { width: 25.6%; }
+  .panes-criteria col:nth-child(5) { width: 70px; }
+  .panes-passing col:nth-child(1) { width: 58px; }
+  .panes-passing col:nth-child(3) { width: 26%; }
+  .panes-passing col:nth-child(4) { width: 15%; }
+  .panes-passing col:nth-child(5) { width: 19%; }
+}
+/* On screen only, the second half's caption and header row are folded
+   to zero height and the first half drops its closing rule, leaving the
+   ordinary row hairline at the join. They are NOT display: none (nor
+   visibility: collapse), so a screen reader still gets the second
+   table's name and column headers. Print keeps them visible: a page
+   may break right there. */
+@media screen and (max-width: 900px) {
+  .table-panes .table-wrap + .table-wrap caption,
+  .table-panes .table-wrap + .table-wrap thead th {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border: 0;
+    font-size: 0;
+    line-height: 0;
+  }
+  .table-panes .table-wrap:first-child tbody tr:last-child td { border-bottom: none; }
+}
+/* Narrowest phones: the type steps down so that a whole date, and a gap
+   between neighbouring figures, still fit at 320px; the ledger's year
+   range may break after its dash. */
+@media (max-width: 359px) {
+  .table-panes table { font-size: 11.5px; }
+  .table-panes thead th { font-size: 10.5px; letter-spacing: 0; }
+  .table-panes th, .table-panes td { padding-right: 4px; }
+  .table-panes td .sub { font-size: 10.5px; }
+  .panes-criteria td .nowrap { white-space: normal; }
+  .panes-criteria col:nth-child(1) { width: 28px; }
+  .panes-criteria col:nth-child(3) { width: 66px; }
+  .panes-criteria col:nth-child(4) { width: 27.5%; }
+  .panes-criteria col:nth-child(5) { width: 16%; }
+  .panes-passing col:nth-child(1) { width: 54px; }
+  .panes-passing col:nth-child(3) { width: 25.7%; }
+  .panes-passing col:nth-child(4) { width: 14%; }
+  .panes-passing col:nth-child(5) { width: 21.7%; }
 }
 /* v5: strict kinsoku, stated on the Japanese prose itself (standfirst,
    body columns, section notes, captions, modal and verdict text), so a
