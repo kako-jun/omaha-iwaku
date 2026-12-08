@@ -69,7 +69,7 @@ def test_market_index_band_only_for_two_or_more(mod, keys):
     assert ("Markets in This Issue" in page) == two
     assert re.findall(r'href="#market-(\w+)"', page) == ([k.lower() for k in keys] if two else [])
     # 米国の節にだけ「基本は日本」の注記が出る
-    assert page.count("本紙は基本として日本市場を対象としている") == keys.count("US")
+    assert page.count("本紙は日本市場を主な対象とする") == keys.count("US")
     assert '<p class="section-sub"></p>' not in page
 
 
@@ -115,14 +115,14 @@ def test_print_turns_guidance_bar_into_plain_text(css):
     assert fixed and max(fixed) < block.start()
 
 
-# ---------- シミュレーション判定 ----------
+# ---------- 米国株の検証欄 ----------
 def test_verdict_shows_both_windows_side_by_side(index_html):
     outside = re.sub(r"<(dialog|details|noscript)\b.*?</\1>", "", index_html, flags=re.S)
     section = re.search(r'<section class="verdict".*?</section>', outside, flags=re.S).group(0)
     body = re.search(r"<tbody>(.*?)</tbody>", section, flags=re.S).group(1)
     rows = [re.findall(r"<td[^>]*>(.*?)</td>", r) for r in re.findall(r"<tr>(.*?)</tr>", body)]
-    assert [(r[0], r[-1]) for r in rows] == [("5 years", "通らない"), ("10 years", "通る")]
-    assert "有意性は主張しない" in section
+    assert [(r[0], r[-1]) for r in rows] == [("5年", "基準未達"), ("10年", "基準達成")]
+    assert "統計的な有意性は確認していない" in section
 
 
 # ---------- 基準の一覧 ----------
@@ -143,9 +143,9 @@ def test_all_27_criteria_listed_once_each(index_html):
 def test_metric_tag_only_on_the_four_screened_criteria(index_html):
     tags = {cid: m.group(1) for cid, s in _summaries(index_html).items()
             if (m := re.search(r'<span class="metric-tag">(.*?)</span>', s))}
-    assert tags == {"C06": "数値判定", "C07": "数値判定",
-                    "C17": "数値判定", "C18": "数値判定（近似）"}
-    # 一覧の外（地の文は引用符つきの「数値判定」）に印が漏れない
+    assert tags == {"C06": "検証に使用", "C07": "検証に使用",
+                    "C17": "検証に使用", "C18": "検証に使用（代理指標）"}
+    # 一覧の外（地の文は引用符つきの「検証に使用」）に印が漏れない
     assert index_html.count('class="metric-tag"') == 4
 
 

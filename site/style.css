@@ -479,6 +479,11 @@ a:focus-visible,
 .verdict thead th { border-top: 2px solid var(--paper); border-bottom: 1px solid var(--paper); }
 .verdict tbody tr:last-child td { border-bottom: 2px solid var(--paper); }
 .verdict p { margin: 6px 0; text-align: justify; font-size: 13.5px; }
+.verdict .verdict-sub { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0; }
+.verdict p.verdict-summary { font-size: 16px; font-weight: 700; text-align: left; }
+.verdict p.verdict-warning { font-weight: 700; }
+.verdict .verdict-note { display: block; font-size: 10px; font-weight: 400; letter-spacing: 0; }
+.verdict td:first-child { white-space: nowrap; }
 /* v5: a verdict word (「通らない」 / 「通る」) is never split across lines:
    nowrap keeps the whole word on one line instead of orphaning its
    final 「い」 on the next line at narrow widths. */

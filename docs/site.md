@@ -54,7 +54,7 @@ uv run python3 scripts/build_site.py --out DIR  # 出力先を変える場合
 | 第一面（`index.html`） | 題字・日付帯、リード記事、場面イラスト、シミュレーション判定ボックス、通過銘柄の一覧表とモーダル（モーダル内に累積リターン指数チャート）、基準の一覧（原文引用つき。v15） | `data/criteria.csv`、`data/quotes.csv`、`data/holdings.csv`、`data/forward_returns.csv`、`data/prereg_simulation_verdict.csv` |
 | 銘柄詳細（`stocks/ibm.html`） | IBM の取得時指標表、純利益の履歴、6軸レーダー、累積リターン指数チャート、関係する基準（C06・C07・C17・C18）の原文引用 | `data/holdings.csv` の IBM 行、`data/forward_returns.csv` の IBM 行、`data/quotes.csv` |
 
-- シミュレーションの判定は完全な形で載せる: 5年「通らない」・10年「通る」・全体「混在」、有意性は主張しない（読み方は [simulation-results.md](simulation-results.md)）。
+- 米国株の検証欄は結果を完全な形で載せる: 5年保有は基準未達・10年保有は基準達成・結果は保有期間で分かれた、統計的な有意性は確認していない（CSV の値は 通らない／通る／混在。画面の語は下の用語表。読み方は [simulation-results.md](simulation-results.md)）。
 - 銘柄の一覧は、10年でベンチマークを上回った銘柄だけに絞る: `data/forward_returns.csv` の `win_10y = "win"`（10年で区切るのはシミュレーションの10年側が「通る」だったため。個々の銘柄の判定ではない）である6銘柄だけを、ティッカー・銘柄名・買付期間・エントリー価格・10年超過成績の最小構成で載せる。ティッカーを選ぶとモーダルが開き、判定根拠・取得時指標・手紙の引用をその場で読める（詳細ページへの遷移は必須にしない。IBM の詳細ページはサンプルとして残す）。価格はデータに記録されたエントリー価格であり、実勢価格や前日終値は掲載しない（その旨は読者向け文面で節に明示）。掲載は過去の買付の歴史的記録であり、現在の銘柄への評価ではない旨を、表の見出しと常時表示の案内（画面下部に固定した帯）の両方に明記する。案内の帯はスクロールしても常に画面に残る。
 - 欠けた指標は「—」とし、推測で埋めない（台帳側の方針と同じ）。
 
@@ -160,6 +160,33 @@ kako の指摘（2026-12-09）: 原文欄を足したことで基準の表が要
 - 銘柄詳細ページは、価格の出典と負債の範囲の限界を読者の言葉で添える（CSV の `note` はそのまま出さない）。
 - 重量: #41 適用後の dist 総量 378,460 → 365,526 bytes（index.html 60,430 / style.css 26,952 / stocks/ibm.html 12,327）。
 
+## v16 の変更（読者向けの用語の統一、Issue #54）
+
+kako の指摘（2026-12-09）: 「通る」「窓」など直訳の不自然な言葉が多い。自然な統計・経済の日本語に統一する。検証欄は、何についての記述かが見出しで分かるように書き換えた（米国株・2011〜2021年に投資を始めた場合・S&P500 配当込みと比較・日本株ではない・将来を保証しない）。数字と判定は変えていない。
+
+- 研究側の文書と CSV の値はそのまま使い、画面に出すときに置き換える。読者向けの文面には下の表の左の語を出さない（`tests/test_build_site_wording.py` が検査する。手紙の英語の引用は対象外）。
+- 検証欄の要約文は現在の結果に合わせて書いてある。判定が変わるか、10年の勝率が下限ちょうどでなくなったら、ビルドが失敗する（文を書き直す）。
+- 要約の10年側は「勝っていた」と言い切らない。[simulation-results.md](simulation-results.md) の読み方（勝率が境界ちょうど、頑健とは言えない）に合わせる。
+
+- 重量: dist 総量 367,545 bytes（index.html 61,997 / style.css 27,327 / stocks/ibm.html 12,404）。
+
+### 用語表
+
+| 使わない語（研究側・直訳） | 画面で使う語 |
+| --- | --- |
+| 窓（5年窓・買付窓） | 保有期間（5年保有）・買付期間 |
+| コホート | 投資開始年・年次ポートフォリオ |
+| 超過成績 | 超過リターン（指数との差） |
+| 勝ち・勝ち数 | 指数を上回った年の数・勝率 |
+| 通る・通らない | 基準達成・基準未達 |
+| 混在 | 保有期間で結果が分かれた |
+| 未判定率 | 株価データの欠損率（財務の条件を満たした企業のうち、投資開始時点の株価が取得できず判定できなかった割合） |
+| 事前登録 | 検証前に定めた手順と基準 |
+| 有意性は主張しない | 検定はしておらず、統計的な有意性は確認していない |
+| ベンチマーク | 指数（S&P500 配当込み） |
+| 数値判定 | 検証に使用 |
+| 台帳・判定ボックス・この面・モーダル・研究紙・銘柄ファイル | 使わない（一覧・検証欄・このページ・詳細表示・調査レポート・個別銘柄データ） |
+
 ## 銘柄チャート（累積リターン指数）
 
 銘柄ごとの価格の時系列（日足・月足・年足）はリポジトリのどこにも無い。生の Yahoo 日足データは生成時に `.cache/` へ置かれただけでコミットされておらず（[forward-returns-definition.md](forward-returns-definition.md) 参照）、再取得なしに価格チャートは描けない。そこで銘柄チャートは、リポジトリにある唯一の銘柄別・時点別の記録 `data/forward_returns.csv` から作る**累積リターン指数**とする。価格チャートとは呼ばない。
@@ -179,4 +206,4 @@ kako の指摘（2026-12-09）: 原文欄を足したことで基準の表が要
 
 ## ページ重量（実測）
 
-ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。現行の値は上の v15 の節で、以下は過去の記録である。Issue #44 適用後の実測（2026-12-09）: dist 総量 551,958 bytes（index.html 72,493 / style.css 24,178 / stocks/ibm.html 12,840、他は下記と同じ）。PR #40 レビュー nit 対応後（分割表の列幅共有）の実測（2026-12-06）: dist 総量 531,702 bytes。内訳は index.html 53,018 / style.css 23,408 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #37 適用後の実測（2026-12-06）: dist 総量 530,227 bytes。内訳は index.html 52,785 / style.css 22,166 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #35 適用後の実測（2026-12-06）: dist 総量 527,149 bytes。内訳は index.html 52,007 / style.css 19,866 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので現行（v14）で最大約 176KB（HTML+CSS+JS+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
+ビルド時に `scripts/build_site.py` がファイルごとのバイト数を標準出力に出す。現行の値は上の v16 の節で、以下は過去の記録である。Issue #44 適用後の実測（2026-12-09）: dist 総量 551,958 bytes（index.html 72,493 / style.css 24,178 / stocks/ibm.html 12,840、他は下記と同じ）。PR #40 レビュー nit 対応後（分割表の列幅共有）の実測（2026-12-06）: dist 総量 531,702 bytes。内訳は index.html 53,018 / style.css 23,408 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #37 適用後の実測（2026-12-06）: dist 総量 530,227 bytes。内訳は index.html 52,785 / style.css 22,166 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #35 適用後の実測（2026-12-06）: dist 総量 527,149 bytes。内訳は index.html 52,007 / style.css 19,866 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 30,304 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #32 適用後の実測（2026-12-06）: dist 総量 504,008 bytes。内訳は index.html 52,007 / style.css 19,479 / stocks/ibm.html 12,829 / counter.js 587 / clearance.js 828 / paper.webp 7,550 / scene-moat.webp 42,888 / scene-mill.webp 67,272 / scene-shoes.webp 70,292 / scene-rail.webp 78,938 / scene-candy.webp 69,248 / scene-market.webp 82,090。Issue #30 適用後の実測（2026-12-06）は 502,107 bytes（style.css 18,483）。v8（Issue #27）適用後の実測（2026-12-06）は 501,848 bytes（style.css 18,224）。v7 とカウンタ・チャート側を統合した時点（2026-12-06）の実測は 499,693 bytes、統合前の各側の記録は、v7 側（2026-12-05）が 486,761 bytes、カウンタ・チャート側（2026-12-04）が 264,864 bytes。なお、これらの重量の数値は実測であり、正確な定数ではない: 日付帯の日付行がビルド日によって変わることや、出力の細部の変更によっても、再ビルドでは数 bytes〜数十 bytes 程度の小さい増減が生じる。SVG は座標を小数1桁に丸めて compact に保つ。第一面の1回の表示で読み込む重量は、場面イラストがランダム1点だけなので現行（v14）で最大約 176KB（HTML+CSS+JS+テクスチャ+最も重いイラスト）。フォントの読み込みはゼロ。
