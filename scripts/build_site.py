@@ -364,29 +364,32 @@ def year_table(summary):
         win = r["win"] == "1"
         return percent(r["port_return"]) + f'<td class="{"won" if win else "lost"}">{"勝ち" if win else "負け"}</td>'
 
-    groups = "".join(
-        f'<tbody><tr class="period"><th scope="rowgroup" colspan="{2 + 2 * len(CASES)}">{w}年持つ</th></tr>'
-        + "".join(f'<tr><th scope="row">{y}</th>{percent(rows[CASES[0][0], y, w]["a_return"])}'
-                  + "".join(cells(rows[stage, y, w]) for stage, _ in CASES) + "</tr>" for y in done[w])
-        + "</tbody>" for w in WINDOWS)
     case_head = "".join(f'<th class="group" colspan="2">{label}</th>' for _, label in CASES)
     sub_head = '<th class="num">4条件</th><th>勝敗</th>' * len(CASES)
+
+    def one(w):
+        body = "".join(
+            f'<tr><th scope="row">{y}</th>{percent(rows[CASES[0][0], y, w]["a_return"])}'
+            + "".join(cells(rows[stage, y, w]) for stage, _ in CASES) + "</tr>" for y in done[w])
+        return f"""
+    <table>
+      <caption>{w}年持つ</caption>
+      <thead>
+        <tr><th rowspan="2">買った年</th><th rowspan="2" class="num">指数</th>{case_head}</tr>
+        <tr>{sub_head}</tr>
+      </thead>
+      <tbody>{body}</tbody>
+    </table>"""
+
     ten = done["10"]
     return f"""
   <section class="years" aria-labelledby="years-title">
-    <h2 id="years-title">買い始めた年ごとの勝ち負け</h2>
+    <h2 id="years-title">買い始めた年ごとの勝ち負け</h2>{one("5")}{one("10")}
     <ul>
       <li>指数（S&amp;P500）と4条件の会社の、持っていた期間全体の増減率（%、配当込み）</li>
       <li>「現金で持つ」「指数を買う」は、買収で受け取ったお金の扱い</li>
       <li>10年持つは、10年たった{ten[0]}〜{ten[-1]}年</li>
     </ul>
-    <table>
-      <thead>
-        <tr><th rowspan="2">買った年</th><th rowspan="2" class="num">指数</th>{case_head}</tr>
-        <tr>{sub_head}</tr>
-      </thead>
-      {groups}
-    </table>
   </section>"""
 
 

@@ -17,7 +17,7 @@ def tables():
     summary = mod.summary_rows()
     page = mod.verdict_box(summary) + mod.year_table(summary)
     found = re.findall(r"<table>.*?</table>", page, flags=re.S)
-    assert len(found) == 2
+    assert len(found) == 3
     return found
 
 
@@ -35,16 +35,19 @@ def kind(attrs):
 
 
 def test_every_row_is_one_item(tables):
-    verdict, years = tables
+    verdict, *years = tables
     assert [[re.sub(r"<[^>]+>", "", t) for _g, _a, t in r][-3] for r in body_rows(verdict)] == [
         "現金で持つ", "指数を買う"] * 2
-    for row in body_rows(years):
-        assert row[0][0] == "th" and 'scope="row"' in row[0][1], row
-        assert all(tag == "td" for tag, _a, _t in row[1:]), row
+    for table in years:
+        for row in body_rows(table):
+            assert row[0][0] == "th" and 'scope="row"' in row[0][1], row
+            assert all(tag == "td" for tag, _a, _t in row[1:]), row
 
 
 def test_period_table_rows(tables):
     assert [r[0][2] for r in body_rows(tables[0]) if r[0][0] == "th"] == ["5年持つ", "10年持つ"]
+    assert [re.search(r"<caption>(.*?)</caption>", t)[1] for t in tables[1:]] == ["5年持つ", "10年持つ"]
+    assert [len(body_rows(t)) for t in tables[1:]] == [11, 6]
 
 
 def test_figures_are_right_judgements_centred_and_text_left(tables):

@@ -43,7 +43,7 @@ def table_rows(page):
     """{保有年数: {開始年: [セルの文字]}}"""
     return {window: {int(y): re.findall(r"<td[^>]*>([^<]*)</td>", cells)
                      for y, cells in re.findall(r'<tr><th scope="row">(\d{4})</th>(.*?)</tr>', body)}
-            for window, body in re.findall(r'<tbody><tr class="period"><th[^>]*>(\d+)年持つ</th></tr>(.*?)</tbody>', page)}
+            for window, body in re.findall(r'<caption>(\d+)年持つ</caption>.*?<tbody>(.*?)</tbody>', page, flags=re.S)}
 
 
 @pytest.fixture(scope="module")
