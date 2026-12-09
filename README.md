@@ -52,6 +52,8 @@ kako-jun の言葉（2026-12-09。「居間」は「今の」）:
 | [docs/prereg-simulation.md](docs/prereg-simulation.md) | 価格シミュレーション（事前登録 §5〜§10）の実装メモ・出力列・文書にない選び・再現手順（Issue #8 フェーズ2） |
 | [docs/simulation-results.md](docs/simulation-results.md) | 価格シミュレーションの結果・複数クラスの系列選びを直した改訂版（事前登録の判定表どおり。5 年「通らない」・10 年「通る」・全体「混在」。数字は紙面の検証欄にも載せる・有意性は主張しない） |
 | [docs/picks-us.md](docs/picks-us.md) | 年ごとの選定銘柄と直近の該当銘柄を後から再現するデータの定義（`scripts/build_picks_us.py`。事前登録の検証とは別。出力は `data/picks_us*.csv`、公開する価格は SEC の FTD。Issue #66） |
+| [docs/recalc-method.md](docs/recalc-method.md) | 株価が無かった会社も入れる「直した計算」の手法（成績を計算する前に固定。事前登録の後の追加分析。Issue #69） |
+| [docs/recalc-results.md](docs/recalc-results.md) | 直した計算の結果（`scripts/recalc_us.py`。事前登録の値と並べて段階ごとに表示。紙面には未反映） |
 | [scripts/prereg_simulation.py](scripts/prereg_simulation.py) | `fetch-universe`（母集団の価格・EPS・社名を `.cache/` に取得）と `compute`（コホート別の成績・(a)(b)(c)・感度分析・判定を計算。ネットワーク無し） |
 | [scripts/diag_outliers.py](scripts/diag_outliers.py) | フェーズ2の外れ値診断（成績 +1000% 超の銘柄・指定 CIK を除いた再計算・抽出回数・調整前後の比。Issue #17。主結果の CSV は書き換えない） |
 | [docs/prereg-simulation.md](docs/prereg-simulation.md#探索的改訂版issue-16・17事前登録後に見つかった不具合への対応) | 探索的・改訂版: `--series-rule listed_equity`（出力は `data/prereg_simulation_*_listed_equity.csv`）と `inventory-multiclass`（Issue #16） |

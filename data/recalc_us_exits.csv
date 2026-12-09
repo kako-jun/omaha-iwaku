@@ -1,0 +1,8 @@
+scope,category,n_companies,n_company_years,n_value_verified
+a_pass_unpriced,bankrupt,5,7,5
+a_pass_unpriced,acquired,50,139,50
+a_pass_unpriced,continued,31,90,0
+a_pass_unpriced,not_traded,12,33,0
+a_pass_unpriced,otc,0,0,0
+a_pass_unpriced,unknown,1,1,0
+a_pass_unpriced,not_listed_in_table,0,0,0
