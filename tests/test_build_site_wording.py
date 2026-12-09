@@ -7,7 +7,6 @@ import html as html_mod
 import importlib.util
 import json
 import re
-import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -98,32 +97,18 @@ def verdict_html(pages):
 def test_verdict_text_matches_cohort_csv(pages):
     mod = load_build_site()
     page = pages["index.html"]
-    rows = [r for r in mod.load_csv("prereg_simulation_cohorts.csv")
-            if r["version"] == "i" and r["status"] == "ok"]
-    sizes = [int(r["n_portfolio"]) for r in rows if r["window_years"] == "5"]
+    rows = [r for r in mod.load_csv("recalc_us_cohorts.csv")
+            if r["stage"] == "4_by_reason" and r["window_years"] == "5"]
+    sizes = [int(r["n_b_pass"]) for r in rows]
     assert f"年により{min(sizes)}〜{max(sizes)}社" in page
-    years = sorted(int(r["cohort_year"]) for r in rows if r["window_years"] == "5")
+    years = sorted(int(r["cohort_year"]) for r in rows)
     assert f"{years[0]}〜{years[-1]}年の毎年4月末" in page
-    for w in ("5", "10"):
-        rate = statistics.median(float(r["unjudged_rate"]) for r in rows if r["window_years"] == w)
-        assert 25 <= rate * 100 < 35  # 紙面の「約7割が対象」
-        if w == "5":  # 正確な値の正本は docs
-            doc = (Path(__file__).resolve().parent.parent / "docs" / "simulation-results.md").read_text(encoding="utf-8")
-            assert f"コホート間の中央値 {rate * 100:.1f}%" in doc
-    assert "当時の株価が分かった約7割の会社" in page
+    assert "約7割" not in page
 
 
-def test_missing_share_far_from_thirty_percent_stops_build(monkeypatch):
+def test_more_wins_than_half_stops_build():
     mod = load_build_site()
-    rows = mod.load_csv("prereg_simulation_verdict.csv")
-    original = mod.load_csv
-
-    def changed(name):
-        data = original(name)
-        if name == "prereg_simulation_cohorts.csv":
-            return [{**r, "unjudged_rate": "0.1"} if r["status"] == "ok" else r for r in data]
-        return data
-
-    monkeypatch.setattr(mod, "load_csv", changed)
+    summary = mod.summary_rows()
+    summary["4_by_reason", "5"]["n_wins"] = "6"
     with pytest.raises(ValueError):
-        mod.verdict_box(rows)
+        mod.verdict_box(summary)

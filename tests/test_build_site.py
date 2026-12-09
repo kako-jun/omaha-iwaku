@@ -122,7 +122,7 @@ def test_build_outputs_exist(built):
 def test_build_index_key_sections(index_html):
     for marker in ("The Omaha Iwaku", "オマハ曰く", 'class="verdict"', 'class="years"',
                    "From the Letters Themselves", "条件で選んだ株は、指数に勝てた？",
-                   "米国株の過去で調べた", "年により25〜53社",
+                   "米国株の過去で調べた", "年により34〜54社",
                    "ウォーレン・バフェット", "バークシャー・ハサウェイ（本社はオマハ）"):
         assert marker in index_html, marker
 
@@ -247,11 +247,15 @@ def verdict_section(index_html):
     return m.group(0)
 
 
-def test_verdict_states_wins_of_both_windows(verdict_section):
-    rows = {r["item"]: r for r in read_csv("prereg_simulation_verdict.csv") if r["scope"] == "included"}
-    w5, w10 = rows["window5"], rows["window10"]
-    assert (f"5年持つと{w5['n_valid']}回中{w5['n_wins']}回、"
-            f"10年持つと{w10['n_valid']}回中{w10['n_wins']}回、指数を上回った。") in verdict_section
+def test_verdict_states_the_result_of_every_case(verdict_section):
+    rows = [r for r in read_csv("recalc_us_summary.csv")
+            if r["version"] == "i" and r["stage"] in ("4_by_reason", "4s_proceeds_to_index")]
+    assert len(rows) == 4
+    assert "指数を上回った回は、どの場合も半分以下だった。" in verdict_section
+    for r in rows:
+        assert 2 * int(r["n_wins"]) <= int(r["n_valid"])
+        assert f'{r["n_valid"]}回中{r["n_wins"]}回' in verdict_section
+        assert f'{abs(float(r["median_excess"])) * 100:.1f}ポイント下' in verdict_section
 
 
 def test_page_carries_no_hedging_or_research_terms(index_html):
@@ -559,8 +563,8 @@ def test_v5_numeric_alignment_rules(index_html, css):
     assert css.count("font-variant-numeric: tabular-nums") >= 2
     assert re.search(r"td\.num, th\.num \{ text-align: right", css)
     verdict = re.search(r'<section class="verdict".*?</section>', index_html, flags=re.S).group(0)
-    assert '<td class="num">11回中7回</td><td class="num">2.9ポイント上</td>' in verdict
-    assert '<td class="num">16.3ポイント上</td>' in verdict
+    assert '<td class="num">11回中5回</td><td class="num">6.6ポイント下</td>' in verdict
+    assert '<td class="num">32.8ポイント下</td>' in verdict
 
 
 def test_all_full_dates_are_iso(index_html):

@@ -1,20 +1,20 @@
 # 年ごとの選定銘柄の再現（米国）
 
-Issue #66 のためのデータの定義。作るのは `scripts/build_picks_us.py`、出力は `data/picks_us*.csv`。件数の正本は CSV。
+Issue #66 のためのデータの定義。作るのは `scripts/build_picks_us.py`、出力は `data/picks_us*.csv`。件数の正本は CSV。**2011〜2021 年に載せる会社は、直した計算（[recalc-method.md](recalc-method.md)、Issue #69）の選定**。
 
 > 情報提供・教育目的の分析であり、投資助言ではありません。
 
 ## 位置づけ
 
 - **後からの再現**である。当時の提出書類に条件を後から当てはめたもので、その時点にこのサイトが掲載していた記録ではない。紙面でもそう書き、実際の掲載開始日以降の記録と区別する。
-- **事前登録の検証（[simulation-preregistration.md](simulation-preregistration.md)）とは別の追加データ**。判定・結論は変えない。
+- **事前登録の検証（[simulation-preregistration.md](simulation-preregistration.md)）の判定・結論は変えない**。
 - 凍結コードは変更せず、関数を呼ぶ。
 
 ## 対象日と PER の判定方法
 
 | 対象 | `per_basis` | PER の価格 | EPS の分割の補正 | 事前登録の対象 |
 | --- | --- | --- | --- | --- |
-| 2011〜2021 年の 4 月末 | `prereg_yahoo` | 検証と同じ（Yahoo） | 検証と同じ | 内 |
+| 2011〜2021 年の 4 月末 | `backtest` | 直した計算（Yahoo。無い会社は FTD） | 直した計算と同じ | 内 |
 | 2022〜2026 年の 4 月末 | `ftd` | SEC Fails-to-Deliver（FTD）。4 月末以前 15 日以内 | 10-K の提出後〜価格日の、裏付けのある分割 | 外 |
 | 直近（`kind=latest`、`as_of`） | `ftd` | FTD。`as_of` 以前 60 日以内。価格の日付は行ごと | 同上 | 外 |
 
@@ -25,19 +25,27 @@ Issue #66 のためのデータの定義。作るのは `scripts/build_picks_us.
 - 分割の前後どちらの基準か分からない場合と、裏付けの無い大きな段差をまたぐ場合は判定しない（`n_a_split_unknown`）。
 - 直近時点の財務は FSDS の 2026Q3 まで。それより後に 10-K を出した会社（過去の総資産が 10 億ドル以上）は companyfacts の値を足し、期末を月末に丸める。
 
-## 2011〜2021 年の一致の確認
+## 2011〜2021 年の選定（直した計算）
 
-`data/picks_us_check.csv` が `prereg_simulation_cohorts.csv`（主結果）との突き合わせ。全ての年で社数が一致し、成績の差は 0.001 ポイント未満。
+- 会社の一覧は `data/recalc_us_picks.csv`（`recalc_us.py compute` が書く）、母数と PER の中央値は `data/recalc_us_cohorts.csv` の段階 `4_by_reason`。
+- 指標と中央値は、借入を総額で判定し直した値（一部のタグだけの値は使わない）。
+- 上場を終えた会社・後継の株に移った会社（`data/recalc_events.csv`）は、載せる価格を上場を終えた日で打ち切り、後継の記号をつなぐ。2022 年以降と直近の判定には使わない。
+- 現行の対応表に無い会社の `ticker`・`ftd_symbol` は当時の FTD の記号（取れなければ空）。
+- `picks_us_coverage.csv` の 2011〜2021 年の行は直した計算の母数で、欠損の内訳の列は空。
+
+## 事前登録の再現の確認
+
+`data/picks_us_check.csv` が、事前登録の方法の再現と `prereg_simulation_cohorts.csv`（主結果）との突き合わせ（紙面の選定とは別）。全ての年で社数が一致し、成績の差は 0.001 ポイント未満。
 
 **2012 年の Hormel Foods だけは、事前登録の構成に合わせて戻している**（`PREREG_RESTORE`）。事前登録時の Hormel の PER は当時の中央値そのもの（16.70114912）で、「中央値以下」に入っていた。凍結コードで計算した Hormel の PER がこの中央値と一致し、34 社から他の 33 社を引いて逆算した 34 社目の成績も Hormel の成績と一致するので、構成に入っていたと確かめられる。価格を取り直すと比較対象の会社が 2 社減り、中央値が 16.69 に下がって境で外れる（同じ差は [simulation-results.md](simulation-results.md) の再取得版にもある）。2012 年の行の `per_median` は事前登録の値。`picks_us_check.csv` の `per_median_repro`・`n_pool_repro` は取り直しの値のままで、差が残る。凍結したコードとデータは変えていない。
 
-ティッカーと社名は取得時点の SEC の対応表の値で、当時のものではない。対応表に無い会社は 2011〜2021 年では選ばれないので、古い年ほど生存者側に偏る。欠損の内訳は `picks_us_coverage.csv`。
+ティッカーと社名は取得時点の SEC の対応表の値で、当時のものではない（対応表に無い会社は、最後の提出の社名）。事前登録の方法では、対応表に無い会社は選ばれない。
 
-**ティッカーの表示**: `ticker` は 2011〜2021 年は検証の規則（複数あれば辞書順の最初。会社の主な株でないことがある）、2022 年以降は FTD の表記（ハイフン無し。例 `BFB`）。紙面で現在の記号を出すなら `ftd_symbol` を使う。
+**ティッカーの表示**: `ticker` は 2011〜2021 年の対応表にある会社は事前登録の規則（複数あれば辞書順の最初。会社の主な株でないことがある）、2022 年以降は FTD の表記（ハイフン無し。例 `BFB`）。紙面で現在の記号を出すなら `ftd_symbol` を使う。
 
 ## 公開する価格（FTD）
 
-`data/` に書く株価は FTD の値だけ。Yahoo の価格・銘柄ごとのリターンはコミットしない（再配布の可否が未確認）。2011〜2021 年の行の `per_ftd`・`ftd_price` は**参考値**で、選定には使っていない（そのため中央値を少し上回る行がある。空欄もある）。
+`data/` に書く株価は FTD の値だけ。Yahoo の価格・銘柄ごとのリターンはコミットしない（再配布の可否が未確認）。2011〜2021 年の行の `per_ftd`・`ftd_price` は**参考値**で、選定に使った値とは限らない（そのため中央値を少し上回る行がある。空欄もある）。
 
 - 出所の表記: U.S. Securities and Exchange Commission, Fails-to-Deliver Data を加工。SEC はこのサイトに関与・推奨していない。
 - FTD の PRICE は**受渡日の前日の終値**で、受渡不履行がある日だけ行がある。SEC は他の情報源の終値との一致を保証していない。日付は受渡日の前の平日（休場日は考慮しない）。
@@ -65,13 +73,13 @@ Issue #66 のためのデータの定義。作るのは `scripts/build_picks_us.
 | `SPLIT_OVERRIDES` | 自動判定が拾えない分割（効力の日と比） | SEC の XBRL（分割比のタグ、後の提出での EPS の割り直し）と FTD の段差 |
 | `SPINOFF_CUTS` | 会社分離の境目 | 分離の事実（分けた会社と日付）。各社の開示の本文までは読んでいない |
 | `REAL_MOVES` | 保留になった段差のうち実際の値動き（2020 年 3 月の資源・サービス株の急落など） | 同じ時期の市場の出来事 |
-| `PREREG_RESTORE` | 事前登録の構成に戻す会社 | 上の「一致の確認」 |
+| `PREREG_RESTORE` | 事前登録の再現の構成に戻す会社 | 上の「再現の確認」 |
 | `data/us_debt_checked.csv` | 借入のタグが一部しか取れない（`debt_tag` が `(partial)`）会社の、期ごとの総額 | その期の 10-K の連結貸借対照表の借入・社債の行の合計（提出日・提出番号・行は CSV。1 行しか無くタグが総額そのものの会社は `basis=single_line_is_total`） |
 
 総額は、**その回の対象日までに提出された書類の値**を使う（`debt_tag=balance_sheet_checked`）。借入金・社債・住宅ローン子会社の借入枠・融資の原資の借入枠（買戻し条件付きを含む）・証券化の借入・保険のサープラス債の残高で、証券会社の担保付き資金調達・預金・預かり金・リースは含めない。
 
 - 2022 年以降の 4 月と直近: 総額に置き換えてから A 段を判定し直す。
-- 2011〜2021 年（事前登録の検証の対象）: 選定・中央値・成績は当時の集計のまま。載せる値だけ総額にする。総額が基準を超える会社は紙面に「基準超」と出す。
+- 2011〜2021 年: 直した計算と同じく、総額で A 段を判定し直し、一部のタグだけの値は使わない。
 - 推移（`picks_us_history.csv`）の借入は、一部のタグしか取れない期を空にする（`debt_tag` 列に取り方が残る）。総額を確かめた会社は確かめた期だけを出す。
 - 金融業以外の該当に `(partial)` の行が現れたら、テストが落ちる。同じように確かめて足す。
 
@@ -79,7 +87,7 @@ Issue #66 のためのデータの定義。作るのは `scripts/build_picks_us.
 
 ## 紙面での扱い（Issue #73）
 
-[site.md](site.md) の v24。紙面は後からの再現であることを年ごとの一覧に1回書く。`ticker` は出さず `ftd_symbol` を出す。`per_basis=prereg_yahoo` の行の `per_median` は Yahoo の株価から出た値なので出さない。借入の総額が基準を超える回（2011〜2021年だけ）は、一覧と条件の欄に「基準超」と出す。金融業の借入の倍率は条件の対象外として出し、`(partial)` の回は条件欄・図・表のどれにも出さない。`picks_us*.csv` を作り直したら、`data/site_dates.json` の日付も直す。
+[site.md](site.md) の v24・v25。紙面は後からの再現であることを年ごとの一覧に1回書く。`ticker` は出さず `ftd_symbol` を出す。`per_basis=backtest` の行の `per_median` は Yahoo の株価も使った値なので出さない。金融業の借入の倍率は条件の対象外として出し、`(partial)` の回は条件欄・図・表のどれにも出さない。`picks_us*.csv` を作り直したら、`data/site_dates.json` の日付も直す。
 
 ## 出力
 
@@ -91,7 +99,7 @@ Issue #66 のためのデータの定義。作るのは `scripts/build_picks_us.
 | `picks_us_prices.csv` | 一度でも選ばれた会社の四半期・選定月・直近の価格と、同じ日の SPY |
 | `picks_us_tracking.csv` | 会社ごとの価格の範囲、途切れ、補正した分割、保留の日付 |
 | `picks_us_coverage.csv` | 対象日ごとの母集団・欠損の内訳 |
-| `picks_us_check.csv` | 事前登録の結果との突き合わせ |
+| `picks_us_check.csv` | 事前登録の方法の再現と、事前登録の結果との突き合わせ |
 | `picks_us.meta.json` | 基準日・取得日・FTD の最新の価格日 |
 
 ## 実行
@@ -102,7 +110,7 @@ Issue #66 のためのデータの定義。作るのは `scripts/build_picks_us.
 uv run --with numpy python3 scripts/build_picks_us.py prepare
 uv run --with numpy python3 scripts/build_picks_us.py fetch-recent
 uv run --with numpy python3 scripts/build_picks_us.py fetch-verify
-uv run --with numpy python3 scripts/build_picks_us.py compute
+uv run --with numpy python3 scripts/build_picks_us.py compute          # data/recalc_us_*（recalc-results.md の「再現」）が先に要る
 uv run --with numpy python3 scripts/build_picks_us.py fetch-splits   # のあと compute をもう一度
 ```
 

@@ -211,18 +211,22 @@ def test_sec_403_stops_once_without_leaking_agent(tmp_path, monkeypatch):
     assert len(calls) == 1 and "secret-agent" not in str(e.value)
 
 
-def test_committed_picks_match_prereg_counts():
-    """生成済みの data/ が、事前登録の結果と同じ社数であること。"""
+def test_committed_picks_match_published_counts():
+    """生成済みの data/ の社数が、検証の年は直した計算、coverage はどの年も一覧と同じであること。"""
     path = os.path.join(bp.DATA, "picks_us.csv")
     if not os.path.exists(path):
         pytest.skip("data/picks_us.csv が無い")
     with open(path, encoding="utf-8") as f:
         picks = list(csv.DictReader(f))
-    with open(os.path.join(bp.DATA, "picks_us_check.csv"), encoding="utf-8") as f:
-        checks = list(csv.DictReader(f))
-    for c in checks:
-        n = sum(1 for p in picks if p["kind"] == "april" and p["cohort_year"] == c["cohort_year"])
-        assert n == int(c["n_portfolio_repro"])
+    with open(os.path.join(bp.DATA, "picks_us_coverage.csv"), encoding="utf-8") as f:
+        cover = list(csv.DictReader(f))
+    for c in cover:
+        n = sum(1 for p in picks if p["kind"] == c["kind"] and p["cohort_year"] == c["cohort_year"])
+        assert n == int(c["n_picks"])
+    selected, cohorts = bp.load_recalc()
+    assert sorted(cohorts) == bp.VERIFY_YEARS
+    for y, ciks in selected.items():
+        assert {int(p["cik"]) for p in picks if p["kind"] == "april" and p["cohort_year"] == str(y)} == ciks
 
 
 @pytest.mark.parametrize("cik, symbol, day, excluded", [
@@ -288,9 +292,7 @@ def test_committed_data_matches_prereg_including_2012():
     with open(os.path.join(bp.DATA, "picks_us_check.csv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     assert rows and all(r["n_match"] == "1" and r["return_match"] == "1" for r in rows)
-    with open(os.path.join(bp.DATA, "picks_us.csv"), encoding="utf-8") as f:
-        y2012 = [r["cik"] for r in csv.DictReader(f) if r["cohort_year"] == "2012"]
-    assert len(y2012) == 34 and "48465" in y2012
+    assert [r["n_portfolio_repro"] for r in rows if r["cohort_year"] == "2012"] == ["34", "34"]
 
 
 def test_checked_debt_replaces_only_matching_period_filed_in_time():

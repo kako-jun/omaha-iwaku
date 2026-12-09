@@ -1,6 +1,6 @@
 # 直した計算の結果（Issue #69）
 
-[手法](recalc-method.md)（成績を計算する前に固定）のとおり。**事前登録の後の追加分析（探索的）**で、[事前登録の結果](simulation-results.md)は書き換えていない。紙面はこの時点では変えていない。有意性は主張しない（開始年は重なり、独立ではない）。情報提供・教育目的で、投資助言ではない。
+[手法](recalc-method.md)（成績を計算する前に固定）のとおり。**事前登録の後の追加分析（探索的）**で、[事前登録の結果](simulation-results.md)は書き換えていない。紙面はこの値を載せる（「現金で持つ」＝段階 4、「指数を買う」＝感度の「受け取った額を S&P500 に入れ直す」。[site.md](site.md) の v25）。有意性は主張しない（開始年は重なり、独立ではない）。情報提供・教育目的で、投資助言ではない。
 
 ## 結論
 
@@ -133,6 +133,7 @@ uv run --with numpy python3 scripts/recalc_us.py extra         # 追加の版（
 | --- | --- |
 | `data/recalc_us_summary.csv` | 段階 × 版 × 窓の勝ち数・差の中央値・順位（T）・3 値 |
 | `data/recalc_us_cohorts.csv` | 段階 × 開始年 × 窓（版 (i)） |
+| `data/recalc_us_picks.csv` | 段階 4 で選んだ会社（開始年と CIK）。紙面の 2011〜2021 年の一覧の元 |
 | `data/recalc_us_exits.csv` | 仕分けの件数 |
 | `data/recalc_events.csv` | 手で確かめた出来事（入力。区分・日付・対価・提出番号） |
 | `data/recalc_us_extra.csv`・`_summary.csv` | 追加の版 |

@@ -1,8 +1,8 @@
-"""第一面の「投資開始年ごとの勝ち負け」の表（Issue #59）。
+"""第一面の「投資開始年ごとの勝ち負け」の表（Issue #59・#69）。
 
 観点:
-  転記    2011〜2021 の各行が (i) 版の CSV の累計リターン（%）と勝敗どおり
-  期間    5年は全開始年、10年は 2016 年開始まで。以降は「10年未経過」
+  転記    各行が直した計算の CSV の累計リターン（%）と勝敗どおり（現金・指数の2通り）
+  期間    5年は全開始年、10年は 2016 年開始まで
   勝敗    win 列と「勝ち・負け」の対応。超過の符号とも一致
   整合    開始年の数・勝った数・超過の中央値が検証欄の集計と一致し、
           合わなければビルドを止める
@@ -32,60 +32,56 @@ def read_csv(name):
         return list(csv.DictReader(f))
 
 
-COHORTS = {(int(r["cohort_year"]), r["window_years"]): r
-           for r in read_csv("prereg_simulation_cohorts.csv") if r["version"] == "i"}
-VERDICT = read_csv("prereg_simulation_verdict.csv")
+CASES = ("4_by_reason", "4s_proceeds_to_index")
+COHORTS = {(r["stage"], int(r["cohort_year"]), r["window_years"]): r
+           for r in read_csv("recalc_us_cohorts.csv")}
+SUMMARY = {(r["stage"], r["window_years"]): r
+           for r in read_csv("recalc_us_summary.csv") if r["version"] == "i"}
 
 
 def table_rows(page):
-    body = re.search(r"<tbody>(.*?)</tbody>", page, flags=re.S).group(1)
-    return {int(y): re.findall(r"<td([^>]*)>([^<]*)</td>", cells)
-            for y, cells in re.findall(r'<tr><th scope="row">(\d{4})</th>(.*?)</tr>', body)}
+    """{保有年数: {開始年: [セルの文字]}}"""
+    return {window: {int(y): re.findall(r"<td[^>]*>([^<]*)</td>", cells)
+                     for y, cells in re.findall(r'<tr><th scope="row">(\d{4})</th>(.*?)</tr>', body)}
+            for window, body in re.findall(r'<tbody><tr class="period"><th[^>]*>(\d+)年持つ</th></tr>(.*?)</tbody>', page)}
 
 
 @pytest.fixture(scope="module")
 def rows():
-    return table_rows(load_build_site().year_table(VERDICT))
+    mod = load_build_site()
+    return table_rows(mod.year_table(mod.summary_rows()))
 
 
 def test_values_match_the_cohort_csv(rows):
-    assert sorted(rows) == YEARS
-    for year in YEARS:
-        for window, offset in (("5", 0), ("10", 3)):
-            r = COHORTS[year, window]
-            if r["status"] != "ok":
-                continue
-            port, bench, result = (text for _attr, text in rows[year][offset:offset + 3])
-            assert port == f"{float(r['port_return']) * 100:+,.1f}", (year, window)
-            assert bench == f"{float(r['a_return']) * 100:+,.1f}", (year, window)
-            assert result == ("勝ち" if r["win"] == "1" else "負け"), (year, window)
-            assert (result == "勝ち") == (float(r["port_return"]) > float(r["a_return"]))
+    assert sorted(rows["5"]) == YEARS and sorted(rows["10"]) == list(range(2011, 2017))
+    for window, by_year in rows.items():
+        for year, cells in by_year.items():
+            assert cells[0] == f"{float(COHORTS[CASES[0], year, window]['a_return']) * 100:+,.1f}"
+            for i, stage in enumerate(CASES):
+                r = COHORTS[stage, year, window]
+                port, result = cells[1 + 2 * i:3 + 2 * i]
+                assert port == f"{float(r['port_return']) * 100:+,.1f}", (stage, year, window)
+                assert result == ("勝ち" if r["win"] == "1" else "負け"), (stage, year, window)
+                assert (result == "勝ち") == (float(r["port_return"]) > float(r["a_return"]))
 
 
-def test_ten_year_results_end_at_2016(rows):
-    assert [y for y in YEARS if len(rows[y]) == 6] == list(range(2011, 2017))
-    assert rows[2017][3:] == [(' class="pending" colspan="3" rowspan="5"', "10年未経過")]
-    assert all(len(rows[y]) == 3 for y in range(2018, 2022))
-
-
-@pytest.mark.parametrize("window,wins,total", [("5", 7, 11), ("10", 4, 6)])
-def test_results_agree_with_the_verdict_box(rows, window, wins, total):
-    offset = 0 if window == "5" else 3
-    shown = [rows[y][offset + 2][1] for y in YEARS if COHORTS[y, window]["status"] == "ok"]
+@pytest.mark.parametrize("i,window,wins,total", [(0, "5", 5, 11), (0, "10", 2, 6), (1, "5", 5, 11), (1, "10", 3, 6)])
+def test_results_agree_with_the_verdict_box(rows, i, window, wins, total):
+    shown = [cells[2 + 2 * i] for cells in rows[window].values()]
     assert (len(shown), shown.count("勝ち"), shown.count("負け")) == (total, wins, total - wins)
-    summary = next(r for r in VERDICT if r["scope"] == "included" and r["item"] == f"window{window}")
-    excess = [float(r["port_return"]) - float(r["a_return"])
-              for (_y, w), r in COHORTS.items() if w == window and r["status"] == "ok"]
-    assert statistics.median(excess) == pytest.approx(float(summary["median_excess"]), abs=1e-7)
+    excess = [float(r["port_return"]) - float(r["a_return"]) for (stage, _y, w), r in COHORTS.items()
+              if stage == CASES[i] and w == window and r["status"] == "ok"]
+    assert statistics.median(excess) == pytest.approx(float(SUMMARY[CASES[i], window]["median_excess"]), abs=1e-7)
 
 
 @pytest.mark.parametrize("column", ["n_wins", "n_valid"])
 def test_build_stops_when_the_table_and_the_summary_disagree(column):
-    changed = [dict(r) for r in VERDICT]
-    target = next(r for r in changed if r["scope"] == "included" and r["item"] == "window5")
+    mod = load_build_site()
+    changed = mod.summary_rows()
+    target = changed[CASES[0], "5"]
     target[column] = str(int(target[column]) - 1)
     with pytest.raises(ValueError):
-        load_build_site().year_table(changed)
+        mod.year_table(changed)
 
 
 def test_order_and_placement(tmp_path):

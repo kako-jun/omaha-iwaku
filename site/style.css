@@ -444,6 +444,7 @@ blockquote footer .source-link { white-space: nowrap; }
 .dialog-close { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px 0 6px 12px; }
 .company-detail h2 { margin: 6px 0 0; font-size: 24px; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
 .company-sub { margin: 2px 0 8px; font-size: 13px; }
+.company-after { margin: 0 0 8px; font-weight: 700; font-size: 14px; }
 .company-detail h3 { margin: 0 0 4px; font-size: 14px; }
 .company-detail .conditions tbody th { white-space: normal; }
 @media (max-width: 479px) { .company-detail .conditions { font-size: 11.5px; } }
@@ -503,22 +504,22 @@ a:focus-visible {
 /* ---------- Year-by-year results (Issue #59) ---------- */
 .years { margin: 14px 0 4px; border-top: 3px solid var(--ink); }
 .years h2 { margin: 4px 0 0; font-size: 18px; font-weight: 900; }
-.years p { margin: 0 0 6px; font-size: 12px; line-height: 1.4; line-break: strict; }
+.years ul { margin: 0 0 6px; padding-left: 1.4em; font-size: 12px; line-height: 1.4; line-break: strict; }
 .years th, .years td { padding: 2px 3px; white-space: nowrap; }
 .years thead th { text-align: right; }
 .years thead tr:first-child th:first-child { text-align: left; }
 .years thead tr + tr th { border-top-width: 1px; }
-.years thead th.group, .years .won, .years .lost, .years .pending,
-.years thead tr + tr th:nth-child(3n) { text-align: center; }
+.years thead th.group, .years .won, .years .lost,
+.years thead tr + tr th:nth-child(2n) { text-align: center; }
 .years tbody th { font-family: var(--num); font-weight: 700; }
-.years tbody tr:last-child th { border-bottom: 2px solid var(--ink); }
-/* The group divider between the two holding periods. */
-.years tbody td:nth-child(5), .years td.pending,
-.years thead th.group, .years thead tr + tr th:nth-child(4) { border-left: 1px solid var(--ink); }
+.years tbody .period th { text-align: left; border-top: 2px solid var(--ink); }
+.years tbody:last-child tr:last-child th { border-bottom: 2px solid var(--ink); }
+/* The group divider between the two ways of holding the proceeds. */
+.years tbody td:nth-child(3), .years tbody td:nth-child(5),
+.years thead th.group, .years thead tr + tr th:nth-child(2n + 1) { border-left: 1px solid var(--ink); }
 .years .won { font-weight: 700; }
 /* A loss is reversed out, so wins and losses can be told apart at a glance. */
 .years .lost { background: var(--ink); color: var(--paper); font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.years td.pending { border-bottom: 2px solid var(--ink); }
 @media (max-width: 359px) {
   .years table { font-size: 11px; }
   .years thead th { font-size: 10px; letter-spacing: 0; }
@@ -532,7 +533,9 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
 .verdict li { margin: 2px 0; font-size: 13.5px; }
 .verdict h3 { margin: 10px 0 2px; font-size: 15px; border-top: 1px solid var(--paper); padding-top: 6px; }
 .verdict tbody th { text-align: left; font-weight: 700; border-top: 1px solid var(--paper); }
-.verdict tbody tr:last-child th { border-bottom: 2px solid var(--paper); }
+.verdict tbody th[rowspan] { vertical-align: middle; border-bottom: 1px solid var(--paper); }
+.verdict tbody tr:nth-last-child(2) th { border-bottom: 2px solid var(--paper); }
+.verdict td.case, .verdict th.case { text-align: center; }
 /* The cells never wrap on their own; the column names break only where the
    markup says. */
 .verdict th, .verdict td { white-space: nowrap; }
