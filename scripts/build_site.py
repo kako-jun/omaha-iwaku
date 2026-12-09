@@ -19,6 +19,7 @@ import math
 import os
 import re
 import shutil
+import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -33,6 +34,8 @@ GUIDANCE = (
     "本紙は情報提供・教育を目的とした調査レポートであり、投資助言ではありません。"
     "個別銘柄の売買を勧めるものではありません。掲載している検証は過去のデータによるもので、将来を示すものではありません。"
 )
+
+JP_MIN_ROUNDS = 6  # 日本の検証は、有効な回がこれ未満なら勝ち負けの判定をしない（米国の事前登録 §10 と同じ）
 
 COUNTER_ID = "omaha-iwaku-c61dd68b"  # Nostalgic Counter の ID（site/counter.js と一致させる）
 
@@ -289,6 +292,15 @@ def summary_rows():
             for r in load_csv("recalc_us_summary.csv") if r["version"] == "i" and r["stage"] in dict(CASES)}
 
 
+FOUR_CONDITIONS = """<h3>4つの条件</h3>
+    <ul>
+      <li><b>よく稼ぐ</b>: 株主のお金に対する利益の割合（ROE）が上位4分の1</li>
+      <li><b>借金が少ない</b>: 株主のお金に比べた借金が、少ないほうの半分（銀行や保険などには当てはめない）</li>
+      <li><b>赤字がなく安定</b>: 直近5年（最低3年）に赤字がなく、利益の上下が小さいほうの半分</li>
+      <li><b>割高でない</b>: 株価が利益の何倍か（PER）が、低いほうの半分</li>
+    </ul>"""
+
+
 def verdict_box(summary):
     """米国株の検証欄（Issue #54・#60・#70・#69）。事実だけを書き、数字は CSV のまま。
 
@@ -330,13 +342,7 @@ def verdict_box(summary):
       <li>途中で買収された会社の代金は、現金のまま持つ場合と、指数を買う場合の2通りで計算する</li>
       <li>同じ日に指数を買った場合と、増え方を比べる（配当込み）。買い始めた年ごとに1回と数える</li>
     </ol>
-    <h3>4つの条件</h3>
-    <ul>
-      <li><b>よく稼ぐ</b>: 株主のお金に対する利益の割合（ROE）が上位4分の1</li>
-      <li><b>借金が少ない</b>: 株主のお金に比べた借金が、少ないほうの半分（銀行や保険などには当てはめない）</li>
-      <li><b>赤字がなく安定</b>: 直近5年（最低3年）に赤字がなく、利益の上下が小さいほうの半分</li>
-      <li><b>割高でない</b>: 株価が利益の何倍か（PER）が、低いほうの半分</li>
-    </ul>
+    {FOUR_CONDITIONS}
   </div>
 </section>"""
 
@@ -393,6 +399,82 @@ def year_table(summary):
   </section>"""
 
 
+def jp_cohorts():
+    return load_csv("japan_backtest_cohorts.csv")
+
+
+def jp_verdict_box(cohorts, meta):
+    """日本株の検証欄（Issue #54）。米国と同じ部品。回数が少ないので勝ち負けの回数と差の中央値だけを言う。"""
+    done = [r for r in cohorts if r["complete"] == "True" and int(r["evaluated"]) > 0]
+    n, wins = len(done), sum(r["win"] == "True" for r in done)
+    if n >= JP_MIN_ROUNDS:
+        raise ValueError(f"日本の検証が{JP_MIN_ROUNDS}回に届いた。判定の文を見直すこと")
+    gap = statistics.median(float(r["excess"]) for r in done) * 100
+    sizes = [int(r["selected"]) for r in done]
+    first, last = done[0]["cohort"], done[-1]["cohort"]
+    population = [int(r["population"]) for r in done]
+    return f"""
+<section class="verdict" aria-label="日本株の過去検証">
+  <h2>条件で選んだ株は、指数に勝てた？<span class="verdict-sub">日本株の過去で調べた</span></h2>
+  <div class="verdict-result">
+    <p class="verdict-lead">指数を上回った回は、{n}回中{wins}回だった。</p>
+    <table>
+      <thead><tr><th scope="col">持った<br>期間</th><th scope="col" class="num">指数に<br>勝った回数</th><th scope="col" class="num">指数との差<span class="verdict-note">（中央値）</span></th></tr></thead>
+      <tbody><tr><th scope="row">5年持つ</th><td class="num">{n}回中{wins}回</td><td class="num">{abs(gap):,.1f}ポイント{"上" if gap > 0 else "下"}</td></tr></tbody>
+    </table>
+    <p>指数とは、日本の株をまとめて買った場合（配当込みの TOPIX）。差は、5年間の増減率の差。</p>
+    <p>回数が{JP_MIN_ROUNDS}回に届かないので、「上回った」「傾向なし」の判定はしない。</p>
+  </div>
+  <div class="verdict-how">
+    <h3>調べ方</h3>
+    <ol>
+      <li>{first}〜{last}年の毎年3月31日に、その日までに出ていた有価証券報告書だけを使い、日本の大きな会社（総資産3,000億円以上、{min(population)}〜{max(population)}社）から、4条件に当てはまる会社を全部選ぶ（年により{min(sizes)}〜{max(sizes)}社）。借金の額が報告書から取れない会社は、当てはまらない扱い</li>
+      <li>同じ金額ずつ買い、5年持つ</li>
+      <li>途中で買収された会社は、買収の代金と配当で計算する。3月31日より前に上場を終えていた会社は、買えないので除く</li>
+      <li>同じ日に指数を買った場合と、増え方を比べる。買い始めた年ごとに1回と数える</li>
+    </ol>
+    {FOUR_CONDITIONS}
+  </div>
+</section>"""
+
+
+def jp_year_table(cohorts, today):
+    """日本株の、選んだ年ごとの勝ち負け。5年がたっていない年は「未評価」の行にして、毎年1行ずつ増やす。"""
+    by_year = {int(r["cohort"]): r for r in cohorts}
+    years = range(min(by_year), today.year + 1)
+
+    def row(y):
+        r = by_year.get(y)
+        if r is None or r["complete"] != "True" or int(r["evaluated"]) == 0:
+            return (f'<tr><th scope="row">{y}</th><td class="num">—</td><td class="num">—</td><td class="num">—</td>'
+                    f'<td class="num">—</td><td class="unrated">未評価</td></tr>')
+        win = r["win"] == "True"
+        return (f'<tr><th scope="row">{y}</th><td class="num">{r["evaluated"]}</td>'
+                f'<td class="num">{float(r["portfolio"]) * 100:+,.1f}</td><td class="num">{float(r["index"]) * 100:+,.1f}</td>'
+                f'<td class="num">{float(r["excess"]) * 100:+,.1f}</td>'
+                f'<td class="{"won" if win else "lost"}">{"勝ち" if win else "負け"}</td></tr>')
+
+    notes = ["指数（配当込みの TOPIX）と、4条件の会社の、5年間の増減率（%）", "社数は、成績を出せた会社の数"]
+    for r in cohorts:
+        k = int(r["selected"]) - int(r["evaluated"])
+        if k:
+            notes.append(f"{r['cohort']}年は、選んだ{r['selected']}社のうち{k}社を除いた"
+                         "（5年後の決算がまだ出ていない会社と、3月31日より前に上場を終えていた会社）")
+    not_yet = [y for y in years if y not in by_year]
+    if not_yet:
+        notes.append(f"{not_yet[0]}年以降は、5年がたっていないので評価していない（{not_yet[0] + 5}年から1年に1行ずつ増える）")
+    return f"""
+  <section class="years years-jp" aria-labelledby="jp-years-title">
+    <h2 id="jp-years-title">選んだ年ごとの勝ち負け</h2>
+    <table>
+      <caption>5年持つ</caption>
+      <thead><tr><th class="left">選んだ年<br>3月末</th><th class="num">社数</th><th class="num">4条件<br>5年の成績</th><th class="num">指数<br>5年の成績</th><th class="num">差<br>ポイント</th><th class="res">勝敗</th></tr></thead>
+      <tbody>{"".join(row(y) for y in years)}</tbody>
+    </table>
+    <ul>{"".join(f"<li>{n}</li>" for n in notes)}</ul>
+  </section>"""
+
+
 def scene_figure():
     # D1 対策: 初期 HTML の <img> には src を付けない。JS がランダムに選んだ1点だけが
     # 読み込まれ、最初に堀の絵が読まれてから差し替わる二重読み込みが起きない。
@@ -409,7 +491,7 @@ def scene_figure():
   </figure>"""
 
 
-def market_block(summary, picks):
+def market_block(summary, picks, checked):
     """市場ごとの面。タブは1組で、JS が無ければ2面を縦に並べて全部出す（Issue #73）。"""
     return f"""
   <div class="markets" id="markets">
@@ -422,6 +504,8 @@ def market_block(summary, picks):
   </section>
   <section class="market" id="japan">
   <h2 class="market-name">Japan — 日本株</h2>
+{jp_verdict_box(picks["bt_cohorts"], picks["bt_meta"])}
+{jp_year_table(picks["bt_cohorts"], checked)}
 {site_picks.jp_section(picks)}
   </section>
   </div>
@@ -540,13 +624,13 @@ def build_index(criteria, quotes, summary, picks, checked, updated):
   <p class="standfirst">米国の投資家ウォーレン・バフェットが、自ら率いる会社バークシャー・ハサウェイ（本社はオマハ）の株主に書いてきた手紙を読み解く</p>
     <ul>
       <li>手紙から、投資の基準を{len(criteria)}件取り出した（下の一覧。英語の原文つき）</li>
-      <li>その一部を4つの数値の条件にして、その条件で米国株を買っていたらどうなったかを調べた</li>
+      <li>その一部を4つの数値の条件にして、その条件で米国株と日本株を買っていたらどうなったかを調べた</li>
       <li>同じ条件に今当てはまる米国と日本の会社を載せる</li>
     </ul>
   </div>
 {scene_figure()}
   </div>
-{market_block(summary, picks)}
+{market_block(summary, picks, checked)}
   <div class="fold" aria-hidden="true"></div>
   <div class="section-head">
     <h2 class="section-title">The Criteria — From the Letters Themselves</h2>

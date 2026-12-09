@@ -98,7 +98,8 @@ def test_wording_of_detail_pages(out):
 
 
 def test_reconstruction_is_stated_once(page):
-    assert page.count("後から当てはめた再現") == 1
+    # 市場ごとに1回（米国・日本。Issue #54）
+    assert page.count("後から当てはめた再現") == 2
     assert "準備中" not in page
 
 
