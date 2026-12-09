@@ -378,7 +378,8 @@ kako の指摘（2026-12-09）: 以前は文字ももっとインクのように
 - 年ごとの選定銘柄（`jp_past_section`）: 年ごとに閉じた `<details>`、1行=1社（コード・会社名・5年の成績・配当込み TOPIX・差）。詳細ページは無く（行は `<tr data-past>`、リンクにしない）、成績の出ていない会社は「—」。選定は「当時の提出書類に4つの条件を後から当てはめた再現」と明記する。表の下に「その後」の行（買収・基準日前の上場廃止・期間未到来。文は `data/japan_backtest_delisted*.csv` から作り、対応する文が無い状態はビルドを止める）。会社名の「株式会社」は表の幅のため省く。
 - 表の配置: 文字は左、数字は右、勝ち負けは中央。数字は `japan_backtest_*.csv`、Yahoo 由来の値は使わない。出典（EDINET・PDL1.0）は `japan_backtest.meta.json` の文を日本の面の最後に1行。
 - 重量: 実測の総量（company/ を除く）は 779,913 bytes、行（`data-detail` と `data-past`）812。予算は「固定 580KB ＋ 1行 300 bytes × 行数」の式のままで、過去の選定の行も件数に入れた（`tests/test_build_site.py`）。テストは `tests/test_build_site_japan.py`。
-- 実ブラウザ（外部通信を遮断した Chromium）で、日本・米国タブの 1280px と 375px に横はみ出しが無いことを確認した。
+- 日本の検証欄は1行の表なので、1280px では表の高さを伸ばさない（`.market#japan .verdict-result table { flex: none; }`。`#japan` は `section.market` 自身の id なので、`.market #japan` では効かない）。実測は日本 69.6px（行 29.1px）、米国 155.4px（4行）。行の下の太罫は、行見出しにも引く。
+- 実ブラウザ（外部通信を遮断した Chromium）で、日本・米国タブの 1280px と 375px に横はみ出しが無いこと、1280px の検証欄で行が縦に伸びず下罫が全幅で引かれることを確認した。
 
 ## 訪問カウンタとバージョン
 

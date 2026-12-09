@@ -430,7 +430,7 @@ def jp_verdict_box(cohorts, meta):
     <ol>
       <li>{first}〜{last}年の毎年3月31日に、その日までに出ていた有価証券報告書だけを使い、日本の大きな会社（総資産3,000億円以上、{min(population)}〜{max(population)}社）から、4条件に当てはまる会社を全部選ぶ（年により{min(sizes)}〜{max(sizes)}社）。借金の額が報告書から取れない会社は、当てはまらない扱い</li>
       <li>同じ金額ずつ買い、5年持つ</li>
-      <li>途中で買収された会社は、買収の代金と配当で計算する。基準日より前に上場を終えていた会社は、買えないので除く</li>
+      <li>途中で買収された会社は、買収の代金と配当で計算する。3月31日より前に上場を終えていた会社は、買えないので除く</li>
       <li>同じ日に指数を買った場合と、増え方を比べる。買い始めた年ごとに1回と数える</li>
     </ol>
     {FOUR_CONDITIONS}
@@ -459,7 +459,7 @@ def jp_year_table(cohorts, today):
         k = int(r["selected"]) - int(r["evaluated"])
         if k:
             notes.append(f"{r['cohort']}年は、選んだ{r['selected']}社のうち{k}社を除いた"
-                         "（5年後の決算がまだ出ていない会社と、基準日より前に上場を終えていた会社）")
+                         "（5年後の決算がまだ出ていない会社と、3月31日より前に上場を終えていた会社）")
     not_yet = [y for y in years if y not in by_year]
     if not_yet:
         notes.append(f"{not_yet[0]}年以降は、5年がたっていないので評価していない（{not_yet[0] + 5}年から1年に1行ずつ増える）")

@@ -342,8 +342,11 @@ blockquote footer .source-link { white-space: nowrap; }
   .market .verdict p.verdict-lead { font-size: 24px; margin-top: 0; }
   .market .verdict-result table { flex: 1; font-size: 16px; }
   .market .verdict-result .verdict-note { font-size: 11px; }
-  .market #japan .verdict-result table { flex: none; }
+  .market#japan .verdict-result table { flex: none; }
 }
+
+/* Issue #54: the Japanese verdict has one row; its row head closes the table like the cells. */
+.market#japan .verdict-result tbody tr:last-child th { border-bottom: 2px solid var(--paper); }
 
 /* ---------- Market pages (Issue #73) ---------- */
 /* Section fronts, not buttons: nameplate type between rules; the chosen

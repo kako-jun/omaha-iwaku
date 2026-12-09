@@ -239,7 +239,7 @@ def past_after(pick, exits):
         return (f"{name}: {year_month(exit_['exit_date'])}、公開買付け（1株{num(exit_['cash_price']):,.0f}円）で上場を終えた。"
                 "成績は、この買付代金と配当で計算した")
     if pick["status"] == "unresolved" and exit_["reason"] == "before_base":
-        return (f"{name}: 基準日より前の{year_month(exit_['exit_date'])}に上場を終えていた。"
+        return (f"{name}: 3月31日より前の{year_month(exit_['exit_date'])}に上場を終えていた。"
                 "買えない会社なので、評価から除いた")
     raise ValueError(f"過去の選定の状態に対応する文が無い: {pick['name']} {pick['status']}")
 
