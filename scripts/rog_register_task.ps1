@@ -8,7 +8,9 @@ $action = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory $r
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Hours 8) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
+# Not $env:USERDOMAIN: over SSH it is WORKGROUP and registration fails (0x80070534).
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive
 Register-ScheduledTask -TaskName 'omaha-iwaku-edinet' -Action $action -Trigger $trigger `
     -Settings $settings -Principal $principal -Force | Out-Null
 Get-ScheduledTask -TaskName 'omaha-iwaku-edinet' | Format-List TaskName, State
