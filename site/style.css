@@ -342,6 +342,7 @@ blockquote footer .source-link { white-space: nowrap; }
   .market .verdict p.verdict-lead { font-size: 24px; margin-top: 0; }
   .market .verdict-result table { flex: 1; font-size: 16px; }
   .market .verdict-result .verdict-note { font-size: 11px; }
+  .market #japan .verdict-result table { flex: none; }
 }
 
 /* ---------- Market pages (Issue #73) ---------- */
@@ -396,10 +397,19 @@ blockquote footer .source-link { white-space: nowrap; }
 .picks-table .col-industry { width: 130px; }
 .picks-table .col-term { width: 110px; }
 .picks-jp .col-per { width: 80px; }
+/* Issue #54: the past picks of the Japanese page (one row per pick, no detail). */
+.picks-past .col-ret, .picks-past .col-idx, .picks-past .col-gap { width: 76px; }
+.picks-past .col-code { width: 60px; }
+.picks-past .pick-year .picks-table { margin-bottom: 4px; }
+.picks-past .after { margin: 0 0 12px; padding: 0; list-style: none; font-size: 12px; line-height: 1.5; line-break: strict; }
+.picks-past .after li { margin: 0; padding-left: 1.4em; text-indent: -1.4em; }
+.picks-past .after .after-head { padding-left: 0; text-indent: 0; font-weight: 700; }
 @media (max-width: 699px) {
   .picks-jp .col-industry, .picks-jp .col-term, .picks-jp .industry, .picks-jp .term { display: none; }
 }
 @media (max-width: 479px) {
+  .picks-past .col-ret, .picks-past .col-idx, .picks-past .col-gap { width: 52px; }
+  .picks-past .col-code { width: 44px; }
   .picks-table table { font-size: 11.5px; }
   .picks-table thead th { font-size: 10px; }
   .picks-table th, .picks-table td { padding-right: 3px; }
@@ -519,6 +529,11 @@ a:focus-visible {
 .years tbody td:nth-child(3), .years tbody td:nth-child(5),
 .years thead th.group, .years thead tr + tr th:nth-child(2n + 1) { border-left: 1px solid var(--ink); }
 .years .won { font-weight: 700; }
+/* Issue #54: the Japanese table has one block of columns, so no divider between them. */
+.years.years-jp tbody td, .years.years-jp thead th { border-left: 0; }
+.years-jp thead th.left { text-align: left; }
+.years-jp thead th.res, .years-jp .unrated { text-align: center; }
+.years-jp .unrated { font-size: 11px; }
 /* A loss is reversed out, so wins and losses can be told apart at a glance. */
 .years .lost { background: var(--ink); color: var(--paper); font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* Two periods side by side on a wide sheet; the notes fill the space under the shorter table. */
@@ -529,6 +544,8 @@ a:focus-visible {
   .years table:nth-of-type(1) { grid-column: 1; grid-row: 2 / span 2; }
   .years table:nth-of-type(2) { grid-column: 2; grid-row: 2; }
   .years ul { grid-column: 2; grid-row: 3; font-size: 13px; }
+  .years-jp table:nth-of-type(1) { grid-column: 1; grid-row: 2; }
+  .years-jp ul { grid-column: 2; grid-row: 2; }
 }
 @media (max-width: 359px) {
   .years table { font-size: 11px; }

@@ -54,7 +54,9 @@ SCENES = ("scene-moat.webp", "scene-mill.webp", "scene-shoes.webp",
 # Issue #73: 銘柄の一覧（JS が無くても読めるよう index.html に全件置く）と、会社ごとの詳細が増えた。
 # どちらも該当する会社の数で増えるので、予算は「固定分＋件数×1件分」にする（根拠は docs/site.md の v24）。
 # 会社の詳細（company/）は開いたときだけ読むので別枠。
-FRONT_BASE_BUDGET = 580 * 1024   # 一覧の行を除く第一面一式（実測 562,295 bytes）
+# Issue #54: 日本タブの総括（黒い箱・年ごとの表・過去の選定55行）を足した。過去の選定の行も件数に入れる
+# （`<tr data-past>`）。固定分は黒い箱・表の分の CSS と HTML だけ増えたので 580KB のまま。
+FRONT_BASE_BUDGET = 580 * 1024   # 一覧の行を除く第一面一式（実測の総量 779,913 bytes・行 812 のとき、予算は 580KB＋812×300）
 FRONT_ROW_BUDGET = 300           # 一覧の1行（実測の平均 259 bytes）
 DETAIL_FILE_BUDGET = 32 * 1024   # 詳細1件（実測の最大 19,881 bytes）
 DETAIL_AVERAGE_BUDGET = 20 * 1024  # 詳細の平均（実測 14,220 bytes）
@@ -443,7 +445,9 @@ def test_scene_budget(built, name):
 
 def test_total_dist_size_budget(built):
     total = sum(p.stat().st_size for p in built.rglob("*") if p.is_file() and p.parent.name != "company")
-    rows = (built / "index.html").read_text(encoding="utf-8").count("<tr data-detail=")
+    page = (built / "index.html").read_text(encoding="utf-8")
+    # 一覧の行（詳細つき）と、日本の過去の選定の行（Issue #54）。どちらも件数に比例させる
+    rows = page.count("<tr data-detail=") + page.count("<tr data-past>")
     assert rows > 0 and 0 < total <= FRONT_BASE_BUDGET + rows * FRONT_ROW_BUDGET, (total, rows)
     details = [p.stat().st_size for p in (built / "company").iterdir()]
     assert max(details) <= DETAIL_FILE_BUDGET, max(details)

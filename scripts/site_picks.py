@@ -67,6 +67,11 @@ def load(data_dir):
         "jp": rows("picks_japan.csv"),
         "jp_history": group(rows("picks_japan_history.csv"), "sec_code"),
         "jp_meta": meta("picks_japan.meta.json"),
+        "bt_cohorts": rows("japan_backtest_cohorts.csv"),
+        "bt_picks": group(rows("japan_backtest_picks.csv"), "cohort"),
+        "bt_exits": {r["edinet_code"]: r for r in
+                     rows("japan_backtest_delisted.csv") + rows("japan_backtest_delisted_variant.csv")},
+        "bt_meta": meta("japan_backtest.meta.json"),
     }
 
 
@@ -94,22 +99,27 @@ def month_ja(date):
 
 # ---------- 一覧 ----------
 
+NUM_COLUMNS = ("roe", "de", "per", "ret", "idx", "gap")  # 右寄せの列
+
+
 def table(columns, rows, caption):
     """columns は (class, 見出し)。rows は (詳細のパス, セルの HTML の列)。"""
     def cls(c):
-        return ' class="num"' if c in ("roe", "de", "per") else f' class="{c}"'
+        return ' class="num"' if c in NUM_COLUMNS else f' class="{c}"'
 
     # 列幅は見出しのセルに持たせる（<col> だと、狭い幅で列を隠したときに幅がずれる）
     head = "".join(
-        f'<th scope="col" class="col-{c}{" num" if c in ("roe", "de", "per") else ""}">{label}</th>'
+        f'<th scope="col" class="col-{c}{" num" if c in NUM_COLUMNS else ""}">{label}</th>'
         for c, label in columns)
     body = []
     for path, cells in rows:
+        # path が None の行は、詳細ページの無い行（過去の選定の結果）。リンクにしない
         tds = "".join(
             f"<td{cls(c)}>{cell}</td>" if c != "name" else
-            f'<th scope="row" class="name"><a href="{path}">{cell}</a></th>'
+            (f'<th scope="row" class="name"><a href="{path}">{cell}</a></th>' if path else
+             f'<th scope="row" class="name">{cell}</th>')
             for (c, _), cell in zip(columns, cells))
-        body.append(f'<tr data-detail="{path}">{tds}</tr>')
+        body.append(f'<tr data-detail="{path}">{tds}</tr>' if path else f"<tr data-past>{tds}</tr>")
     return (f'<table><caption class="sr-only">{esc(caption)}</caption>'
             f'<thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>')
 
@@ -197,7 +207,74 @@ def jp_section(data):
     </ul>
     <div class="picks-table">{table(JP_COLUMNS, items, "日本の直近の該当銘柄")}</div>
   </section>
+{jp_past_section(data)}
   <p class="source">{attribution_html(meta['attribution'])}</p>"""
+
+
+# ---------- 日本の過去の選定（Issue #54） ----------
+
+JP_PAST_COLUMNS = (("code", "コード"), ("name", "会社名"), ("ret", "5年の<br>成績"),
+                   ("idx", "配当込み<br>TOPIX"), ("gap", "差<br>ポイント"))
+
+
+def short_name(name):
+    """表の幅のため、会社名の「株式会社」を省く。"""
+    if name.startswith("株式会社") or name.endswith("株式会社"):
+        name = name.replace("株式会社", "", 1)
+    return name.strip(" \u3000")
+
+
+def signed(v, scale=100):
+    n = num(v)
+    return "—" if n is None else f"{n * scale:+,.1f}"
+
+
+def past_after(pick, exits):
+    """成績が出ていない選定に添える「その後」の1行。理由は data/japan_backtest_delisted*.csv。"""
+    name = short_name(pick["name"])
+    if pick["status"] == "not_reached":
+        return f"{name}: {year_month(pick['end'])}の決算が出たら評価する"
+    exit_ = exits[pick["edinet_code"]]
+    if pick["status"] == "cash":
+        return (f"{name}: {year_month(exit_['exit_date'])}、公開買付け（1株{num(exit_['cash_price']):,.0f}円）で上場を終えた。"
+                "成績は、この買付代金と配当で計算した")
+    if pick["status"] == "unresolved" and exit_["reason"] == "before_base":
+        return (f"{name}: 基準日より前の{year_month(exit_['exit_date'])}に上場を終えていた。"
+                "買えない会社なので、評価から除いた")
+    raise ValueError(f"過去の選定の状態に対応する文が無い: {pick['name']} {pick['status']}")
+
+
+def jp_past_table(picks):
+    items = [(None, [esc(jp_code({"sec_code": r["sec_code"]})), esc(short_name(r["name"])),
+                     signed(r["return"]), signed(r["index_return"] if r["return"] else ""), signed(r["excess"])])
+             for r in sorted(picks, key=lambda r: r["sec_code"])]
+    return f'<div class="picks-table">{table(JP_PAST_COLUMNS, items, "当時の条件に当てはまった会社と、5年後の成績")}</div>'
+
+
+def jp_past_section(data):
+    cohorts = {r["cohort"]: r for r in data["bt_cohorts"]}
+    blocks = []
+    for year, picks in sorted(data["bt_picks"].items()):
+        if int(cohorts[year]["selected"]) != len(picks):
+            raise ValueError(f"{year}年の選定の社数が集計と合わない")
+        after = [past_after(r, data["bt_exits"]) for r in sorted(picks, key=lambda r: r["sec_code"])
+                 if r["status"] != "end_report"]
+        notes = "".join(f"<li>{esc(a)}</li>" for a in after)
+        blocks.append(
+            f'<details class="pick-year"><summary>{year}年3月末 <span class="count">{len(picks)}社</span></summary>'
+            f'{jp_past_table(picks)}'
+            + (f'<ul class="after"><li class="after-head">その後</li>{notes}</ul>' if after else "")
+            + "</details>")
+    years = sorted(data["bt_picks"])
+    return f"""  <section class="picks picks-jp picks-past" aria-labelledby="jp-years-title">
+    <h3 id="jp-years-title">年ごとの選定銘柄 <span class="count">{years[0]}〜{years[-1]}年</span></h3>
+    <ul>
+      <li>当時の提出書類に4つの条件を後から当てはめた再現。その年にこのサイトが載せた一覧ではない</li>
+      <li>5年の成績と差は、上の検証の値。差は、配当込み TOPIX との差</li>
+      <li>2022年以降は、5年がたっていないので評価していない</li>
+    </ul>
+    <div class="pick-years">{"".join(blocks)}</div>
+  </section>"""
 
 
 # ---------- グラフ ----------
