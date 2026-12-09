@@ -1,0 +1,5 @@
+cohort,as_of,complete,population,selected,excluded_before_base,not_reached,with_end_report,delisted_resolved,unresolved,evaluated,portfolio,index,excess,win,excess_unresolved_total_loss,excess_unresolved_index,excess_survivors,population_survivors,population_excess,random_quantile
+2018,2018-03-31,True,580,10,0,0,10,0,0,10,-0.0827,0.3651,-0.4478,False,-0.4478,-0.4478,-0.4478,0.180104,-0.201941,0.062
+2019,2019-03-31,True,597,6,0,0,6,0,0,6,0.863667,0.962,-0.098333,False,-0.098333,-0.098333,-0.098333,0.74736,-0.196583,0.699
+2020,2020-03-31,True,611,15,0,0,15,0,0,15,1.124333,1.133867,-0.009533,False,-0.009533,-0.009533,-0.009533,1.231557,0.092093,0.523
+2021,2021-03-31,True,611,24,0,1,21,1,1,22,1.002141,1.022,-0.019859,False,-0.106909,-0.018996,0.012176,1.449302,0.416777,0.181
