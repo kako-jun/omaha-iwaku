@@ -108,3 +108,13 @@ def test_series_cutoff():
     assert r.series_cutoff(rows) == date(2016, 12, 16)
     assert r.series_cutoff(rows[:2]) == date(2017, 3, 31)
     assert r.series_cutoff([]) is None
+
+
+def test_spin_is_not_counted_twice():
+    splits = [(date(2015, 2, 12), date(2015, 2, 16), 2.0), (date(2016, 1, 4), date(2016, 1, 5), 2.0)]
+    assert r.drop_spin_splits(splits, [date(2015, 2, 9)]) == splits[1:]
+
+
+def test_paid_fills_periods_without_declared():
+    a, b = date(2012, 12, 31), date(2013, 12, 31)
+    assert r.merge_rates([(a, 1.0)], [(a, 0.9), (b, 1.2)]) == [(a, 1.0), (b, 1.2)]

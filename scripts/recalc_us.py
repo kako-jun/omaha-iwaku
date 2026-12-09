@@ -152,12 +152,24 @@ def series_cutoff(filings):
     return min(cuts) if cuts else None
 
 
+def drop_spin_splits(splits, spin_dates):
+    """確かめた会社分離の値下がりを分割と読んだものを捨てる（分けた会社の価値を二重に数えない）。"""
+    return [s for s in splits if all(abs((s[1] - d).days) > 14 for d in spin_dates)]
+
+
+def merge_rates(declared, paid):
+    """期間ごとに宣言を使い、宣言の無い期間は支払いで補う。"""
+    out = dict(paid)
+    out.update(dict(declared))
+    return sorted(out.items())
+
+
 def index_value(index, d):
     i = pc.last_bar_index(index["dates"], d)
     return psim.adj_back(index, i)
 
 
-def ftd_return(raw, splits, rates, F, E, event, mode, variant, index, acq_value, spin=None):
+def ftd_return(raw, splits, rates, F, E, event, mode, variant, index, acq_value, spin=None, gap_kind=None):
     """FTD の価格と配当の 1 社 1 窓の成績。raw: {日付: 終値}。event: dict|None（category, date）。
     戻り値 dict（ret, exit, verified, gap）。買値が無ければ None。"""
     dates = sorted(raw)
@@ -181,14 +193,15 @@ def ftd_return(raw, splits, rates, F, E, event, mode, variant, index, acq_value,
             elif ev["category"] == "acquired" and acq_value is not None:
                 value, out["verified"] = b.adjusted_close(acq_value, stop, splits), True
     elif (E - last).days > GAP_DAYS:
-        out["gap"], out["exit"], stop = True, "unknown", last
+        out["gap"], out["exit"], stop = True, gap_kind(last) if gap_kind else "unknown", last
     if mode == "reason" and variant == "unknown_zero" and out["exit"] and not out["verified"] \
             and out["exit"] in ("unknown", "otc"):
         value = 0.0
+    def factor(until):
+        return 1.0 if variant == "no_dividend" else reinvest_factor(rates, raw, dates, buy, until)
+    growth = value / adj[buy] * factor(stop)
     if spin and buy < spin[0] <= stop:                       # 分けた会社の株は受け取った時の価値（現金）で足す
-        value += b.adjusted_close(spin[1], spin[0], splits)
-    div = 1.0 if variant == "no_dividend" else reinvest_factor(rates, raw, dates, buy, stop)
-    growth = value / adj[buy] * div
+        growth += b.adjusted_close(spin[1], spin[0], splits) / adj[buy] * factor(spin[0])
     if variant == "to_index" and out["exit"]:
         growth *= index_value(index, E) / index_value(index, stop)
     out["ret"] = growth - 1.0
@@ -343,6 +356,18 @@ def fetch_extra(root):
 
 # ---------- 計算 ----------
 
+class SpinSteps(b.Steps):
+    events = {}
+
+    def get(self, cik):
+        splits, holds = super().get(cik)
+        spins = [d for c, d, _why in b.SPINOFF_CUTS if c == cik]
+        spin = (self.events.get(cik) or {}).get("spin")
+        if spin:
+            spins.append(spin[0])
+        return drop_spin_splits(splits, spins), holds
+
+
 class FtdSubset(b.Ftd):
     """b.Ftd と同じ読み方で、使う記号だけを持つ（全期間の全銘柄はメモリに載らない）。"""
 
@@ -414,7 +439,8 @@ class World:
         self._filings = {}
         self._chain_overrides()
         self._cut_gone(ciks)
-        self.steps = b.Steps(root, self.co, self.eps)
+        self.steps = SpinSteps(root, self.co, self.eps)
+        self.steps.events = self.events
 
     def _chain_overrides(self):
         """後継の記号を、自社の系列の後ろ（無ければ全期間）につなぐ。消えた日より後は使わない。"""
@@ -497,15 +523,13 @@ class World:
         return out
 
     def _own_rates(self, cik):
-        facts = []
+        by_tag = []
         for tag in DIV_TAGS:
             j = pc.load_json(xdir(self.root, "div", "%s_%d.json" % (tag, cik)))
             if j is None:
                 self.need["dividends"].add(cik)
-            rows = ((j or {}).get("units") or {}).get("USD/shares") or []
-            if rows and not facts:
-                facts = rows
-        return dividend_rates(facts)
+            by_tag.append(dividend_rates(((j or {}).get("units") or {}).get("USD/shares") or []))
+        return merge_rates(*by_tag)
 
     def same_security(self, series, splits, cik, F):
         """Yahoo の系列と FTD の価格が F の前後で一致するか（社名が合う FTD の行だけ）。"""
@@ -629,12 +653,11 @@ class World:
                 E = ctx["E"][h]
                 event = self.event_for(c, ctx["F_eff"], E)
                 r = ftd_return(raw, splits, rates, ctx["F_eff"], E, event, mode, variant, self.index,
-                               self.acquisition_value(event), self.spin_value(c))
+                               self.acquisition_value(event), self.spin_value(c),
+                               None if ev else lambda last, c=c: self.auto_category(c, last))
                 if r is None:
                     ok = False
                     break
-                if r["gap"] and not ev:
-                    r["exit"] = self.auto_category(c, max(d for d in raw if d <= E))
                 ret[h] = (r["ret"], False)
                 meta["h"][h] = r
             if ok:

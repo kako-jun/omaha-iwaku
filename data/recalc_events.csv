@@ -67,7 +67,7 @@ cik,company_name,category,event_date,yahoo_ticker,ftd_symbols,cash_per_share,sto
 1038205,BANK OF THE OZARKS INC,continued,,OZK,OZK,,,,,,,,0001564590-17-012994,2017-06 の持株会社の解消、のちに改称
 1043277,"C. H. ROBINSON WORLDWIDE, INC.",continued,,CHRW,,,,,,,,,,社名の照合だけで外れていた
 1045309,W R GRACE & CO,acquired,2021-09-22,,,70,,,2016-02-03,1,GCP,,0001140361-21-032086,
-1047122,RAYTHEON CO/,acquired,2020-04-06,,,,2.3348,RTX,,,,,0001193125-20-097237,完了は 2020-04-03。相手の株価は新記号の最初の日
+1047122,RAYTHEON CO/,acquired,2020-04-03,,,,2.3348,RTX,,,,,0001193125-20-097237,相手の株価は完了日（新記号の最初の日）
 1050825,STEELCASE INC,acquired,2025-12-11,,,7.2,0.2192,HNI,,,,,0001193125-25-315864,選択制。混合の対価で評価
 1105705,TIME WARNER INC.,acquired,2018-06-14,,,53.75,1.437,T,,,,,0000950157-18-000694,
 1109448,ALLIANCEBERNSTEIN L.P.,not_traded,,,,,,,,,,,,持分は非上場（上場は別会社）
