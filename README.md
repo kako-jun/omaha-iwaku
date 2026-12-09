@@ -97,5 +97,5 @@ uv run python3 scripts/japan_screen.py --records .cache/edinet/records-YYYY-MM-D
 ## テストの実行方法
 
 ```
-uv run --with pytest --with pillow --with numpy python3 -m pytest   # tests/（観点表は各テストの冒頭 docstring）。ネットワーク不使用
+uv run --with pytest --with pillow --with numpy python3 -m pytest   # tests/（観点表は各テストの冒頭 docstring）。ネットワーク不使用。素の `uv run pytest` は PIL が無く test_ink が落ちるので、この形で実行する
 ```

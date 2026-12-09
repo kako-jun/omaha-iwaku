@@ -1001,7 +1001,7 @@ def compute(root, as_of, out_dir):
     for i, (k, y, F) in enumerate(tg):
         if k == "april" and y in VERIFY_YEARS:
             continue                          # 事前登録の再現（下の突き合わせ）は当時の集計のまま
-        snaps = apply_checked_debt(fin[i][0], checked, F)
+        snaps = total_debt_snaps(fin[i][0], checked, F)
         fin[i] = (snaps, *pas.a_stage(snaps))
 
     verify_results = {y: {} for y in VERIFY_YEARS}

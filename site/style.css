@@ -506,6 +506,15 @@ a:focus-visible {
 .years h2 { margin: 4px 0 0; font-size: 18px; font-weight: 900; }
 .years ul { margin: 0 0 6px; padding-left: 1.4em; font-size: 12px; line-height: 1.4; line-break: strict; }
 .years th, .years td { padding: 2px 3px; white-space: nowrap; }
+/* A wide sheet would pull the figures far from their year: keep the table narrow enough to read along a row. */
+.years table { max-width: 560px; }
+@media (min-width: 1000px) {
+  /* The notes sit beside the table instead of leaving the right half empty. */
+  .years { display: grid; grid-template-columns: 560px minmax(0, 1fr); column-gap: 26px; align-items: start; }
+  .years h2 { grid-column: 1 / -1; }
+  .years table { grid-column: 1; grid-row: 2; }
+  .years ul { grid-column: 2; grid-row: 2; font-size: 14px; }
+}
 .years thead th { text-align: right; }
 .years thead tr:first-child th:first-child { text-align: left; }
 .years thead tr + tr th { border-top-width: 1px; }

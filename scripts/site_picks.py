@@ -156,7 +156,7 @@ def us_section(data):
     <h3 id="us-years-title">年ごとの選定銘柄 <span class="count">{first}〜{last}年</span></h3>
     <ul>
       <li>当時の提出書類に4つの条件を後から当てはめた再現。その年にこのサイトが載せた一覧ではない</li>
-      <li>2011〜2021年は上の検証の対象。表の PER は SEC が公開する株価による参考値で、選定に使った値と違うことがある</li>
+      <li>2011〜2021年は上の検証の対象。表の PER は SEC が公開する株価から計算した参考値</li>
       <li>2022年以降は検証の対象外</li>
       <li>行を選ぶと、指標の推移と、その後の株価が出る</li>
     </ul>
@@ -502,7 +502,7 @@ def us_detail(data, pick):
     when = (f"直近の該当銘柄（{pick['as_of']} 時点）" if latest
             else f"{pick['cohort_year']}年4月末の書類に条件を後から当てはめた再現")
     reference = ("" if pick["per_basis"] == "ftd"
-                 else "。PER は SEC が公開する株価による参考値で、選定に使った値と違うことがある")
+                 else "。PER は SEC が公開する株価から計算した参考値")
     symbol = f"{esc(pick['ftd_symbol'])}・" if pick["ftd_symbol"] else ""
     after = aftermath(data["us_events"], pick)
     after_line = f'<p class="company-after">{after}</p>' if after else ""

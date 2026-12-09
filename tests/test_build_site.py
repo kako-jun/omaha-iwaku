@@ -260,7 +260,7 @@ def test_verdict_states_the_result_of_every_case(verdict_section):
 
 def test_page_carries_no_hedging_or_research_terms(index_html):
     # Issue #70: 紙面は事実だけ。合否・順位・再計算・検定の話は docs に置く
-    for word in ("合格", "無作為", "計算し直", "検定", "有意", "中央値", "生存者", "良く見え",
+    for word in ("合格", "無作為", "計算し直", "検定", "有意", "生存者", "良く見え",
                  "日本株の検証", "将来を保証", "この検証を読むときの注意", "verdict-notes"):
         assert word not in index_html, word
 

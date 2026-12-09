@@ -317,7 +317,7 @@ def verdict_box(summary):
   <div class="verdict-result">
     <p class="verdict-lead">指数を上回った回は、どの場合も半分以下だった。</p>
     <table>
-      <thead><tr><th scope="col">持った<br>期間</th><th scope="col" class="case">買収で受け<br>取ったお金</th><th scope="col" class="num">指数に<br>勝った回数</th><th scope="col" class="num">指数との差<span class="verdict-note">まんなかの回</span></th></tr></thead>
+      <thead><tr><th scope="col">持った<br>期間</th><th scope="col" class="case">買収で受け<br>取ったお金</th><th scope="col" class="num">指数に<br>勝った回数</th><th scope="col" class="num">指数との差<span class="verdict-note">（中央値）</span></th></tr></thead>
       <tbody>{body}</tbody>
     </table>
     <p>指数とは、米国の代表的な500社をまとめて買った場合（S&amp;P500）。差は、持っていた期間全体の増減率の差。</p>

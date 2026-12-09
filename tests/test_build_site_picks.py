@@ -208,7 +208,7 @@ def test_fiscal_points_sit_on_their_year_ticks(out, data, title):
 def test_year_detail_says_it_is_a_reconstruction(out):
     page = (out / "company" / "us-21344-2011.html").read_text(encoding="utf-8")
     assert "2011年4月末の書類に条件を後から当てはめた再現" in page
-    assert "選定に使った値と違うことがある" in page and "条件の線" not in page
+    assert "SEC が公開する株価から計算した参考値" in page and "条件の線" not in page
 
 
 def test_condition_values_are_right_aligned(out):
