@@ -40,7 +40,7 @@ ERA = {"平成": 1988, "令和": 2018}
 PICK_FIELDS = ["cohort", "edinet_code", "sec_code", "name", "doc_id", "report_period_end", "roe", "debt_to_equity",
                "ni_cv", "per", "debt_check", "start", "end", "status", "end_doc_id", "return", "index_return", "excess",
                "note"]
-COHORT_FIELDS = ["cohort", "as_of", "complete", "population", "selected", "not_reached", "with_end_report",
+COHORT_FIELDS = ["cohort", "as_of", "complete", "population", "selected", "excluded_before_base", "not_reached", "with_end_report",
                  "delisted_resolved", "unresolved", "evaluated", "portfolio", "index", "excess", "win",
                  "excess_unresolved_total_loss", "excess_unresolved_index", "excess_survivors",
                  "population_survivors", "population_excess", "random_quantile"]
@@ -378,6 +378,10 @@ def resolve_delisted(store, code, start, end, info):
 def evaluate(store, code, as_of, report_end, index, delisted):
     """1 社の起点・終点・成績・指数。"""
     reports = store.reports.get(code, {})
+    info = delisted.get(code)
+    if info and info["reason"] == "before_base" and date.fromisoformat(info["exit_date"]) < as_of:
+        return {"start": "", "end": "", "end_doc_id": "", "return": "", "index_return": "", "excess": "",
+                "status": "excluded_before_base", "note": info["note"]}
     start, _ = start_date(reports, as_of, report_end)
     end = end_report(reports, start) if start in reports else None
     row = {"start": start.isoformat(), "end": "", "end_doc_id": "", "return": "", "index_return": "", "excess": "",
@@ -440,7 +444,9 @@ def run(cache, delisted_path):
                 if got["status"] == "end_report" and got["excess"] != "":
                     pool.append((r["edinet_code"], got["return"], got["excess"]))
             pool.sort()
-            cohort.update(selected=len(mine), **summarize(mine))
+            cohort.update(selected=sum(1 for p in mine if p["status"] != "excluded_before_base"),
+                          excluded_before_base=sum(1 for p in mine if p["status"] == "excluded_before_base"),
+                          **summarize(mine))
             n = cohort["with_end_report"]
             cohort["population_survivors"] = mean([x[1] for x in pool])
             cohort["population_excess"] = mean([x[2] for x in pool])

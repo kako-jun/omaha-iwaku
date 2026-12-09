@@ -1,0 +1,203 @@
+{
+  "documents_listed_until": "2026-12-08",
+  "attribution": "出典：EDINET閲覧（提出）サイト（https://disclosure2.edinet-fsa.go.jp/）、PDL1.0（https://www.digital.go.jp/resources/open_data/public_data_license_v1.0）。有価証券報告書の値をもとに omaha-iwaku が抽出・計算して作成（国が作成した未加工の情報ではありません）。",
+  "disclaimer": "情報提供・教育目的の分析であり、投資助言ではありません。個別銘柄の売買を勧めるものではありません。",
+  "screens": {
+    "2018": {
+      "n_records": 752,
+      "n_population": 580,
+      "n_financial": 159,
+      "n_excluded": {
+        "extract_error": 0,
+        "period_end_missing": 0,
+        "submitted_missing": 0,
+        "filed_after_as_of": 0,
+        "period_after_as_of": 0,
+        "stale_period": 0,
+        "period_length_missing": 0,
+        "irregular_period": 7,
+        "total_assets_missing": 1,
+        "below_size": 161,
+        "equity_missing": 2,
+        "non_positive_equity": 1,
+        "net_income_missing": 0
+      },
+      "missing": {
+        "debt_nonfinancial": 153,
+        "net_income_gap": 0,
+        "unapplied_amendment": 0,
+        "net_income_under_3_periods": 6,
+        "history_irregular": 10,
+        "history_unverified": 15,
+        "not_listed": 110,
+        "per_not_positive_or_missing": 87,
+        "no_sec_code": 110
+      },
+      "thresholds": {
+        "size_jpy": 300000000000,
+        "roe_quantile_min": 0.75,
+        "debt_to_equity_median": 0.4125832481495068,
+        "ni_cv_median": 0.27886722134356623,
+        "per_median": 14.48
+      },
+      "n_pass": {
+        "c07_roe": 145,
+        "c17_debt_nonfinancial": 134,
+        "c06_consistent": 273,
+        "a_stage": 23,
+        "c18_per": 227,
+        "all": 10
+      },
+      "n_debt_check": 0,
+      "complete": true,
+      "incomplete_reasons": []
+    },
+    "2019": {
+      "n_records": 747,
+      "n_population": 597,
+      "n_financial": 161,
+      "n_excluded": {
+        "extract_error": 0,
+        "period_end_missing": 0,
+        "submitted_missing": 0,
+        "filed_after_as_of": 0,
+        "period_after_as_of": 0,
+        "stale_period": 0,
+        "period_length_missing": 0,
+        "irregular_period": 3,
+        "total_assets_missing": 1,
+        "below_size": 142,
+        "equity_missing": 3,
+        "non_positive_equity": 0,
+        "net_income_missing": 1
+      },
+      "missing": {
+        "debt_nonfinancial": 177,
+        "net_income_gap": 1,
+        "unapplied_amendment": 0,
+        "net_income_under_3_periods": 6,
+        "history_irregular": 13,
+        "history_unverified": 16,
+        "not_listed": 77,
+        "per_not_positive_or_missing": 84,
+        "no_sec_code": 77
+      },
+      "thresholds": {
+        "size_jpy": 300000000000,
+        "roe_quantile_min": 0.75,
+        "debt_to_equity_median": 0.36305674161217444,
+        "ni_cv_median": 0.23667985882611106,
+        "per_median": 13.7
+      },
+      "n_pass": {
+        "c07_roe": 149,
+        "c17_debt_nonfinancial": 130,
+        "c06_consistent": 282,
+        "a_stage": 21,
+        "c18_per": 255,
+        "all": 6
+      },
+      "n_debt_check": 0,
+      "complete": true,
+      "incomplete_reasons": []
+    },
+    "2020": {
+      "n_records": 738,
+      "n_population": 611,
+      "n_financial": 159,
+      "n_excluded": {
+        "extract_error": 0,
+        "period_end_missing": 0,
+        "submitted_missing": 0,
+        "filed_after_as_of": 0,
+        "period_after_as_of": 0,
+        "stale_period": 0,
+        "period_length_missing": 0,
+        "irregular_period": 5,
+        "total_assets_missing": 0,
+        "below_size": 121,
+        "equity_missing": 0,
+        "non_positive_equity": 1,
+        "net_income_missing": 0
+      },
+      "missing": {
+        "debt_nonfinancial": 115,
+        "net_income_gap": 0,
+        "unapplied_amendment": 0,
+        "net_income_under_3_periods": 6,
+        "history_irregular": 13,
+        "history_unverified": 14,
+        "not_listed": 66,
+        "per_not_positive_or_missing": 90,
+        "no_sec_code": 66
+      },
+      "thresholds": {
+        "size_jpy": 300000000000,
+        "roe_quantile_min": 0.75,
+        "debt_to_equity_median": 0.39800902882278044,
+        "ni_cv_median": 0.23919364232370374,
+        "per_median": 13.3
+      },
+      "n_pass": {
+        "c07_roe": 153,
+        "c17_debt_nonfinancial": 169,
+        "c06_consistent": 292,
+        "a_stage": 34,
+        "c18_per": 263,
+        "all": 15
+      },
+      "n_debt_check": 0,
+      "complete": true,
+      "incomplete_reasons": []
+    },
+    "2021": {
+      "n_records": 730,
+      "n_population": 611,
+      "n_financial": 159,
+      "n_excluded": {
+        "extract_error": 0,
+        "period_end_missing": 0,
+        "submitted_missing": 0,
+        "filed_after_as_of": 0,
+        "period_after_as_of": 0,
+        "stale_period": 0,
+        "period_length_missing": 0,
+        "irregular_period": 3,
+        "total_assets_missing": 0,
+        "below_size": 116,
+        "equity_missing": 0,
+        "non_positive_equity": 0,
+        "net_income_missing": 0
+      },
+      "missing": {
+        "debt_nonfinancial": 94,
+        "net_income_gap": 0,
+        "unapplied_amendment": 0,
+        "net_income_under_3_periods": 4,
+        "history_irregular": 14,
+        "history_unverified": 11,
+        "not_listed": 66,
+        "per_not_positive_or_missing": 119,
+        "no_sec_code": 66
+      },
+      "thresholds": {
+        "size_jpy": 300000000000,
+        "roe_quantile_min": 0.75,
+        "debt_to_equity_median": 0.4410254189161521,
+        "ni_cv_median": 0.2500992299286417,
+        "per_median": 13.1
+      },
+      "n_pass": {
+        "c07_roe": 153,
+        "c17_debt_nonfinancial": 179,
+        "c06_consistent": 292,
+        "a_stage": 57,
+        "c18_per": 247,
+        "all": 24
+      },
+      "n_debt_check": 0,
+      "complete": true,
+      "incomplete_reasons": []
+    }
+  }
+}

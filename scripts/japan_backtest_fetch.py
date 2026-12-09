@@ -115,8 +115,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="日本株の過去検証の取得（Issue #54）")
     ap.add_argument("--cache", default=os.path.join(ef.ROOT, ".cache", "japan-backtest"))
     ap.add_argument("--end", type=date.fromisoformat, default=date(2026, 12, 8), help="書類一覧の最後の日")
+    ap.add_argument("--docs", nargs="+", help="書類管理番号を指定してその CSV だけを取る（上場廃止の計算で足りない書類用）")
     a = ap.parse_args(argv)
     client = ef.Client(ef.load_key())
+    if a.docs:
+        return 1 if download(client, a.cache, a.docs, "docs") else 0
     for day in ef.days_between(LIST_START, a.end):
         if ef.read_list(ef.list_path(a.cache, day)) is None:
             rows = client.document_list(day)
