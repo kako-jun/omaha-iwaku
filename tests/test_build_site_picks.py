@@ -144,9 +144,9 @@ def test_price_base_is_not_taken_from_far_after_the_selection():
 
 
 def test_prereg_per_median_is_not_published(out, data):
-    # prereg_yahoo の中央値は Yahoo の株価から出た値
+    # 検証の年の中央値は Yahoo の株価も使った値
     pick = data["us_years"]["2011"][0]
-    assert pick["per_basis"] == "prereg_yahoo"
+    assert pick["per_basis"] == "backtest"
     text = (out / site_picks.us_path(pick)).read_text(encoding="utf-8")
     assert f"{float(pick['per_median']):.1f}倍以下" not in text and "低いほうの半分" in text
 
@@ -208,7 +208,7 @@ def test_fiscal_points_sit_on_their_year_ticks(out, data, title):
 def test_year_detail_says_it_is_a_reconstruction(out):
     page = (out / "company" / "us-21344-2011.html").read_text(encoding="utf-8")
     assert "2011年4月末の書類に条件を後から当てはめた再現" in page
-    assert "選定には別の株価を使った" in page and "条件の線" not in page
+    assert "SEC が公開する株価から計算した参考値" in page and "条件の線" not in page
 
 
 def test_condition_values_are_right_aligned(out):
@@ -282,12 +282,49 @@ def test_detail_shows_the_same_debt_ratio_as_the_conditions():
         assert abs(float(at_ref["debt_to_equity"]) - float(row["debt_to_equity"])) < 1e-4, row["ticker"]
 
 
-def test_only_the_verification_years_can_list_a_company_over_the_debt_line():
-    over = [r for r in US if site_picks.over_debt_line(r)]
-    assert [(r["cohort_year"], r["ftd_symbol"]) for r in over] == [("2021", "ABR")]
-    assert over[0]["in_prereg_test"] == "1"
-    assert "基準超（当時の集計は借入の一部）" in site_picks.us_conditions(over[0])[1][2]
-    assert "基準超" in site_picks.de_cell(over[0])
+def test_no_listed_company_is_over_the_debt_line():
+    over = [(r["cohort_year"], r["ftd_symbol"]) for r in US
+            if r["financial_debt_rule_skipped"] == "0" and float(r["debt_to_equity"]) > float(r["debt_to_equity_median"]) + 5e-5]
+    assert over == []
+
+
+def test_verification_years_list_the_recalculated_selection():
+    recalc = {(r["cohort_year"], r["cik"]) for r in csv_rows("recalc_us_picks.csv")}
+    shown = {(r["cohort_year"], r["cik"]) for r in US if r["in_prereg_test"] == "1"}
+    assert shown == recalc
+    for r in csv_rows("recalc_us_cohorts.csv"):
+        if r["stage"] == "4_by_reason" and r["window_years"] == "5":
+            assert sum(y == r["cohort_year"] for y, _ in shown) == int(r["n_b_pass"])
+
+
+def test_detail_says_what_happened_afterwards():
+    data = site_picks.load(str(ROOT / "data"))
+    events = {"1": {"category": "acquired", "event_date": "2017-12-29", "dividend_cik": ""},
+              "2": {"category": "bankrupt", "event_date": "2023-03-17", "dividend_cik": ""},
+              "3": {"category": "continued", "event_date": "", "dividend_cik": "1"},
+              "4": {"category": "continued", "event_date": "", "dividend_cik": ""}}
+
+    def after(cik, as_of="2013-04-30"):
+        return site_picks.aftermath(events, {"cik": cik, "as_of": as_of})
+
+    assert after("1") == "その後: 2017年12月、買収・合併などで上場を終えた"
+    assert after("2") == "その後: 2023年3月、経営破綻した（倒産手続き）"
+    assert after("3") == "その後: 後継の持株会社が2017年12月、買収・合併などで上場を終えた"
+    assert after("4") == after("5") == after("1", "2018-04-30") == ""
+    gone = [r for rows in data["us_years"].values() for r in rows
+            if data["us_events"].get(r["cik"], {}).get("category") in ("acquired", "bankrupt")
+            and data["us_events"][r["cik"]]["event_date"] > r["as_of"]]
+    assert gone
+    for r in gone:
+        assert site_picks.aftermath(data["us_events"], r) in site_picks.us_detail(data, r)
+
+
+def test_published_prices_stop_when_the_company_stopped_trading():
+    ended = {r["cik"]: r["event_date"] for r in csv_rows("recalc_events.csv")
+             if r["category"] in ("acquired", "bankrupt") and r["event_date"]}
+    late = [(r["cik"], r["price_date"]) for r in csv_rows("picks_us_prices.csv")
+            if r["cik"] in ended and r["price_date"] > ended[r["cik"]]]
+    assert late == []
 
 
 def test_financial_company_shows_its_ratio_as_outside_the_condition():
@@ -296,6 +333,6 @@ def test_financial_company_shows_its_ratio_as_outside_the_condition():
     value, line = site_picks.us_conditions(row)[1][1:]
     assert value == f"{float(row['debt_to_equity']):.2f}倍" and "当てはめない" in line
     assert "負債÷自己資本・条件の対象外" in site_picks.us_detail(data, row)
-    partial = next(r for r in US if r["financial_debt_rule_skipped"] == "1" and "(partial)" in r["debt_tag"])
+    partial = next(r for r in US if r["financial_debt_rule_skipped"] == "1" and not r["debt_to_equity"])
     assert site_picks.us_conditions(partial)[1][1] == "—"
     assert "負債の値が提出書類から取れない" in site_picks.us_detail(data, partial)

@@ -60,14 +60,22 @@ COUNT_FIELDS = ["scope", "category", "n_companies", "n_company_years", "n_value_
 
 # ---------- 純粋関数 ----------
 
-def total_debt_snaps(snaps, checked, F):
-    """一部のタグだけの借入は使わない（確かめた総額があればそれ）。"""
-    out = {}
-    for c, s in snaps.items():
-        if str(s.get("debt_tag") or "").endswith("(partial)"):
-            s = dict(s, debt=None, debt_tag=None)
-        out[c] = s
-    return b.apply_checked_debt(out, checked, F)
+total_debt_snaps = b.total_debt_snaps
+
+
+def chain_overrides(co, ftd, events):
+    """後継の記号を、自社の系列の後ろ（無ければ全期間）につなぐ。消えた日より後は使わない。"""
+    for c, ev in events.items():
+        s = dict(co.series(c))
+        names = {n for _f, n in co.names.get(c, [])} | {co.title(c)}
+        for sym in ev["ftd_symbols"]:
+            last = max(s) if s else None
+            for d, p in ftd.px.get(sym, {}).items():
+                if (last is None or d > last) and any(b.name_ok(n, ftd.desc[sym][d]) for n in names):
+                    s[d] = (p, sym)
+        if ev["category"] in ("acquired", "bankrupt") and ev["date"]:
+            s = {d: v for d, v in s.items() if d <= ev["date"]}
+        co._memo[c] = s
 
 
 def dividend_rates(facts):
@@ -437,24 +445,10 @@ class World:
         self.ftd = self.co.ftd = FtdSubset(xdir(root, "ftd"), symbols)
         self._prepare_base(ciks)
         self._filings = {}
-        self._chain_overrides()
+        chain_overrides(self.co, self.ftd, self.events)
         self._cut_gone(ciks)
         self.steps = SpinSteps(root, self.co, self.eps)
         self.steps.events = self.events
-
-    def _chain_overrides(self):
-        """後継の記号を、自社の系列の後ろ（無ければ全期間）につなぐ。消えた日より後は使わない。"""
-        for c, ev in self.events.items():
-            s = dict(self.co.series(c))
-            names = {n for _f, n in self.co.names.get(c, [])} | {self.co.title(c)}
-            for sym in ev["ftd_symbols"]:
-                last = max(s) if s else None
-                for d, p in self.ftd.px.get(sym, {}).items():
-                    if (last is None or d > last) and any(b.name_ok(n, self.ftd.desc[sym][d]) for n in names):
-                        s[d] = (p, sym)
-            if ev["category"] in ("acquired", "bankrupt") and ev["date"]:
-                s = {d: v for d, v in s.items() if d <= ev["date"]}
-            self.co._memo[c] = s
 
     def _cut_gone(self, ciks):
         """手で確かめた表に無く、今の記号も無い会社の系列を、消えた日で打ち切る。"""
@@ -821,6 +815,9 @@ def compute(root, out_dir):
     write(os.path.join(out_dir, os.path.basename(OUT_COHORTS)), COHORT_FIELDS,
           [r for r in rows if r["version"] == "i"])
     write(os.path.join(out_dir, os.path.basename(OUT_SUMMARY)), SUMMARY_FIELDS, summary)
+    write(os.path.join(out_dir, os.path.basename(b.RECALC_PICKS)), ["cohort_year", "cik"],
+          [{"cohort_year": y, "cik": c} for y, c in
+           sorted({(r["cohort_year"], r["cik"]) for r in detail if r["stage"] == "4_by_reason"})])
     write(os.path.join(out_dir, os.path.basename(OUT_COUNTS)), COUNT_FIELDS, counts)
     write(xdir(root, "detail.csv"),
           ["stage", "cohort_year", "window_years", "cik", "name", "source", "ret", "exit", "verified"], detail)

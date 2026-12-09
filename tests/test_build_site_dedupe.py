@@ -58,15 +58,17 @@ def test_print_turns_guidance_bar_into_plain_text(css):
 
 
 # ---------- 米国株の検証欄 ----------
-def test_verdict_shows_one_row_per_window(index_html):
+def test_verdict_shows_one_row_per_window_and_case(index_html):
     outside = re.sub(r"<(details|noscript)\b.*?</\1>", "", index_html, flags=re.S)
     section = re.search(r'<section class="verdict".*?</section>', outside, flags=re.S).group(0)
     body = re.search(r"<tbody>(.*?)</tbody>", section, flags=re.S).group(1)
     rows = [[re.sub(r"<[^>]+>", " ", c).split() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", r)]
             for r in re.findall(r"<tr>(.*?)</tr>", body)]
     assert rows == [
-        [["5年持つ"], ["11回中7回"], ["2.9ポイント上"]],
-        [["10年持つ"], ["6回中4回"], ["16.3ポイント上"]]]
+        [["5年持つ"], ["現金で持つ"], ["11回中5回"], ["6.6ポイント下"]],
+        [["指数を買う"], ["11回中5回"], ["0.3ポイント下"]],
+        [["10年持つ"], ["現金で持つ"], ["6回中2回"], ["32.8ポイント下"]],
+        [["指数を買う"], ["6回中3回"], ["3.2ポイント下"]]]
 
 
 # ---------- 基準の一覧 ----------

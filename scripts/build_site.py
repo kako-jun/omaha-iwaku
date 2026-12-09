@@ -19,7 +19,6 @@ import math
 import os
 import re
 import shutil
-import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -273,50 +272,53 @@ def masthead(today):
 </header>"""
 
 
+# 紙面の検証は「直した計算」（docs/recalc-method.md、Issue #69）。買収で受け取ったお金の扱いごとの段階。
+CASES = (("4_by_reason", "現金で持つ"), ("4s_proceeds_to_index", "指数を買う"))
+WINDOWS = ("5", "10")
+
+
 def cohort_rows():
-    """事前登録の判定に使った (i) 版の行。"""
-    return [r for r in load_csv("prereg_simulation_cohorts.csv") if r["version"] == "i"]
+    """検証の開始年ごとの行。キーは (段階, 開始年, 保有年数)。"""
+    return {(r["stage"], int(r["cohort_year"]), r["window_years"]): r
+            for r in load_csv("recalc_us_cohorts.csv") if r["stage"] in dict(CASES)}
 
 
-def included(rows):
-    return {r["item"]: r for r in rows if r["scope"] == "included"}
+def summary_rows():
+    """検証の集計。キーは (段階, 保有年数)。主結果の (i) 版だけ。"""
+    return {(r["stage"], r["window_years"]): r
+            for r in load_csv("recalc_us_summary.csv") if r["version"] == "i" and r["stage"] in dict(CASES)}
 
 
-def verdict_box(verdict_rows):
-    """米国株の検証欄（Issue #54・#60・#70）。事実だけを書き、数字は CSV のまま。
+def verdict_box(summary):
+    """米国株の検証欄（Issue #54・#60・#70・#69）。事実だけを書き、数字は CSV のまま。
 
-    合否・無作為との順位・再計算の結果は docs/simulation-results.md にだけ置く。
+    合否・無作為との順位・計算を直した経緯は docs にだけ置く。
     """
-    inc = included(verdict_rows)
-    w5, w10 = inc["window5"], inc["window10"]
-    rows = cohort_rows()
-    five = [r for r in rows if r["window_years"] == "5"]
-    sizes = [int(r["n_portfolio"]) for r in five]
-    years = sorted(int(r["cohort_year"]) for r in five)
-    # 「約7割が対象」は未判定率の中央値（約3割）の裏返し。データが変われば文を書き直す
-    for window in ("5", "10"):
-        missing = statistics.median(
-            float(r["unjudged_rate"]) for r in rows
-            if r["window_years"] == window and r["status"] == "ok")
-        if not 0.25 <= missing < 0.35:
-            raise ValueError("当時の株価が分かった会社が約7割でなくなった。検証欄の文を書き直すこと")
+    got = [summary[stage, w] for w in WINDOWS for stage, _ in CASES]
+    # 見出し下の文は結果の言い切りなので、データが変われば書き直す
+    if any(2 * int(r["n_wins"]) > int(r["n_valid"]) for r in got):
+        raise ValueError("指数を上回った回が半分を超えた。検証欄の文を書き直すこと")
+    first = [r for (stage, _, w), r in cohort_rows().items() if stage == CASES[0][0] and w == "5"]
+    sizes = [int(r["n_b_pass"]) for r in first]
+    years = sorted(int(r["cohort_year"]) for r in first)
 
-    def wins(r):
-        return f"{r['n_valid']}回中{r['n_wins']}回"
-
-    def row(label, r):
+    def row(window, stage, label):
+        r = summary[stage, window]
         gap = float(r["median_excess"]) * 100
-        return (f'<tr><th scope="row">{label}</th><td class="num">{wins(r)}</td>'
+        head = (f'<th scope="rowgroup" rowspan="{len(CASES)}">{window}年持つ</th>'
+                if stage == CASES[0][0] else "")
+        return (f'<tr>{head}<td class="case">{label}</td><td class="num">{r["n_valid"]}回中{r["n_wins"]}回</td>'
                 f'<td class="num">{abs(gap):,.1f}ポイント{"上" if gap > 0 else "下"}</td></tr>')
 
+    body = "".join(row(w, stage, label) for w in WINDOWS for stage, label in CASES)
     return f"""
 <section class="verdict" aria-label="米国株の検証">
   <h2>条件で選んだ株は、指数に勝てた？<span class="verdict-sub">米国株の過去で調べた</span></h2>
   <div class="verdict-result">
-    <p class="verdict-lead">5年持つと{wins(w5)}、10年持つと{wins(w10)}、指数を上回った。</p>
+    <p class="verdict-lead">指数を上回った回は、どの場合も半分以下だった。</p>
     <table>
-      <thead><tr><th scope="col">持った期間</th><th scope="col" class="num">指数に<br>勝った回数</th><th scope="col" class="num">指数との差<span class="verdict-note">まんなかの回</span></th></tr></thead>
-      <tbody>{row("5年持つ", w5)}{row("10年持つ", w10)}</tbody>
+      <thead><tr><th scope="col">持った<br>期間</th><th scope="col" class="case">買収で受け<br>取ったお金</th><th scope="col" class="num">指数に<br>勝った回数</th><th scope="col" class="num">指数との差<span class="verdict-note">（中央値）</span></th></tr></thead>
+      <tbody>{body}</tbody>
     </table>
     <p>指数とは、米国の代表的な500社をまとめて買った場合（S&amp;P500）。差は、持っていた期間全体の増減率の差。</p>
   </div>
@@ -324,10 +326,10 @@ def verdict_box(verdict_rows):
     <h3>調べ方</h3>
     <ol>
       <li>{years[0]}〜{years[-1]}年の毎年4月末に、米国の大きな会社（総資産20億ドル以上）から、4条件に当てはまる会社を全部選ぶ（年により{min(sizes)}〜{max(sizes)}社）</li>
-      <li>同じ金額ずつ買い、5年か10年そのまま持つ</li>
+      <li>同じ金額ずつ買い、5年か10年持つ。倒産した会社は0円にする</li>
+      <li>途中で買収された会社の代金は、現金のまま持つ場合と、指数を買う場合の2通りで計算する</li>
       <li>同じ日に指数を買った場合と、増え方を比べる（配当込み）。買い始めた年ごとに1回と数える</li>
     </ol>
-    <p>対象は、当時の株価が分かった約7割の会社。</p>
     <h3>4つの条件</h3>
     <ul>
       <li><b>よく稼ぐ</b>: 株主のお金に対する利益の割合（ROE）が上位4分の1</li>
@@ -339,52 +341,55 @@ def verdict_box(verdict_rows):
 </section>"""
 
 
-def year_table(verdict_rows):
-    """投資開始年ごとの勝ち負け（Issue #59）。事前登録の判定に使った (i) 版。
+def year_table(summary):
+    """投資開始年ごとの勝ち負け（Issue #59・#69）。1行は1つの保有年数と買った年。
 
     値は期間累計のリターン（%）。勝ち負けは CSV の win 列で、開始年の数と
     勝った数が検証欄の集計と合わなければビルドを止める。
     """
-    rows = {(int(r["cohort_year"]), r["window_years"]): r for r in cohort_rows()}
-    years = sorted({y for y, _ in rows})
-    for r in verdict_rows:
-        if r["scope"] != "included" or r["item"] == "overall":
-            continue
-        window = r["item"].removeprefix("window")
-        done = [rows[y, window] for y in years if rows[y, window]["status"] == "ok"]
-        if (len(done), sum(x["win"] == "1" for x in done)) != (int(r["n_valid"]), int(r["n_wins"])):
-            raise ValueError(f"{window}年保有の開始年ごとの結果が検証欄の集計と合わない")
-    pending = [y for y in years if rows[y, "10"]["status"] == "horizon_not_reached"]
+    rows = cohort_rows()
+    years = sorted({y for _, y, _ in rows})
+    done = {w: [y for y in years if rows[CASES[0][0], y, w]["status"] == "ok"] for w in WINDOWS}
+    for stage, _ in CASES:
+        for w in WINDOWS:
+            got = [rows[stage, y, w] for y in years if rows[stage, y, w]["status"] == "ok"]
+            r = summary[stage, w]
+            if (len(got), sum(x["win"] == "1" for x in got)) != (int(r["n_valid"]), int(r["n_wins"])):
+                raise ValueError(f"{w}年保有の開始年ごとの結果が検証欄の集計と合わない")
+
+    def percent(v):
+        return f'<td class="num">{float(v) * 100:+,.1f}</td>'
 
     def cells(r):
         win = r["win"] == "1"
-        return (
-            "".join(f'<td class="num">{float(r[k]) * 100:+,.1f}</td>'
-                    for k in ("port_return", "a_return"))
-            + f'<td class="{"won" if win else "lost"}">{"勝ち" if win else "負け"}</td>'
-        )
+        return percent(r["port_return"]) + f'<td class="{"won" if win else "lost"}">{"勝ち" if win else "負け"}</td>'
 
-    body = []
-    for y in years:
-        if y not in pending:
-            ten = cells(rows[y, "10"])
-        elif y == pending[0]:
-            ten = f'<td class="pending" colspan="3" rowspan="{len(pending)}">10年未経過</td>'
-        else:
-            ten = ""
-        body.append(f'<tr><th scope="row">{y}</th>{cells(rows[y, "5"])}{ten}</tr>')
-    sub_head = '<th class="num">4条件</th><th class="num">指数</th><th>勝敗</th>'
+    case_head = "".join(f'<th class="group" colspan="2">{label}</th>' for _, label in CASES)
+    sub_head = '<th class="num">4条件</th><th>勝敗</th>' * len(CASES)
+
+    def one(w):
+        body = "".join(
+            f'<tr><th scope="row">{y}</th>{percent(rows[CASES[0][0], y, w]["a_return"])}'
+            + "".join(cells(rows[stage, y, w]) for stage, _ in CASES) + "</tr>" for y in done[w])
+        return f"""
+    <table>
+      <caption>{w}年持つ</caption>
+      <thead>
+        <tr><th rowspan="2">買った年</th><th rowspan="2" class="num">指数</th>{case_head}</tr>
+        <tr>{sub_head}</tr>
+      </thead>
+      <tbody>{body}</tbody>
+    </table>"""
+
+    ten = done["10"]
     return f"""
   <section class="years" aria-labelledby="years-title">
-    <h2 id="years-title">買い始めた年ごとの勝ち負け</h2>
-    <p>4条件の会社と指数（S&amp;P500）の、持っていた期間全体の増減率（%、配当込み）</p>
-    <table>
-      <thead>
-        <tr><th rowspan="2">買った年</th><th class="group" colspan="3">5年持つ</th><th class="group" colspan="3">10年持つ</th></tr>
-        <tr>{sub_head}{sub_head}</tr>
-      </thead>
-      <tbody>{"".join(body)}</tbody>
-    </table>
+    <h2 id="years-title">買い始めた年ごとの勝ち負け</h2>{one("5")}{one("10")}
+    <ul>
+      <li>指数（S&amp;P500）と4条件の会社の、持っていた期間全体の増減率（%、配当込み）</li>
+      <li>「現金で持つ」「指数を買う」は、買収で受け取ったお金の扱い</li>
+      <li>10年持つは、10年たった{ten[0]}〜{ten[-1]}年</li>
+    </ul>
   </section>"""
 
 
@@ -404,15 +409,15 @@ def scene_figure():
   </figure>"""
 
 
-def market_block(verdict_rows, picks):
+def market_block(summary, picks):
     """市場ごとの面。タブは1組で、JS が無ければ2面を縦に並べて全部出す（Issue #73）。"""
     return f"""
   <div class="markets" id="markets">
   <nav class="market-tabs" aria-label="市場" hidden><a href="#us"><span class="tab-en">United States</span><span class="tab-ja">米国株</span></a><a href="#japan"><span class="tab-en">Japan</span><span class="tab-ja">日本株</span></a></nav>
   <section class="market" id="us">
   <h2 class="market-name">United States — 米国株</h2>
-{verdict_box(verdict_rows)}
-{year_table(verdict_rows)}
+{verdict_box(summary)}
+{year_table(summary)}
 {site_picks.us_section(picks)}
   </section>
   <section class="market" id="japan">
@@ -522,7 +527,7 @@ def quote_index(criteria, by):
     return "".join(out)
 
 
-def build_index(criteria, quotes, verdict_rows, picks, checked, updated):
+def build_index(criteria, quotes, summary, picks, checked, updated):
     by = quotes_by_criterion(quotes)
     quote_blocks = quote_index(criteria, by)
     return f"""{page_head("The Omaha Iwaku — A Research Paper Built from the Letters")}
@@ -541,7 +546,7 @@ def build_index(criteria, quotes, verdict_rows, picks, checked, updated):
   </div>
 {scene_figure()}
   </div>
-{market_block(verdict_rows, picks)}
+{market_block(summary, picks)}
   <div class="fold" aria-hidden="true"></div>
   <div class="section-head">
     <h2 class="section-title">The Criteria — From the Letters Themselves</h2>
@@ -660,7 +665,7 @@ def main(argv=None):
     refs = write_static(out)
 
     page = build_index(load_csv("criteria.csv"), load_csv("quotes.csv"),
-                       load_csv("prereg_simulation_verdict.csv"), picks, checked, updated)
+                       summary_rows(), picks, checked, updated)
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(version_refs(page, refs))
 

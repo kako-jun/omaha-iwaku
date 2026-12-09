@@ -1,8 +1,8 @@
 """紙面の銘柄の部分: 一覧の表と、会社ごとの詳細ページ（Issue #66・#73）。build_site.py が呼ぶ。
 
 数値の正本は data/picks_us*.csv（定義は docs/picks-us.md）と data/picks_japan*（docs/japan-screen.md）。
-公開してよい株価は SEC の Fails-to-Deliver（FTD）由来だけなので、per_basis=prereg_yahoo の
-中央値（Yahoo の株価から計算した値）は出さない。
+公開してよい株価は SEC の Fails-to-Deliver（FTD）由来だけなので、per_basis=backtest の
+中央値（Yahoo の株価も使って計算した値）は出さない。
 """
 import csv
 import datetime
@@ -62,6 +62,7 @@ def load(data_dir):
         "us_history": group(rows("picks_us_history.csv"), "cik"),
         "us_per": group(rows("picks_us_per.csv"), "cik"),
         "us_prices": group(rows("picks_us_prices.csv"), "cik"),
+        "us_events": {r["cik"]: r for r in rows("recalc_events.csv")},
         "us_meta": meta("picks_us.meta.json"),
         "jp": rows("picks_japan.csv"),
         "jp_history": group(rows("picks_japan_history.csv"), "sec_code"),
@@ -117,17 +118,10 @@ US_COLUMNS = (("code", "記号"), ("name", "会社名"), ("roe", "ROE"),
               ("de", "負債÷<br>自己資本"), ("per", "PER"))
 
 
-def over_debt_line(r):
-    """確かめた総額では借入の基準を超える回。事前登録の年は当時の集計で選んだまま載せている。"""
-    de, line = num(r["debt_to_equity"]), num(r["debt_to_equity_median"])
-    return r["financial_debt_rule_skipped"] != "1" and de is not None and line is not None and de > line
-
-
 def de_cell(r):
     if r["financial_debt_rule_skipped"] == "1":
         return '<span class="state">対象外</span>'
-    over = '<span class="state">基準超</span>' if over_debt_line(r) else ""
-    return fmt(r["debt_to_equity"], ".2f") + over
+    return fmt(r["debt_to_equity"], ".2f")
 
 
 def us_table(rows, caption):
@@ -162,7 +156,7 @@ def us_section(data):
     <h3 id="us-years-title">年ごとの選定銘柄 <span class="count">{first}〜{last}年</span></h3>
     <ul>
       <li>当時の提出書類に4つの条件を後から当てはめた再現。その年にこのサイトが載せた一覧ではない</li>
-      <li>2011〜2021年は上の検証の対象。表の PER は SEC が公開する株価による参考値で、選定には別の株価を使った</li>
+      <li>2011〜2021年は上の検証の対象。表の PER は SEC が公開する株価から計算した参考値</li>
       <li>2022年以降は検証の対象外</li>
       <li>行を選ぶと、指標の推移と、その後の株価が出る</li>
     </ul>
@@ -421,7 +415,7 @@ CV_LABEL = "利益の<br>ばらつき<br>標準偏差÷平均"
 
 def us_conditions(pick):
     quantile = num(pick["roe_quantile"])
-    # per_basis=prereg_yahoo の中央値は Yahoo の株価から出た値なので、数字を出さない
+    # per_basis=backtest の中央値は Yahoo の株価も使った値なので、数字を出さない
     per_line = (f"まんなかの値<br>{fmt(pick['per_median'])}倍以下" if pick["per_basis"] == "ftd"
                 else "低いほうの半分")
     if pick["financial_debt_rule_skipped"] == "1":
@@ -429,9 +423,8 @@ def us_conditions(pick):
         value = "—" if "(partial)" in pick["debt_tag"] else fmt(pick["debt_to_equity"], ".2f", suffix="倍")
         de = ["負債÷自己資本", value, "当てはめない<br>（銀行や保険など）"]
     else:
-        over = "<br>基準超（当時の集計は借入の一部）" if over_debt_line(pick) else ""
         de = ["負債÷自己資本", fmt(pick["debt_to_equity"], ".2f", suffix="倍"),
-              f"まんなかの値<br>{fmt(pick['debt_to_equity_median'], '.2f')}倍以下{over}"]
+              f"まんなかの値<br>{fmt(pick['debt_to_equity_median'], '.2f')}倍以下"]
     return [
         ["ROE", f"{pct(pick['roe'])}<br>上位{max(1, round((1 - quantile) * 100))}%", "上位25%以内"],
         de,
@@ -442,6 +435,22 @@ def us_conditions(pick):
 
 
 CONDITION_HEADS = (("指標", False), ("この会社", True), ("基準", True))
+
+
+def year_month(date):
+    return f"{int(date[:4])}年{int(date[5:7])}月"
+
+
+def aftermath(events, pick):
+    """選んだ後に上場を終えた会社の、その後（data/recalc_events.csv）。上場が続く会社は空。"""
+    event = events.get(pick["cik"])
+    prefix = ""
+    if event and event["category"] == "continued" and event["dividend_cik"]:
+        event, prefix = events.get(event["dividend_cik"]), "後継の持株会社が"
+    if not event or not event["event_date"] or event["event_date"] <= pick["as_of"]:
+        return ""
+    what = {"acquired": "買収・合併などで上場を終えた", "bankrupt": "経営破綻した（倒産手続き）"}.get(event["category"])
+    return f"その後: {prefix}{year_month(event['event_date'])}、{what}" if what else ""
 
 
 def us_detail(data, pick):
@@ -493,11 +502,14 @@ def us_detail(data, pick):
     when = (f"直近の該当銘柄（{pick['as_of']} 時点）" if latest
             else f"{pick['cohort_year']}年4月末の書類に条件を後から当てはめた再現")
     reference = ("" if pick["per_basis"] == "ftd"
-                 else "。PER は SEC が公開する株価による参考値で、選定には別の株価を使った")
+                 else "。PER は SEC が公開する株価から計算した参考値")
     symbol = f"{esc(pick['ftd_symbol'])}・" if pick["ftd_symbol"] else ""
+    after = aftermath(data["us_events"], pick)
+    after_line = f'<p class="company-after">{after}</p>' if after else ""
     return f"""<article class="company-detail">
 <h2 id="company-title">{esc(pick['company_name'])}</h2>
 <p class="company-sub">{symbol}{when}</p>
+{after_line}
 {simple_table(CONDITION_HEADS, us_conditions(pick), "conditions")}
 {gap_note}<div class="charts">{"".join(figures)}</div>
 <div class="company-tables">{years}<div class="per-tables">{pers}</div></div>

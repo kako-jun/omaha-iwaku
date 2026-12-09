@@ -47,6 +47,10 @@ PREREG_COHORTS = os.path.join(DATA, "prereg_simulation_cohorts.csv")
 # 借入のタグが一部しか取れない会社の、10-K の貸借対照表で確かめた総額（期ごと。提出日以降の回にだけ使う）
 DEBT_CHECKED = os.path.join(DATA, "us_debt_checked.csv")
 CHECKED_TAG = "balance_sheet_checked"
+# 2011〜2021 年に載せる会社は「直した計算」（recalc_us.py、Issue #69）の選定
+RECALC_PICKS = os.path.join(DATA, "recalc_us_picks.csv")
+RECALC_COHORTS = os.path.join(DATA, "recalc_us_cohorts.csv")
+RECALC_STAGE = "4_by_reason"
 UA_FILE = os.path.expanduser("~/.config/omaha-iwaku/sec-user-agent")
 SEC_INTERVAL = 1.1                  # 秒。毎秒 1 回以下
 VERIFY_YEARS = list(pas.COHORT_YEARS)
@@ -500,6 +504,31 @@ def apply_checked_debt(snaps, checked, F):
     return out
 
 
+def total_debt_snaps(snaps, checked, F):
+    """一部のタグだけの借入は使わない（確かめた総額があればそれ）。"""
+    out = {}
+    for c, s in snaps.items():
+        if str(s.get("debt_tag") or "").endswith("(partial)"):
+            s = dict(s, debt=None, debt_tag=None)
+        out[c] = s
+    return apply_checked_debt(out, checked, F)
+
+
+def load_recalc():
+    """直した計算の {年: 選んだ CIK の集合} と {年: 5 年の行（母数と PER の中央値）}。"""
+    picks = {}
+    with open(RECALC_PICKS, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            picks.setdefault(int(r["cohort_year"]), set()).add(int(r["cik"]))
+    with open(RECALC_COHORTS, encoding="utf-8") as f:
+        cohorts = {int(r["cohort_year"]): r for r in csv.DictReader(f)
+                   if r["stage"] == RECALC_STAGE and r["window_years"] == "5"}
+    for y, r in cohorts.items():
+        if len(picks.get(y, ())) != int(r["n_b_pass"]):
+            raise SystemExit("直した計算の選定と社数が合わない: %s" % y)
+    return picks, cohorts
+
+
 def checked_history(rows, cik, checked, F):
     """推移の借入。確かめた会社は総額の期だけを出す（一部のタグの値と混ぜない）。"""
     if not any(c == cik for c, _end in checked):
@@ -931,6 +960,7 @@ def write_csv(path, fields, rows):
 
 
 def compute(root, as_of, out_dir):
+    import recalc_us as rc                    # recalc_us はこのモジュールを使うので、ここで読む
     d = dirs(root)
     meta = pc.load_json(os.path.join(root, "meta.json")) or {}
     data_end = date.fromisoformat(meta["market_fetched"])
@@ -951,6 +981,17 @@ def compute(root, as_of, out_dir):
             latest_eps[c] = eps_rows.get(c, []) + companyfacts_eps(facts, FSDS_END, as_of)
             n_recent += 1
     steps = Steps(root, companies, latest_eps)
+    # 上場を終えた会社・後継に移った会社（data/recalc_events.csv）は、載せる価格の系列だけを直す。
+    # 2022 年以降と直近の判定は companies のまま
+    events = rc.load_events()
+    traced = Companies(ftd, ticker_map, names, insts)
+    rc.chain_overrides(traced, ftd, events)
+    traced_steps = rc.SpinSteps(root, traced, latest_eps)
+    traced_steps.events = events
+    recalc_picks, recalc_cohorts = load_recalc()
+
+    def source(c):
+        return (traced, traced_steps) if c in events else (companies, steps)
 
     tg = [("april", y, pas.formation_date(y)) for y in VERIFY_YEARS + FTD_YEARS] + [("latest", "", as_of)]
     load = psim.load_stock_factory(ticker_map, d["pricecov"], d["prices"])
@@ -959,8 +1000,8 @@ def compute(root, as_of, out_dir):
     checked = load_checked_debt()
     for i, (k, y, F) in enumerate(tg):
         if k == "april" and y in VERIFY_YEARS:
-            continue                          # 事前登録の年は、選定も中央値も当時の集計のまま
-        snaps = apply_checked_debt(fin[i][0], checked, F)
+            continue                          # 事前登録の再現（下の突き合わせ）は当時の集計のまま
+        snaps = total_debt_snaps(fin[i][0], checked, F)
         fin[i] = (snaps, *pas.a_stage(snaps))
 
     verify_results = {y: {} for y in VERIFY_YEARS}
@@ -981,7 +1022,7 @@ def compute(root, as_of, out_dir):
         verify = kind == "april" and year in VERIFY_YEARS
         window = LATEST_WINDOW if kind == "latest" else APRIL_WINDOW
         eps_src = latest_eps if kind == "latest" else eps_rows
-        basis = "prereg_yahoo" if verify else "ftd"
+        basis = "backtest" if verify else "ftd"
         base = {"kind": kind, "cohort_year": year, "as_of": F.isoformat(), "per_basis": basis}
         row = dict(base, n_population=len(pop), n_a_pass=len(a_pass),
                    n_debt_missing_fail=arow["n_debt_missing_fail"], debt_missing_share=arow["debt_missing_share"])
@@ -1009,6 +1050,18 @@ def compute(root, as_of, out_dir):
                     if v is not None:
                         internal.append({"cohort_year": year, "cik": c, "window_years": h,
                                          "return": v[0], "ended_early": int(v[1])})
+            # 載せるのは直した計算の選定。指標と中央値も借入の総額で判定し直した値にする
+            snaps = total_debt_snaps(snaps, checked, F)
+            _arow, res = pas.a_stage(snaps)
+            pop = {c: snaps[c]["end"] for c in res}
+            a_pass = {c for c, r in res.items() if r["a_ok"]}
+            r5 = recalc_cohorts[year]
+            b, per_med = sorted(recalc_picks[year]), Fraction(r5["per_median"])
+            if not set(b) <= a_pass:
+                raise SystemExit("直した計算の選定が A 段と合わない: %s" % year)
+            row = dict(base, n_population=len(pop), n_pool=int(r5["n_pool"]), n_a_pass=int(r5["n_a_pass"]),
+                       n_a_priced=int(r5["n_a_pass"]) - int(r5["n_unjudged"]), n_unjudged=int(r5["n_unjudged"]),
+                       unjudged_rate=int(r5["n_unjudged"]) / int(r5["n_a_pass"]))
         else:
             results = {c: ftd_judge(c, pop[c], F, window, companies, steps, eps_src) for c in pop}
             per_med, b = b_stage(pop, a_pass, results)
@@ -1025,16 +1078,14 @@ def compute(root, as_of, out_dir):
         judged.append({"kind": kind, "year": year, "F": F, "window": window, "per_median": per_med,
                        "selected": set(b), "pop": pop, "eps": eps_src, "basis": basis})
         src = latest_records if kind == "latest" else records
-        shown = apply_checked_debt(snaps, checked, F)      # 事前登録の年は表示の値だけが総額になる
         for c in b:
-            ref = ftd_judge(c, pop[c], F, window, companies, steps, eps_src)
+            co, st = source(c) if verify else (companies, steps)
+            ref = ftd_judge(c, pop[c], F, window, co, st, eps_src)
             metrics = pick_metrics(snaps, res, c)
-            if shown[c] is not snaps[c]:
-                metrics.update(debt_to_equity=shown[c]["debt"] / shown[c]["equity"], debt_tag=shown[c]["debt_tag"])
             picks.append(dict(
                 base, **metrics, cik=c, company_name=companies.title(c),
                 in_prereg_test=int(verify),
-                ticker=(pc.choose_ticker(ticker_map[c]["tickers"]) if verify else ref["symbol"]),
+                ticker=(pc.choose_ticker(ticker_map[c]["tickers"]) if verify and c in ticker_map else ref["symbol"]),
                 per_ftd=None if ref["per"] is None else float(ref["per"]), per_median=float(per_med),
                 ftd_symbol=ref["symbol"], ftd_price_date=ref["price_date"], ftd_price=ref["price"]))
             rows_c = checked_history(history_rows(src[c], F), c, checked, F)
@@ -1045,19 +1096,23 @@ def compute(root, as_of, out_dir):
     spy = ftd.px[BENCH]
     quarters = quarter_points(2011, ftd.latest)
     for c in chosen:
+        co, st = source(c)
         for j in judged:
             if c not in j["pop"]:
                 continue
-            r = ftd_judge(c, j["pop"][c], j["F"], j["window"], companies, steps, j["eps"])
+            r = ftd_judge(c, j["pop"][c], j["F"], j["window"], co, st, j["eps"])
             if r["per"] is None and c not in j["selected"]:
                 continue
             per_rows.append({"cik": c, "kind": j["kind"], "cohort_year": j["year"],
                              "per_ftd": None if r["per"] is None else float(r["per"]),
                              "ftd_price_date": r["price_date"], "per_median": float(j["per_median"]),
                              "per_median_basis": j["basis"], "selected": int(c in j["selected"])})
-        s = companies.series(c)
-        splits, holds = steps.get(c)
+        s = co.series(c)
+        splits, holds = st.get(c)
         breaks = segment_breaks(c, holds)
+        spin = (events.get(c) or {}).get("spin")
+        if spin and all(abs((d1 - spin[0]).days) > 14 for _d0, d1 in breaks):
+            breaks = sorted(breaks + [(spin[0] - timedelta(days=1), spin[0])], key=lambda h: h[1])
         common = sorted(set(s) & set(spy))
         points = [(label, q, APRIL_WINDOW) for label, q in quarters]
         points += [("%d-04" % j["year"], j["F"], APRIL_WINDOW) for j in judged
@@ -1087,7 +1142,7 @@ def compute(root, as_of, out_dir):
     with open(PREREG_COHORTS, encoding="utf-8") as f:
         checks = check_rows(sim_rows, list(csv.DictReader(f)))
     with open(os.path.join(root, "need_concepts.json"), "w", encoding="utf-8") as f:
-        json.dump(sorted(steps.need), f)
+        json.dump(sorted(steps.need | traced_steps.need), f)
     os.makedirs(out_dir, exist_ok=True)
     for name, fields, rows in (("picks_us.csv", PICK_FIELDS, picks), ("picks_us_history.csv", HISTORY_FIELDS, hist),
                                ("picks_us_per.csv", PER_FIELDS, per_rows),
@@ -1106,7 +1161,7 @@ def compute(root, as_of, out_dir):
               ["cohort_year", "cik", "window_years", "return", "ended_early"], internal)
     print("picks", len(picks), "companies", len(chosen), "checks", len(checks),
           "n_match", sum(r["n_match"] for r in checks), "return_match", sum(r["return_match"] for r in checks),
-          "need_concepts", len(steps.need))
+          "need_concepts", len(steps.need | traced_steps.need))
 
 
 def main(argv=None):
