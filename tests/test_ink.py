@@ -31,7 +31,7 @@ from test_paper_texture import css_rules  # noqa: E402
 CSS = (ROOT / "site" / "style.css").read_text(encoding="utf-8")
 BLOCK = CSS[CSS.index("/* ---------- Ink (v23"):]
 IMAGES = sorted(p.name for p in (ROOT / "site" / "assets").glob("ink-*.webp"))
-IMAGE_BUDGET = 150 * 1024  # 実測 144,896 bytes
+IMAGE_BUDGET = 160 * 1024  # 実測 154,276 bytes（Issue #85 で表の罫6点 約9KB を追加）
 MASK_BUDGET = 14 * 1024    # 実測 12,916 bytes（CSS 内では base64 で約 17KB）
 # 箱の大きさや位置を変えないプロパティ。position は body と .verdict の relative だけ
 PAINT_ONLY = {
@@ -39,6 +39,9 @@ PAINT_ONLY = {
     "mask-image", "mask-size", "mask-position", "mask-clip", "display",
     "background-image", "background-size", "background-position",
     "border-image", "border-image-source",
+    # Issue #85: 表のセルの罫は背景の帯と透明な罫線色で描く（太さは変えない）
+    "background-repeat", "background-origin", "border-top-color", "border-bottom-color",
+    "--r1", "--r2", "--rx",
 }
 
 

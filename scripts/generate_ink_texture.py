@@ -12,6 +12,8 @@ kako が比較ページで選んだ「中」の素材を、同じ seed と同じ
 - ink-tooth / ink-pin                 黒ベタ（検証欄・下の帯）の抜け
 - ink-rule-*                          太さが揺れる罫線（hl=太罫+細罫、ll=細罫2本）
 - ink-frame / ink-side / ink-box      図の枠、紙面の左右の罫、黒ベタの縁
+- ink-prule* / ink-brule*             表のセルの罫（紙色=黒ベタの中、ink=紙の上。Issue #85）。
+                                     乱数の順で最後に作るので、上の素材は変わらない
 - 題字と大見出しのかすれのマスクは site/style.css の1行に data URI で書き込む。
   外部ファイルにすると、読み込みの失敗や file:// での確認で見出しが消えるため
 
@@ -181,6 +183,23 @@ def generate():
     box[:, -8:] *= edge().T[:, ::-1]
     box[8:-8, 8:-8] = 0
     rule("box", box)
+
+    # 黒ベタの中の紙色の罫（Issue #85）。既存素材の乱数の順を変えないよう、必ず最後に作る。
+    # 1px 用は高さ 3px（画素 6）、2px 用は高さ 4px（画素 8）で、線は中央にある。
+    def prule(name, a):
+        put(name, PAPER, reduce_steps(alpha8(a, 31), 7))
+
+    prule("prule1-0", rule_strip(2902, 6, 2.1, rng))
+    prule("prule1-1", rule_strip(2902, 6, 2.1, rng))
+    prule("prule2-0", rule_strip(2902, 8, 4.2, rng))
+
+    # 表のセルの罫（インク色、Issue #85）。紙色の罫と同じ形で、これも最後に作る。
+    def brule(name, a):
+        put(name, INK, reduce_steps(alpha8(a, 31), 7))
+
+    brule("brule1-0", rule_strip(2902, 6, 2.1, rng))
+    brule("brule1-1", rule_strip(2902, 6, 2.1, rng))
+    brule("brule2-0", rule_strip(2902, 8, 4.2, rng))
     return out, mask
 
 

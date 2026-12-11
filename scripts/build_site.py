@@ -71,6 +71,8 @@ ASSET_NAMES = (
     "ink-rule-hl0.webp", "ink-rule-hl1.webp", "ink-rule-hl2.webp",
     "ink-rule-ll0.webp", "ink-rule-ll1.webp", "ink-rule-ll2.webp",
     "ink-frame.webp", "ink-side.webp", "ink-box.webp",
+    "ink-prule1-0.webp", "ink-prule1-1.webp", "ink-prule2-0.webp",
+    "ink-brule1-0.webp", "ink-brule1-1.webp", "ink-brule2-0.webp",
 )
 
 # 大きな英字の縁を荒らす SVG フィルタ（style.css が id で参照する、Issue #53）。

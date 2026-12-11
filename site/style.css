@@ -777,3 +777,78 @@ ul.section-sub { font-size: 12px; line-height: 1.5; }
   .date-strip, .section-head, .years, .picks, .market-tabs, .market-name, .top-strip, .standfirst, .quote-group:nth-of-type(n),
   .scene, .sheet, .verdict { border-image: none; }
 }
+
+/* ---------- Ink: table and block rules (Issue #85) ---------- */
+/* The solid 1px/2px rules that were added after the first ink pass now swell,
+   fade and break like the rest. A collapsed-border table cannot take
+   border-image, so each cell paints the rule as a background strip on the
+   edge where its (now transparent) border sits; the border widths do not
+   change, so nothing moves. Block rules take border-image like .quote-group.
+   Left out for readers who ask for more contrast and for print (the whole
+   block is screen only), where the plain solid rules stay. Left solid on
+   purpose: vertical dividers (.years, .market-tabs), the 1px .metric-tag box,
+   the tab underline, chart strokes, the legend sample lines, focus outlines. */
+@media screen and (not (forced-colors: active)) and (not (prefers-contrast: more)) {
+  :root { --r1: url("assets/ink-brule1-0.webp"); --r2: url("assets/ink-brule2-0.webp"); --rx: 0px; }
+  tr:nth-child(even) { --r1: url("assets/ink-brule1-1.webp"); }
+  .verdict { --r1: url("assets/ink-prule1-0.webp"); --r2: url("assets/ink-prule2-0.webp"); }
+  .verdict tr:nth-child(even) { --r1: url("assets/ink-prule1-1.webp"); }
+  /* The strip restarts in every cell: shift it by column so the cells of a row do not repeat one shape. */
+  th:nth-child(3n+2), td:nth-child(3n+2) { --rx: -611px; }
+  th:nth-child(3n), td:nth-child(3n) { --rx: -1237px; }
+  th, td, .verdict th, .verdict td, .verdict tbody th {
+    border-top-color: transparent;
+    background-origin: border-box;
+    background-repeat: repeat-x;
+    background-image: var(--r1);
+    background-size: 1451px 3px;
+    background-position: var(--rx) -1px;
+  }
+  /* A rule between two rows is painted once, by the lower cell's top; only the last row paints a bottom rule. */
+  thead th, .verdict thead th {
+    border-bottom-color: transparent;
+    background-image: var(--r2);
+    background-size: 1451px 4px;
+  }
+  .years thead tr + tr th { background-image: var(--r1); background-size: 1451px 3px; }
+  tbody tr:last-child td, .verdict tbody tr:last-child td,
+  .picks-table tbody tr:last-child th, .company-detail tbody tr:last-child th, .years tbody tr:last-child th,
+  .verdict tbody tr:nth-last-child(2) th, .market#japan .verdict-result tbody tr:last-child th {
+    border-bottom-color: transparent;
+    background-image: var(--r1), var(--r2);
+    background-size: 1451px 3px, 1451px 4px;
+    background-position: var(--rx) -1px, left calc(var(--rx) + 400px) bottom -1px;
+  }
+  .verdict tbody th[rowspan] { border-bottom-color: transparent; }
+  /* Reversed-out losses: the same tooth and pin as the black boxes. */
+  .years .lost {
+    background-repeat: repeat;
+    background-image: url("assets/ink-tooth.webp"), url("assets/ink-pin.webp");
+    background-size: 256px 256px, 713px 713px;
+    background-position: 17px 29px, 41px 13px;
+  }
+  .picks-table tr[data-detail]:hover, .picks-table tr[data-detail]:focus-within {
+    background-image: url("assets/ink-tooth.webp"), url("assets/ink-pin.webp");
+    background-size: 256px 256px, 713px 713px;
+    background-position: 17px 29px, 41px 13px;
+  }
+
+  /* Rules above a block. Same recipe as .quote-group. */
+  .pick-year, .charts figure, .price-result {
+    border-image: url("assets/ink-rule-ll2.webp") 6 0 / 3px 0 0 0 / 1px 0 0 0 repeat;
+  }
+  .verdict h3 { border-image: url("assets/ink-prule1-0.webp") 6 0 / 3px 0 0 0 / 1px 0 0 0 repeat; }
+  .verdict h3:nth-of-type(2n) { border-image-source: url("assets/ink-prule1-1.webp"); }
+}
+@media screen and (not (forced-colors: active)) and (not (prefers-contrast: more)) and (min-width: 1000px) {
+  .market .verdict-how h3:first-child { border-image: none; }
+}
+/* One column: the first half has no bottom rule and the second head is squeezed. */
+@media screen and (not (forced-colors: active)) and (not (prefers-contrast: more)) and (max-width: 999px) {
+  .picks-table.panes table:first-child tbody tr:last-child > * { background-image: var(--r1); background-size: 1451px 3px; background-position: var(--rx) -1px; }
+  .picks-table.panes table + table thead th { background-image: none; }
+}
+@media screen and (not (forced-colors: active)) and (not (prefers-contrast: more)) and (max-width: 699px) {
+  .per-tables table:first-child tbody tr:last-child > * { background-image: var(--r1); background-size: 1451px 3px; background-position: var(--rx) -1px; }
+  .per-tables table + table thead th { background-image: none; }
+}

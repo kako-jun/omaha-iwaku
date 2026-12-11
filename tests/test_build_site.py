@@ -298,8 +298,9 @@ def test_css_colors_only_theme_two(css):
     for _, pos in hexes:
         assert theme.start() <= pos < theme.end()
     assert not re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css)
+    # transparent は色ではなく「描かない」（Issue #85 の表の罫は透明な罫線色の下に背景の帯を敷く）
     named = re.findall(
-        r":\s*(red|blue|green|white|black|gray|grey|pink|yellow|orange|purple|brown|transparent)\b",
+        r":\s*(red|blue|green|white|black|gray|grey|pink|yellow|orange|purple|brown)\b",
         css,
     )
     assert named == []
